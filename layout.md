@@ -92,6 +92,7 @@ ideas/
   account-sync.md
   agents-in-chats.md
   multi-device.md
+  nostr-shared-epoch-authors.md
 implementation-model.md
 ```
 
