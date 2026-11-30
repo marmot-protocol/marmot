@@ -28,6 +28,8 @@ they used to be described in a MIP. The old-to-new MIP map lives in [../mip-cove
 - [push-notifications.md](./push-notifications.md) - optional native push notification flow.
 - [device-pairing.md](./device-pairing.md) - draft code comparison that authenticates a new device to one of the
   account's existing devices.
+- [bolt12-zaps.md](./bolt12-zaps.md) - draft use of public BOLT12 zaps (NIP-B1). Not a private chat receipt, and
+  not a Marmot kind.
 
 ## Relationship to app components
 
