@@ -438,11 +438,12 @@ the sending leaf as the roster's `linked_by` device at the message epoch, as for
 Ignore expired pages. Version 1 senders use at most a seven-day report lifetime. Receivers allow one additional hour of
 clock skew when checking a future deadline.
 
-`closed` counts the approver's chats, other than quarantined ones and those in the inventory, that take no same-account
-Add of any device: the chat does not require `marmot.group.account-devices.v1`, names no relays a sibling Welcome can
-carry, or already holds `max_leaves_per_account` leaves of the account. A chat at that limit that already holds the new
-device is in the inventory, not in `closed`. The count lets the new device tell its user how many chats stayed behind. A
-changed `closed` count is a changed inventory.
+`closed` counts the approver's chats, other than quarantined ones, those in the inventory and those that already hold
+the new device, that take no same-account Add of any device: the chat does not require
+`marmot.group.account-devices.v1`, names no relays a sibling Welcome can carry, or already holds
+`max_leaves_per_account` leaves of the account. A chat at that limit that already holds the new device is in the
+inventory, not in `closed`. The count lets the new device tell its user how many chats stayed behind. A changed `closed`
+count is a changed inventory.
 
 A newer revision supersedes every page of the preceding revision. Accept pages of one revision in any order with a
 consistent total, `closed` count and deadline. An invalidated carrier no longer supplies its page. Senders SHOULD repeat

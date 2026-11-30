@@ -180,6 +180,12 @@ does not commit it on its own. It activates only if its user asks again.
 After activation, a member whose KeyPackage does not advertise the id cannot be added ("Negotiation" above). A client
 SHOULD tell an inviter when an invitee's KeyPackages are refused for this reason, so the invitee can update.
 
+A component that supports activation in an existing group MUST say so in its own document and define the initial state
+its activation Commit installs. A component whose required status changes how clients validate or select group state
+MUST forbid removing it, and MUST say which state's GroupContext decides its effect, so that branches that diverged
+across the activating Commit are resolved the same way by every client. [group-lifecycle-v1.md](./group-lifecycle-v1.md)
+and [account-devices-v1.md](./account-devices-v1.md) follow this process.
+
 ### Telling users what activation waits on
 
 A client MAY tell its user whether a group can activate a component now and, if not, what it waits on. The answer
@@ -195,12 +201,6 @@ depends on who is asking:
 
 No answer says which of an account's devices holds activation back, how many of its devices do, or which clients they
 run. Other members see an account as one member, whatever devices it has.
-
-A component that supports activation in an existing group MUST say so in its own document and define the initial state
-its activation Commit installs. A component whose required status changes how clients validate or select group state
-MUST forbid removing it, and MUST say which state's GroupContext decides its effect, so that branches that diverged
-across the activating Commit are resolved the same way by every client. [group-lifecycle-v1.md](./group-lifecycle-v1.md)
-and [account-devices-v1.md](./account-devices-v1.md) follow this process.
 
 ## Common Rules
 
