@@ -13,6 +13,21 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2026-11-30: Every member sees why a group cannot activate account-devices; the link inventory counts closed chats
+
+Pull request: [marmot#527](https://github.com/marmot-protocol/marmot/pull/527).
+Changes [app-components/account-devices-v1.md](./app-components/account-devices-v1.md#activation-in-an-existing-group)
+and [features/device-group.md](./features/device-group.md#post-link-chat-inventory-kind-477).
+
+Do:
+
+- Tell any member, admin or not, why the group cannot activate `marmot.group.account-devices.v1` yet. Report that the
+  user's account is not an active admin only when no other reason applies. The reason still describes the group as a
+  whole and names no member or device.
+- Send and require the new `closed` field in every kind `477` page: the number of the approver's chats that take no
+  same-account Add. A page without it is invalid. A changed count is a changed inventory, and pages of one revision
+  carry the same count.
+
 ## 2026-11-28: Agents in chats is adopted
 
 Pull request: [marmot#525](https://github.com/marmot-protocol/marmot/pull/525).
