@@ -180,6 +180,22 @@ does not commit it on its own. It activates only if its user asks again.
 After activation, a member whose KeyPackage does not advertise the id cannot be added ("Negotiation" above). A client
 SHOULD tell an inviter when an invitee's KeyPackages are refused for this reason, so the invitee can update.
 
+### Telling users what activation waits on
+
+A client MAY tell its user whether a group can activate a component now and, if not, what it waits on. The answer
+depends on who is asking:
+
+- Any member MAY be told the reason for the group as a whole: the component is already required, a leaf does not
+  advertise it, a reason the component's own document adds, or that the group waits only on an active admin. A client
+  reports that the user's account is not an active admin only when no other reason applies.
+- A member whose own account holds activation back MAY be told so, with its reason, so that the user can update or
+  replace their own devices.
+- An active admin MAY also be told which accounts hold activation back, each with one reason for that account, so that
+  the admin knows whom to ask. A client tells only an active admin which other accounts hold activation back.
+
+No answer says which of an account's devices holds activation back, how many of its devices do, or which clients they
+run. Other members see an account as one member, whatever devices it has.
+
 A component that supports activation in an existing group MUST say so in its own document and define the initial state
 its activation Commit installs. A component whose required status changes how clients validate or select group state
 MUST forbid removing it, and MUST say which state's GroupContext decides its effect, so that branches that diverged
