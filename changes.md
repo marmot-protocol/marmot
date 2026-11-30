@@ -13,6 +13,20 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2026-11-30: In-chat payment receipts (draft)
+
+Pull request: [marmot#529](https://github.com/marmot-protocol/marmot/pull/529).
+Adds [features/in-chat-payments.md](./features/in-chat-payments.md). No kind is allocated. No group state, transport,
+or wallet is added.
+
+Do:
+
+- Nothing, until `foundation/registries.md` names the receipt kind. A client MUST NOT emit a receipt before that.
+- A client that implements the draft early still sends nothing. Parsing rules in the draft apply only after the kind
+  exists.
+- Do not treat a payment as group state, and do not put a receive address or a wallet secret in an app payload of this
+  feature.
+
 ## 2026-11-30: What activation waits on, by who is asking; the link inventory counts closed chats
 
 Pull request: [marmot#527](https://github.com/marmot-protocol/marmot/pull/527).
