@@ -28,8 +28,8 @@ they used to be described in a MIP. The old-to-new MIP map lives in [../mip-cove
 - [push-notifications.md](./push-notifications.md) - optional native push notification flow.
 - [device-pairing.md](./device-pairing.md) - draft code comparison that authenticates a new device to one of the
   account's existing devices.
-- [in-chat-payments.md](./in-chat-payments.md) - draft private receipt for a payment a member's wallet already reported.
-  Confirmation is a BOLT12 zap proof (NIP-B1). The receipt kind is not registered; producers do not emit one until it is.
+- [in-chat-payments.md](./in-chat-payments.md) - draft receipt for a payment a member's own wallet already reported.
+  The receipt kind is not registered; producers do not emit one until it is.
 
 ## Relationship to app components
 
