@@ -15,7 +15,7 @@ The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlie
 
 ## 2026-11-30: Admins' clients activate account-devices on their own
 
-Pull request: [marmot#TBD](https://github.com/marmot-protocol/marmot/pull/TBD).
+Pull request: [marmot#528](https://github.com/marmot-protocol/marmot/pull/528).
 Changes [app-components/account-devices-v1.md](./app-components/account-devices-v1.md#activation-in-an-existing-group),
 [app-components/README.md](./app-components/README.md#activation) and
 [security-considerations.md](./security-considerations.md#sc-069).
