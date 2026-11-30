@@ -196,14 +196,9 @@ This document asks clients to activate the component on their own ([README.md](.
 whose account is an active admin of a group that does not require `0x800d` SHOULD commit the activation once the group
 can take it: every leaf in the current canonical state advertises `0x800d`, no leaf carries an entry with id
 `0x800d` ("Data" above), and no account has more than `max_leaves_per_account` leaves. It waits for a
-delay chosen as the README describes first; the window's length is implementation-defined and SHOULD be at least a
-few minutes. A client MAY skip the delay when its user asks to activate the component, and MAY leave automatic
-activation off, for example when it does not support several devices of one account in a group. Another admin's client
-can then activate it.
-
-If the activation loses branch selection, or its checks fail when it is regenerated after convergence settles, the
-client discards it. When the selected branch still does not require `0x800d` and can take it, the client waits for a
-new delay before committing again.
+delay and checks again as the README describes; the window's length is implementation-defined and SHOULD be at least a
+few minutes. A client MAY leave automatic activation off, for example when it does not support several devices of one
+account in a group. Another admin's client can then activate it.
 
 A client tells its user what activation waits on as [README.md](./README.md) describes ("Telling users what
 activation waits on"). Besides a leaf that does not advertise the component, this component adds two reasons, for the

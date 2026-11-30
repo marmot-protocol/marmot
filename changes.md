@@ -24,8 +24,8 @@ Do:
 
 - When your user's account is an active admin of a group that does not require `marmot.group.account-devices.v1`,
   commit its activation once every leaf advertises it, no leaf carries an entry under its id, and no account is over
-  the leaf limit. Wait for a random delay of at least a few minutes first, then check those conditions again on the
-  current canonical state. Activation no longer waits for the user to ask.
+  the leaf limit. Wait first for a random delay from a window at least a few minutes long, then check those
+  conditions again on the current canonical state. Activation no longer waits for the user to ask.
 - If the activation loses branch selection or fails its checks when regenerated, discard it, and activate again after a
   new delay if the selected branch can still take it.
 - A client may skip the delay when its user asks, and may leave automatic activation off; another admin's client then

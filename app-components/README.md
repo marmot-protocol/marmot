@@ -176,7 +176,7 @@ If the activation Commit loses branch selection ([../protocol-core/convergence.m
 those checks fail when a queued activation is regenerated after convergence settles
 ([../protocol-core/group-state.md](../protocol-core/group-state.md), "Local actions during convergence"), the client
 does not commit it on its own. It activates only if its user asks again, or, for a component whose document asks
-clients to activate it, when that document's conditions hold again on the selected branch.
+clients to activate it, when that document's conditions hold again on the selected branch, after a new delay as below.
 
 A component document that asks clients to activate it without their user's request states when they do. Such a
 client waits, before committing, for a delay chosen uniformly at random from a window that starts when it notices that
