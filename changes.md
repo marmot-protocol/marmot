@@ -13,6 +13,21 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2026-11-30: Public BOLT12 zaps (draft)
+
+Pull request: [marmot#530](https://github.com/marmot-protocol/marmot/pull/530).
+Adds [features/bolt12-zaps.md](./features/bolt12-zaps.md). No Marmot kind is allocated. The private chat receipt is
+not changed.
+
+Do:
+
+- Nothing, until a client chooses to implement the draft. A verified zap is a NIP-B1 check of a public kind `9736`
+  event, including the BOLT12 payer proof. A raw preimage is not that check.
+- Do not publish kind `9736` as a side effect of a private chat payment. Do not insert a chat row solely because a
+  kind `9736` event arrived.
+- Do not write a BOLT12 offer into group state. The offer announcement is the public kind `10058` event NIP-B1 already
+  defines.
+
 ## 2026-11-30: What activation waits on, by who is asking; the link inventory counts closed chats
 
 Pull request: [marmot#527](https://github.com/marmot-protocol/marmot/pull/527).
