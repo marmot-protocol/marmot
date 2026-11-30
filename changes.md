@@ -13,6 +13,23 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2026-11-30: In-chat payment receipts use a BOLT12 zap proof (draft)
+
+Pull request: [marmot#529](https://github.com/marmot-protocol/marmot/pull/529).
+Changes [features/in-chat-payments.md](./features/in-chat-payments.md). No kind is allocated. No group state, transport,
+or wallet is added.
+
+Do:
+
+- Nothing, until `foundation/registries.md` names the receipt kind. A client MUST NOT emit a receipt before that.
+- Do not confirm a receipt with a raw preimage. Confirmation is a NIP-B1 zap intent plus a settled `lnp` payer proof.
+  A client that cannot run that check shows a claim, not a confirmation.
+- Do not publish a public kind `9736` zap just because a chat receipt was sent. That publication is a separate, explicit
+  user action.
+- Do not treat a payment as group state, and do not put a wallet secret in an app payload of this feature. A confirmed
+  receipt embeds the recipient's signed kind `10058` offer announcement because the zap proof will not validate without
+  it. A client that does not want that announcement in the transcript sends an unproved `paid` receipt.
+
 ## 2026-11-30: What activation waits on, by who is asking; the link inventory counts closed chats
 
 Pull request: [marmot#527](https://github.com/marmot-protocol/marmot/pull/527).

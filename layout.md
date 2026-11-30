@@ -74,6 +74,7 @@ features/
   agents-in-chats-examples.json
   push-notifications.md
   device-pairing.md
+  in-chat-payments.md
 ideas/
   README.md
   account-sync.md
