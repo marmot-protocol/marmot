@@ -416,6 +416,7 @@ Field order is insignificant. Send and accept only lowercase hexadecimal without
 | `revision` | Positive unsigned 32-bit integer. Increase on a changed inventory for this link and retain across restart. |
 | `expires_at` | Exclusive Unix-seconds deadline for the approver's direct-add work |
 | `total` | Number of distinct expected chats, an unsigned 32-bit integer |
+| `closed` | Number of the approver's chats that take no same-account Add, an unsigned 32-bit integer |
 | `page` | Zero-based page index, an unsigned 32-bit integer |
 | `chats` | Hex of the concatenated 32-byte chat tokens on this page |
 
@@ -437,11 +438,18 @@ the sending leaf as the roster's `linked_by` device at the message epoch, as for
 Ignore expired pages. Version 1 senders use at most a seven-day report lifetime. Receivers allow one additional hour of
 clock skew when checking a future deadline.
 
+`closed` counts the approver's chats, other than quarantined ones, those in the inventory and those that already hold
+the new device, that take no same-account Add of any device: the chat does not require
+`marmot.group.account-devices.v1`, names no relays a sibling Welcome can carry, or already holds
+`max_leaves_per_account` leaves of the account. A chat at that limit that already holds the new device is in the
+inventory, not in `closed`. The count lets the new device tell its user how many chats stayed behind. A changed `closed`
+count is a changed inventory.
+
 A newer revision supersedes every page of the preceding revision. Accept pages of one revision in any order with a
-consistent total and deadline. An invalidated carrier no longer supplies its page. Senders SHOULD repeat the latest
-inventory during the direct-add window so a missed or withdrawn page can be recovered. After the first complete
-transmission, repeat after an hour and back off to at most one day between repeats. A changed inventory or a known
-withdrawal of its carrier SHOULD trigger prompt transmission. A recipient with an incomplete
+consistent total, `closed` count and deadline. An invalidated carrier no longer supplies its page. Senders SHOULD repeat
+the latest inventory during the direct-add window so a missed or withdrawn page can be recovered. After the first
+complete transmission, repeat after an hour and back off to at most one day between repeats. A changed inventory or a
+known withdrawal of its carrier SHOULD trigger prompt transmission. A recipient with an incomplete
 or unavailable inventory cannot establish completion. With the whole inventory it counts distinct locally joined chats
 whose tokens match, including a chat another sibling added. Missing reports, opt-out, unlink, expiry and history import
 are separate from successful completion. Inventory messages are advisory and grant no membership.

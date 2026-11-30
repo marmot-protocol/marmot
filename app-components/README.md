@@ -186,6 +186,22 @@ MUST forbid removing it, and MUST say which state's GroupContext decides its eff
 across the activating Commit are resolved the same way by every client. [group-lifecycle-v1.md](./group-lifecycle-v1.md)
 and [account-devices-v1.md](./account-devices-v1.md) follow this process.
 
+### Telling users what activation waits on
+
+A client MAY tell its user whether a group can activate a component now and, if not, what it waits on. The answer
+depends on who is asking:
+
+- Any member MAY be told the reason for the group as a whole: the component is already required, a leaf does not
+  advertise it, a reason the component's own document adds, or that the group waits only on an active admin. A client
+  reports that the user's account is not an active admin only when no other reason applies.
+- A member whose own account holds activation back MAY be told so, with its reason, so that the user can update or
+  replace their own devices.
+- An active admin MAY also be told which accounts hold activation back, each with one reason for that account, so that
+  the admin knows whom to ask. A client tells only an active admin which other accounts hold activation back.
+
+No answer says which of an account's devices holds activation back, how many of its devices do, or which clients they
+run. Other members see an account as one member, whatever devices it has.
+
 ## Common Rules
 
 All state and update payloads use the Marmot binary profile unless a component says otherwise.

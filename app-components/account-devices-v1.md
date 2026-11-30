@@ -195,11 +195,10 @@ Component in an Existing Group"):
 Activation is an explicit decision. A client activates the component only when its user asks; this document does not
 ask clients to activate it on their own.
 
-A client MAY tell its user whether the group can activate the component now and, if not, why: the user's account is not
-an active admin, the group already requires the component, a current leaf does not advertise it or carries an entry
-with id `0x800d`, or the activation Commit would leave an account with more than `max_leaves_per_account` leaves. A
-client whose user is not an active admin reports only that. The reason describes the group as a whole; it does not say
-which members, or which of their devices, hold activation back.
+A client tells its user what activation waits on as [README.md](./README.md) describes ("Telling users what
+activation waits on"). Besides a leaf that does not advertise the component, this component adds two reasons, for the
+group and for an account: a current leaf carries an entry with id `0x800d` and has to be replaced, or the activation
+Commit would leave an account with more than `max_leaves_per_account` leaves.
 
 ## Removal
 
