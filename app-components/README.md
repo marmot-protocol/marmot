@@ -169,13 +169,20 @@ required `app_components` list in the same Commit. It is valid only when every l
 the id. Its authorization is the component's commit authorization: an active admin unless the component document says
 otherwise.
 
-Activation is an explicit decision by an authorized member. A client MUST NOT activate a component unless its user, or
+Activation is a decision by an authorized member. A client MUST NOT activate a component unless its user, or
 the component's own document, asks it to. Before committing, the client checks again that the component is not already
 required and that every leaf still advertises it, so it does not repeat an activation another admin already committed.
 If the activation Commit loses branch selection ([../protocol-core/convergence.md](../protocol-core/convergence.md)), or
 those checks fail when a queued activation is regenerated after convergence settles
 ([../protocol-core/group-state.md](../protocol-core/group-state.md), "Local actions during convergence"), the client
-does not commit it on its own. It activates only if its user asks again.
+does not commit it on its own. It activates only if its user asks again, or, for a component whose document asks
+clients to activate it, when that document's conditions hold again on the selected branch.
+
+A component document that asks clients to activate it without their user's request states when they do. Such a
+client waits, before committing, for a delay chosen uniformly at random from a window that starts when it notices that
+the group meets those conditions, so that the devices of several admins do not all commit at once. When the delay
+ends, it checks those conditions again on the current canonical state, together with the checks above, and commits only
+if they still hold. A user's request needs no delay.
 
 After activation, a member whose KeyPackage does not advertise the id cannot be added ("Negotiation" above). A client
 SHOULD tell an inviter when an invitee's KeyPackages are refused for this reason, so the invitee can update.

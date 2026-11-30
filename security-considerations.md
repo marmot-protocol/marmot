@@ -1667,16 +1667,16 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   requirements or competing branches change.
 - **Attack sequence:** The client uses resulting-state privileges to authorize its own activation, trusts
   discovery metadata instead of authenticated leaves, or repeats a displaced activation without a renewed user
-  request.
+  request or, for automatic activation, without checking the selected branch again.
 - **Affected property and assumptions:** G3 requires parent-relative authority and complete resulting-state
   validation; G4 depends on consistent activation semantics under A4.
 - **Mitigations:** Read eligibility from current authenticated leaves and validate the complete result.
   Account-devices authority starts after activation, every resulting leaf supports it, no account exceeds 20
-  leaves, and forbidden dictionary entries are absent. Follow the explicit activation decision and
+  leaves, and forbidden dictionary entries are absent. Follow the activation-decision and
   lost-activation rules.
 - **Residual risk:** Capability advertising is a claim of support, not proof of a correct implementation.
-  Receiver-valid activation does not prove the sender obtained private user approval; irreversible components
-  cannot later be dropped to recover compatibility.
+  Receiver-valid activation does not prove the sender obtained private user approval; account-devices activation
+  asks for none, and irreversible components cannot later be dropped to recover compatibility.
 - **Normative owners:** [Component
   activation](app-components/README.md#enabling-a-component-in-an-existing-group), [Account-device
   activation](app-components/account-devices-v1.md#activation-in-an-existing-group), [Account-device
@@ -1684,7 +1684,8 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   removal](app-components/account-devices-v1.md#removal).
 - **Verification status:** Unverified — candidate check: vary candidate parent/result requirements, unsupported
   replacement leaves, forbidden entries, 20/21-leaf boundaries and a losing activation branch; require correct
-  authorization and no automatic renewed activation.
+  authorization, no renewed user-requested activation without a new request, and an automatic activation renewed
+  only after a new delay and a check of the selected branch.
 
 <a id="sc-070"></a>
 
