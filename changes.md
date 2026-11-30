@@ -13,6 +13,26 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2026-11-30: Admins' clients activate account-devices on their own
+
+Pull request: [marmot#528](https://github.com/marmot-protocol/marmot/pull/528).
+Changes [app-components/account-devices-v1.md](./app-components/account-devices-v1.md#activation-in-an-existing-group),
+[app-components/README.md](./app-components/README.md#activation) and
+[security-considerations.md](./security-considerations.md#sc-069).
+
+Do:
+
+- When your user's account is an active admin of a group that does not require `marmot.group.account-devices.v1`,
+  commit its activation once every leaf advertises it, no leaf carries an entry under its id, and no account is over
+  the leaf limit. Wait first for a random delay from a window at least a few minutes long, then check those
+  conditions again on the current canonical state. Activation no longer waits for the user to ask.
+- If the activation loses branch selection or fails its checks when regenerated, discard it, and activate again after a
+  new delay if the selected branch can still take it.
+- A client may skip the delay when its user asks, and may leave automatic activation off; another admin's client then
+  activates it.
+- For any other component, a component document may now ask clients to activate it without their user's request. The
+  delay and the second check apply to such an activation.
+
 ## 2026-11-30: What activation waits on, by who is asking; the link inventory counts closed chats
 
 Pull request: [marmot#527](https://github.com/marmot-protocol/marmot/pull/527).

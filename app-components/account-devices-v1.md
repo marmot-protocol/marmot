@@ -192,8 +192,13 @@ Component in an Existing Group"):
 - Same-account authority starts with the Commit after activation, because authorization reads the candidate parent
   state. The activation Commit can still add the admin's own devices under the admin's ordinary authority.
 
-Activation is an explicit decision. A client activates the component only when its user asks; this document does not
-ask clients to activate it on their own.
+This document asks clients to activate the component on their own ([README.md](./README.md), "Activation"). A client
+whose account is an active admin of a group that does not require `0x800d` SHOULD commit the activation once the group
+can take it: every leaf in the current canonical state advertises `0x800d`, no leaf carries an entry with id
+`0x800d` ("Data" above), and no account has more than `max_leaves_per_account` leaves. It waits for a
+delay and checks again as the README describes; the window's length is implementation-defined and SHOULD be at least a
+few minutes. A client MAY leave automatic activation off, for example when it does not support several devices of one
+account in a group. Another admin's client can then activate it.
 
 A client tells its user what activation waits on as [README.md](./README.md) describes ("Telling users what
 activation waits on"). Besides a leaf that does not advertise the component, this component adds two reasons, for the
@@ -224,6 +229,8 @@ dropped, every client resolves branches that diverged across the activating Comm
   admin.
 - Other members see every leaf of an account, so same-account Adds and Removes show them when an account's devices
   change.
+- Activation is automatic, so no admin approves it. Once a group requires the component, a member whose client does
+  not advertise it can no longer be added, and the group cannot drop the requirement ("Removal" above).
 
 ## Migration
 
