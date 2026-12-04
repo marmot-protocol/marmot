@@ -968,9 +968,10 @@ publication slots"):
   removed that way.
 
 The deletion stops inviters from selecting the KeyPackages the removed device published up to the deletion's time. It
-does not cover a later publication: what the account's devices do about a removed device that publishes again is not
-specified yet. It is cleanup, not revocation: a KeyPackage a relay keeps serving, or one an inviter already holds, can
-still be used until its `Lifetime` ends.
+does not cover a publication dated after that time, such as one the removed device makes once that time has passed or
+one it made earlier with a clock running more than 300 seconds ahead of the deciding device's. What the account's
+devices do about such a publication is not specified yet. It is cleanup, not revocation: a KeyPackage a relay keeps
+serving, or one an inviter already holds, can still be used until its `Lifetime` ends.
 
 ### Devices the roster no longer lists
 
