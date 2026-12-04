@@ -955,9 +955,10 @@ publication slots"):
 - it sends the deletion once its state for the device group is settled and no longer lists the slot as a device,
   whether it records the slot as `removed`, that record has since been dropped, or the entry went as a failed link
   after the user decided;
-- the deletion covers only publications stamped at or before its own time, so the device stamps it as far ahead of its
-  clock as it would date a publication of its own ([../foundation/key-packages.md](../foundation/key-packages.md), "A
-  publication the device did not make"), since the removed device's clock may run ahead;
+- the deletion covers only publications stamped at or before its own time, so the device stamps it 300 seconds ahead
+  of its clock, the most a device dates a publication of its own
+  ([../foundation/key-packages.md](../foundation/key-packages.md), "Refreshing a slot"), since the removed device's
+  clock may run ahead;
 - it sends it again until the transport accepts it;
 - when branch selection drops the removal after that, it commits the removal again and, once its state is settled and
   no longer lists the slot as a device, deletes the slot again, since the removed device may have published to it in

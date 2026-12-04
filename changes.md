@@ -13,6 +13,20 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2026-12-04: KeyPackage publications at most 300 seconds ahead of the device's clock
+
+Pull request: [marmot#541](https://github.com/marmot-protocol/marmot/pull/541), for [marmot#473](https://github.com/marmot-protocol/marmot/issues/473).
+Changes [foundation/key-packages.md](./foundation/key-packages.md#refreshing-a-slot) and
+[features/device-group.md](./features/device-group.md#the-removed-devices-slot).
+
+- A device must not date a KeyPackage publication of its own more than 300 seconds ahead of its clock. Before, the
+  text spoke of how far ahead a device would date its own publication but gave no number.
+- A publication in a device's own slot that the device did not make is outranked only when it is dated less than 300
+  seconds ahead of the device's clock. One dated 300 seconds or more ahead cannot be outranked; the device may still
+  ask the transport to delete it by its identifier.
+- The device that decided a sibling's removal stamps the deletion of that sibling's slot 300 seconds ahead of its
+  clock. Before, how much that deletion covered depended on the client.
+
 ## 2026-11-30: Admins' clients activate account-devices on their own
 
 Pull request: [marmot#528](https://github.com/marmot-protocol/marmot/pull/528).
