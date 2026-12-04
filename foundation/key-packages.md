@@ -110,7 +110,7 @@ Each of these publications carries a newly generated KeyPackage and is a replace
 "Selection and lifecycle" below.
 
 A device MUST NOT date a publication of its own more than 300 seconds ahead of its clock. That leaves it room to
-outrank a publication stamped from a clock that runs a little ahead of its own ("A publication the device did not make"
+outrank a publication dated from a clock that runs a little ahead of its own ("A publication the device did not make"
 below).
 
 An inviter can fetch the superseded KeyPackage just before the replacement reaches it. A device SHOULD therefore keep

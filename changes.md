@@ -21,9 +21,9 @@ Changes [foundation/key-packages.md](./foundation/key-packages.md#refreshing-a-s
 
 - A device must not date a KeyPackage publication of its own more than 300 seconds ahead of its clock. Before, the
   text spoke of how far ahead a device would date its own publication but gave no number.
-- A publication in a device's own slot that the device did not make is outranked only when it is dated less than 300
-  seconds ahead of the device's clock. One dated 300 seconds or more ahead cannot be outranked; the device may still
-  ask the transport to delete it by its identifier.
+- A device can outrank a publication in its own slot that it did not make only when that publication is dated less
+  than 300 seconds ahead of the device's clock. One dated 300 seconds or more ahead cannot be outranked; the device
+  may still ask the transport to delete it by its identifier.
 - The device that decided a sibling's removal stamps the deletion of that sibling's slot 300 seconds ahead of its
   clock. Before, how much that deletion covered depended on the client. A publication dated after the deletion, such
   as one the removed device made with a clock running more than 300 seconds ahead, is still not covered.
