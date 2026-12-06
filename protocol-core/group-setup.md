@@ -72,13 +72,20 @@ When creating a group, the creator chooses the group's MLS ciphersuite from the 
 [../foundation/registries.md](../foundation/registries.md#ciphersuites) according to Marmot's default preference order
 ([../foundation/mls-protocol.md](../foundation/mls-protocol.md#ciphersuite-profile)):
 
-- for a one-member creation with no initial invitees, the creator SHOULD select the highest-preference registered
-  ciphersuite it locally supports (currently `0x0020` if supported, else `0x0001`), unless the group is created for a
-  flow or compatibility profile that selects `0x0001`;
-- for a founding creation with initial invitees, the creator SHOULD select the highest-preference registered
-  ciphersuite that the creator supports and for which every intended initial invitee (including every selected device when
-  an account has multiple devices) has a valid, compatible KeyPackage using that ciphersuite, falling back to `0x0001`
-  when no higher-preference suite covers all of them.
+- if a required feature pins a ciphersuite — in particular, a device group requiring `0x800e`
+  ([../features/device-group.md](../features/device-group.md#creating-the-device-group)) — the creator MUST use that
+  pinned ciphersuite (`0x0001`);
+- for a one-member creation with no initial invitees that is not pinned to `0x0001`, the creator SHOULD select `0x0001`
+  while interoperability with future `0x0001`-only invitees is needed (no `ReInit` migration path is defined yet), and
+  MAY select a higher-preference supported suite such as `0x0020` when it intends a group whose members will hold
+  matching KeyPackages;
+- for a founding creation with initial invitees that is not pinned to `0x0001`, the creator SHOULD select the
+  highest-preference registered ciphersuite that the creator supports and for which every intended initial invitee
+  (including every selected device when an account has multiple devices) has a valid, compatible KeyPackage using that
+  ciphersuite, falling back to `0x0001` when no higher-preference suite covers all of them. (Until multi-suite
+  publication slots exist, devices keep publishing `0x0001` in their single slot.) If no single registered ciphersuite
+  has valid compatible KeyPackages across all intended invitees, the creator MUST NOT mix ciphersuites; invitees lacking
+  a compatible KeyPackage in the chosen suite are excluded or rejected per invite policy.
 
 Every KeyPackage in the founding Add Commit MUST use the group's selected ciphersuite. Adding a new member to an
 existing group always requires a valid, compatible KeyPackage using that group's ciphersuite.

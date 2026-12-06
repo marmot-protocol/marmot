@@ -80,9 +80,10 @@ However, account identity proofs (`marmot.member.account-identity-proof.v2` `0x8
 transport event signatures (`kind 30443`, `kind 5`, `kind 10002`, `kind 10050`), outer NIP-59 Welcome gift wraps and
 seals (`kind 1059` / `kind 13`, which wrap `kind 444` Welcome metadata such as inviter seal pubkey, `e` tag, and
 `relays`), push notification envelopes and owner proofs (`kind 446`, `kind 451`), and classical `X25519` pairing/backup
-exchanges remain classical `secp256k1` / `X25519` constructions. Changing only the MLS ciphersuite therefore makes **no
-end-to-end post-quantum claim** until those outer identity, Welcome-envelope, and push layers are upgraded under
-[#413](https://github.com/marmot-protocol/marmot/issues/413). The current constructions are owned by
+exchanges (as well as device groups pinned to `0x0001` under [device group](features/device-group.md#creating-the-device-group))
+remain classical `secp256k1` / `X25519` / `Ed25519` constructions. Changing only the MLS ciphersuite therefore makes
+**no end-to-end post-quantum claim** until those outer identity, Welcome-envelope, push, and multi-device layers are
+upgraded under [#413](https://github.com/marmot-protocol/marmot/issues/413). The current constructions are owned by
 [MLS protocol](foundation/mls-protocol.md#ciphersuite-profile) and
 [account proof v2](app-components/account-identity-proof-v2.md).
 
@@ -1261,11 +1262,12 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   checking cannot prove cryptographic hardness. Under provisional `0x0020`, confidentiality and in-group
   authentication depend on hybrid `X-Wing`, `ChaCha20-Poly1305`, `SHA-384`, and `ML-DSA-44` alongside A1–A2; groups
   remaining on `0x0001` rely on classical `X25519` / `AES-128-GCM` / `Ed25519`.
-- **Mitigations:** Use registered ciphersuites and full validation per the profile; negotiate upgrades through group
-  capability advertisement and `ReInit` when all members qualify.
+- **Mitigations:** Use registered ciphersuites and full validation per the profile; negotiate group creation under the
+  mutual-support rules and track future `ReInit` migration under
+  [#413](https://github.com/marmot-protocol/marmot/issues/413).
 - **Residual risk:** A tested implementation or negotiated suite is not proof that primitives remain secure, and
-  existing `0x0001` groups remain exposed to quantum key-exchange or signature breaks unless migrated; suite-specific
-  and implementation assumptions must be distinguished.
+  existing `0x0001` groups remain exposed to quantum key-exchange or signature breaks (ciphersuite migration of existing
+  groups is not yet specified); suite-specific and implementation assumptions must be distinguished.
 - **Normative owners:** [MLS profile](foundation/mls-protocol.md#ciphersuite-profile), [MLS
   profile](foundation/mls-protocol.md#what-marmot-uses-from-mls).
 - **Verification status:** External assumption — require an appropriate cryptographic argument and
@@ -1287,8 +1289,10 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 - **Mitigations:** Keep the MLS vs. account/envelope security boundary explicit, prefer `0x0020` for new groups so
   new MLS traffic and secrets are hybrid-PQ protected against HNDL, and keep identity/envelope migration scoped under
   [#413](https://github.com/marmot-protocol/marmot/issues/413).
-- **Residual risk:** Account authentication (`secp256k1`), outer NIP-59 Welcome metadata, push notification tokens, and
-  classical `X25519` pairing/backup exchanges remain quantum-vulnerable until subsequent Track 3 work lands.
+- **Residual risk:** Account authentication (`secp256k1`), outer NIP-59 Welcome metadata, push notification tokens,
+  classical `X25519` pairing/backup exchanges, and `0x0001`-pinned device groups remain quantum-vulnerable until
+  subsequent outer-identity, Welcome-envelope, push, and multi-device upgrades tracked under
+  [#413](https://github.com/marmot-protocol/marmot/issues/413) land.
 - **Normative owners:** [Identity](foundation/identity.md), [Account proof
   v2](app-components/account-identity-proof-v2.md), [MLS
   profile](foundation/mls-protocol.md#ciphersuite-profile).
@@ -1330,8 +1334,10 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 - **Mitigations:** Honor the registered ciphersuite table (including explicit provisional vs. final codepoint
   status), full-list capability advertisement, preference-ordered group-creation selection with `0x0001` fallback,
   variable `Nh` `KeyPackageRef` length handling, and component/proof version rules.
-- **Residual risk:** Availability or PQ protection can drop back to `0x0001` when some participants lack PQ support, and
-  historical `0x0001` groups require an explicit `ReInit` migration once all leaves advertise PQ support.
+- **Residual risk:** Availability or PQ protection can drop back to `0x0001` when some participants lack PQ support,
+  device groups remain pinned to `0x0001` until compatible device components are specified, and historical `0x0001`
+  groups have no specified `ReInit` migration path yet (tracked in
+  [#413](https://github.com/marmot-protocol/marmot/issues/413)).
 - **Normative owners:** [MLS profile](foundation/mls-protocol.md#ciphersuite-profile),
   [Registries](foundation/registries.md#ciphersuites),
   [Identity](foundation/identity.md#capability-negotiation), [Component

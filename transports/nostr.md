@@ -363,10 +363,10 @@ bounds, treats the event as having no `client` tag.
 A KeyPackage event MUST NOT carry any other tag or content that describes the device that published it, such as a
 label, model, or platform.
 
-The `i` tag is the lowercase hex encoding of the `KeyPackageRef`, not the account identity (`64` lowercase hex characters
-for a 32-byte `SHA-256` reference under `0x0001`; `96` lowercase hex characters for a 48-byte `SHA-384` reference
-under `0x0020`). Receivers MUST NOT assume a fixed 32-byte length; they MUST validate the decoded `i` tag byte length
-against the decoded KeyPackage's ciphersuite hash length (`Nh`) and verify it against the decoded `KeyPackageRef`.
+The `i` tag is the lowercase hex `KeyPackageRef`, not the account identity (`2 * Nh` lowercase hex characters matching the
+KeyPackage's ciphersuite under [../foundation/key-packages.md](../foundation/key-packages.md#behavior) — `96` hex
+characters for `SHA-384` under `0x0020`, not a fixed `64`). Receivers MUST verify it against the decoded
+`KeyPackageRef` rather than assuming 32 bytes.
 
 The `app_components` tag MUST include the value `0x8009` for `marmot.member.account-identity-proof.v2`. Receivers MUST
 still validate the decoded KeyPackage LeafNode's support list and proof data; the transport tag is only an

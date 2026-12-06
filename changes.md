@@ -20,6 +20,7 @@ Changes [foundation/mls-protocol.md](./foundation/mls-protocol.md#ciphersuite-pr
 [foundation/registries.md](./foundation/registries.md#ciphersuites),
 [foundation/key-packages.md](./foundation/key-packages.md),
 [protocol-core/group-setup.md](./protocol-core/group-setup.md#creation-flow),
+[features/device-group.md](./features/device-group.md#creating-the-device-group),
 [transports/nostr.md](./transports/nostr.md#keypackage-publication), and
 [security-considerations.md](./security-considerations.md#sc-047).
 
@@ -29,13 +30,17 @@ Do:
   post-quantum ciphersuite `0x0020` (`MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44`,
   `draft-ietf-mls-pq-ciphersuites-08`) as `SHOULD` / `RECOMMENDED`, keeping wire formats, capability checks, and
   suite selection parameterized by 16-bit ciphersuite id for future suites.
+- Pin device groups (`0x800e`) to `0x0001` until PQ-bounded device-roster, device-tag, and pairing formats are specified.
+- While a device has only a single KeyPackage publication slot, keep publishing a `0x0001` KeyPackage there so classical
+  inviters can reach the device.
 - Advertise **all** locally supported registered ciphersuites in `LeafNode.capabilities.ciphersuites` on both KeyPackages
   and active group leaves, while still accepting legacy peers whose `LeafNode.capabilities.ciphersuites` lists only the
   enclosing ciphersuite.
-- When founding a group, select the highest-preference mutually supported registered ciphersuite across the creator and
-  every selected initial invitee (currently preferring `0x0020` over `0x0001`, falling back to `0x0001`).
-- Accept exact `Nh`-byte `KeyPackageRef` values (`32` bytes / `64` hex chars for `SHA-256` under `0x0001`; `48` bytes /
-  `96` hex chars for `SHA-384` under `0x0020`), including in Nostr `kind 30443` `i` tags.
+- When founding a non-pinned group with initial invitees, select the highest-preference mutually supported registered
+  ciphersuite across the creator and every selected initial invitee (preferring `0x0020` over `0x0001`, falling back to
+  `0x0001`, and refusing to mix suites if no single suite covers all invitees).
+- Accept variable `Nh`-byte `KeyPackageRef` values (`32` bytes under `0x0001`, `48` bytes under `0x0020`), including in
+  Nostr `kind 30443` `i` tags.
 
 ## 2026-11-30: Admins' clients activate account-devices on their own
 

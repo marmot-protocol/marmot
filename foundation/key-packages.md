@@ -53,10 +53,9 @@ avoid creating a group that some member cannot process.
 
 Every Marmot KeyPackage MUST carry `marmot.member.account-identity-proof.v2` in its embedded LeafNode and advertise
 component id `0x8009` in that LeafNode's `app_components` support list as required by
-[../app-components/account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md). Under the
-multi-ciphersuite profile ([mls-protocol.md](./mls-protocol.md#capability-advertisement)), the embedded LeafNode's
-`capabilities.ciphersuites` list MUST advertise **all** registered MLS ciphersuites the local client supports, not only
-the ciphersuite of that KeyPackage. The remaining
+[../app-components/account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md). Under
+[mls-protocol.md](./mls-protocol.md#capability-advertisement), the embedded LeafNode's `capabilities.ciphersuites`
+advertises all locally supported registered ciphersuites. The remaining
 current-profile capabilities are listed by namespace in [registries.md](./registries.md): the LeafNode advertises the
 `app_data_dictionary` extension and the relevant proposal types in MLS capabilities, including `app_data_update`
 (`0x0008`), and its `app_components` entry advertises the Marmot component ids the client supports.
@@ -93,6 +92,11 @@ Each device publishes into exactly one slot:
 - a device MUST NOT publish KeyPackages into a second slot;
 - a device MUST NOT publish into, replace, or delete a slot it did not create, unless a feature document explicitly
   allows it.
+
+While a device has only a single publication slot (before a multi-suite slot mechanism defines additional
+per-ciphersuite slots), that slot MUST publish a KeyPackage for ciphersuite `0x0001` so `0x0001`-only peers can still
+invite the device and `0x0001` fallback remains reachable; that KeyPackage still advertises every supported suite
+(including `0x0020`) in its LeafNode capabilities.
 
 Another device of the same account creates its own slot. That includes a different Marmot client on the same hardware
 and a reinstall of the same client. Each of an account's current slots therefore stands for one device, and inviters
