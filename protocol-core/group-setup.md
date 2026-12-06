@@ -75,10 +75,9 @@ When creating a group, the creator chooses the group's MLS ciphersuite from the 
 - if a required feature pins a ciphersuite — in particular, a device group requiring `0x800e`
   ([../features/device-group.md](../features/device-group.md#creating-the-device-group)) — the creator MUST use that
   pinned ciphersuite (`0x0001`);
-- for a one-member creation with no initial invitees that is not pinned to `0x0001`, the creator SHOULD select `0x0001`
-  while interoperability with future `0x0001`-only invitees is needed (no `ReInit` migration path is defined yet), and
-  MAY select a higher-preference supported suite such as `0x0020` when it intends a group whose members will hold
-  matching KeyPackages;
+- for a one-member creation with no initial invitees that is not pinned to `0x0001`, the creator MUST select `0x0001`
+  while KeyPackages are published and exchanged only for `0x0001` (otherwise neither other accounts nor the account's
+  own devices could be added later);
 - for a founding creation with initial invitees that is not pinned to `0x0001`, the creator SHOULD select the
   highest-preference registered ciphersuite that the creator supports and for which every intended initial invitee
   (including every selected device when an account has multiple devices) has a valid, compatible KeyPackage using that

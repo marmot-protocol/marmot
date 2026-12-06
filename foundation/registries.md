@@ -72,7 +72,9 @@ Registered MLS ciphersuites for Marmot's multi-ciphersuite profile ([mls-protoco
 | `0x0001`       | `MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519`               | `0x0807` (`ed25519`) | `32` bytes (`SHA-256`) | `MUST` (adopted)           | RFC 9420                             |
 | `0x0020`       | `MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44`     | `0x0904` (`mldsa44`) | `48` bytes (`SHA-384`) | `RECOMMENDED` (provisional) | `draft-ietf-mls-pq-ciphersuites-08`  |
 
-Marmot's default preference order for new group creation over registered suites is highest-registered post-quantum
+Marmot's default preference order for new group creation over registered suites (when selecting a mutually supported
+suite across initial invitees under
+[../protocol-core/group-setup.md](../protocol-core/group-setup.md#creation-flow)) is highest-registered post-quantum
 suite first (`0x0020`), then classical `0x0001`.
 
 `0x0020` is provisional pending final IANA MLS Cipher Suites registry assignment; if IANA assigns a different codepoint,

@@ -29,7 +29,10 @@ Marmot supports multiple MLS ciphersuites parameterized by the 16-bit MLS cipher
 
 The active registered suites, their `Nh` hash lengths and signature schemes, unregistered candidate suites, and Marmot's
 default new-group preference order (`0x0020` preferred over `0x0001`) are recorded in
-[registries.md](./registries.md#ciphersuites).
+[registries.md](./registries.md#ciphersuites). Publishing and privately exchanging `0x0020` KeyPackages alongside
+`0x0001` requires multi-suite slot and private-KeyPackage support (tracked in
+[#535](https://github.com/marmot-protocol/marmot/issues/535)), so under this foundation profile alone clients continue
+publishing `0x0001` KeyPackages while advertising all supported ciphersuites in `LeafNode.capabilities.ciphersuites`.
 
 A group uses one MLS ciphersuite for an epoch, and can use only a ciphersuite supported by every current member and by
 every KeyPackage used to add a new member. Features whose wire formats keep classical key or signature bounds (such as
