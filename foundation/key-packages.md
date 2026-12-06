@@ -42,7 +42,9 @@ Only the public KeyPackage bytes are published. Private `init_key` material is n
 expose a `KeyPackageBundle` type, only the public KeyPackage bytes belong in a transport publication. Those public
 KeyPackage bytes are carried inside an `MLSMessage` with `wire_format = mls_key_package` (RFC 9420 §6), so a transport
 publication is unambiguously the framed `MLSMessage`, not a bare `KeyPackage` struct. The `KeyPackageRef` is computed
-over the inner `KeyPackage` (RFC 9420 `MakeKeyPackageRef`), not over the `MLSMessage` envelope.
+over the inner `KeyPackage` (RFC 9420 `MakeKeyPackageRef`), not over the `MLSMessage` envelope. Its byte length equals
+the hash output length `Nh` of the KeyPackage's ciphersuite (`32` bytes for `SHA-256` under `0x0001`; `48` bytes for
+`SHA-384` under `0x0020`).
 
 ## Capability advertising
 
@@ -51,7 +53,10 @@ avoid creating a group that some member cannot process.
 
 Every Marmot KeyPackage MUST carry `marmot.member.account-identity-proof.v2` in its embedded LeafNode and advertise
 component id `0x8009` in that LeafNode's `app_components` support list as required by
-[../app-components/account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md). The remaining
+[../app-components/account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md). Under the
+multi-ciphersuite profile ([mls-protocol.md](./mls-protocol.md#capability-advertisement)), the embedded LeafNode's
+`capabilities.ciphersuites` list MUST advertise **all** registered MLS ciphersuites the local client supports, not only
+the ciphersuite of that KeyPackage. The remaining
 current-profile capabilities are listed by namespace in [registries.md](./registries.md): the LeafNode advertises the
 `app_data_dictionary` extension and the relevant proposal types in MLS capabilities, including `app_data_update`
 (`0x0008`), and its `app_components` entry advertises the Marmot component ids the client supports.

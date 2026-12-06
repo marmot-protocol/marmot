@@ -340,12 +340,15 @@ The current tag set is:
 `mls_ciphersuite`, `mls_extensions`, `mls_proposals`, and `app_components` are id-list tags. Each is exactly one tag
 whose values follow the tag name in a single tag array, for example `["app_components", "0x8001", "0x8009"]`.
 A producer MUST NOT split the ids of one list across repeated tags. Each value is the `0x`-prefixed lowercase
-hexadecimal encoding of the 16-bit id, zero-padded to four hex digits, such as `0x0001` or `0xf2f1`. Each id-list tag
-MUST carry at least one value and MUST NOT repeat a value inside the same tag. Consumers compare id-list values as exact
-strings; under the text rule in [../foundation/canonical-encoding.md](../foundation/canonical-encoding.md), the producer
-emits exactly this form. A consumer MUST reject a KeyPackage event that carries more than one tag with the same id-list
-name (so the producer's "exactly one tag" rule is enforced, not assumed); it MUST NOT read only the first occurrence
-and ignore the rest.
+hexadecimal encoding of the 16-bit id, zero-padded to four hex digits, such as `0x0001` or `0x0020`. For
+`mls_ciphersuite`, this tag carries the single ciphersuite id matching the decoded `KeyPackage.cipher_suite`; the full
+list of ciphersuites the client locally supports is carried inside the decoded embedded LeafNode's
+`capabilities.ciphersuites` ([../foundation/mls-protocol.md](../foundation/mls-protocol.md#capability-advertisement)).
+Each id-list tag MUST carry at least one value and MUST NOT repeat a value inside the same tag. Consumers compare
+id-list values as exact strings; under the text rule in
+[../foundation/canonical-encoding.md](../foundation/canonical-encoding.md), the producer emits exactly this form. A
+consumer MUST reject a KeyPackage event that carries more than one tag with the same id-list name (so the producer's
+"exactly one tag" rule is enforced, not assumed); it MUST NOT read only the first occurrence and ignore the rest.
 
 A KeyPackage event MAY also carry one [NIP-89](https://github.com/nostr-protocol/nips/blob/master/89.md) `client` tag
 naming the client software that published it, for example `["client", "whitenoise"]`. The sender includes the client
@@ -360,7 +363,10 @@ bounds, treats the event as having no `client` tag.
 A KeyPackage event MUST NOT carry any other tag or content that describes the device that published it, such as a
 label, model, or platform.
 
-The `i` tag is the KeyPackageRef, not the account identity. Receivers MUST verify it against the decoded KeyPackage.
+The `i` tag is the lowercase hex encoding of the `KeyPackageRef`, not the account identity (`64` lowercase hex characters
+for a 32-byte `SHA-256` reference under `0x0001`; `96` lowercase hex characters for a 48-byte `SHA-384` reference
+under `0x0020`). Receivers MUST NOT assume a fixed 32-byte length; they MUST validate the decoded `i` tag byte length
+against the decoded KeyPackage's ciphersuite hash length (`Nh`) and verify it against the decoded `KeyPackageRef`.
 
 The `app_components` tag MUST include the value `0x8009` for `marmot.member.account-identity-proof.v2`. Receivers MUST
 still validate the decoded KeyPackage LeafNode's support list and proof data; the transport tag is only an

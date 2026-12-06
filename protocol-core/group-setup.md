@@ -68,6 +68,21 @@ contain other initial members. This requirement applies even when the creator is
 It is therefore not conditional on enabling an admin feature or on adding invitees: every founding group includes the
 same required admin-policy component, and any founding Welcome is evaluated against it.
 
+When creating a group, the creator chooses the group's MLS ciphersuite from the registered suites in
+[../foundation/registries.md](../foundation/registries.md#ciphersuites) according to Marmot's default preference order
+([../foundation/mls-protocol.md](../foundation/mls-protocol.md#ciphersuite-profile)):
+
+- for a one-member creation with no initial invitees, the creator SHOULD select the highest-preference registered
+  ciphersuite it locally supports (currently `0x0020` if supported, else `0x0001`), unless the group is created for a
+  flow or compatibility profile that selects `0x0001`;
+- for a founding creation with initial invitees, the creator SHOULD select the highest-preference registered
+  ciphersuite that the creator supports and for which every intended initial invitee (including every selected device when
+  an account has multiple devices) has a valid, compatible KeyPackage using that ciphersuite, falling back to `0x0001`
+  when no higher-preference suite covers all of them.
+
+Every KeyPackage in the founding Add Commit MUST use the group's selected ciphersuite. Adding a new member to an
+existing group always requires a valid, compatible KeyPackage using that group's ciphersuite.
+
 If the selected transport requires signed group routing state, creation MUST include that transport's routing component.
 
 If the group has a human-visible profile, creation MUST include `marmot.group.profile.v1`.

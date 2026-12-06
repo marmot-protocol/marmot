@@ -63,6 +63,24 @@ KeyPackage marking is the empty-data `last_resort_key_package` application compo
 `safe_aad` instead negotiates component-separated framing for the MLS `authenticated_data` field. They are distinct
 carriers and MUST NOT be treated as interchangeable merely because both use a `ComponentID`.
 
+## Ciphersuites
+
+Registered MLS ciphersuites for Marmot's multi-ciphersuite profile ([mls-protocol.md](./mls-protocol.md#ciphersuite-profile)):
+
+| Ciphersuite id | Name                                                         | Signature scheme     | Hash length (`Nh`)   | Status                     | Source                               |
+| -------------- | ------------------------------------------------------------ | -------------------- | -------------------- | -------------------------- | ------------------------------------ |
+| `0x0001`       | `MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519`               | `0x0807` (`ed25519`) | `32` bytes (`SHA-256`) | `MUST` (adopted)           | RFC 9420                             |
+| `0x0020`       | `MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44`     | `0x0904` (`mldsa44`) | `48` bytes (`SHA-384`) | `RECOMMENDED` (provisional) | `draft-ietf-mls-pq-ciphersuites-08`  |
+
+Marmot's default preference order for new group creation over registered suites is highest-registered post-quantum
+suite first (`0x0020`), then classical `0x0001`.
+
+`0x0020` is provisional pending final IANA MLS Cipher Suites registry assignment; if IANA assigns a different codepoint,
+that codepoint will be registered explicitly here rather than silently reassigning `0x0020`. Future pure post-quantum
+suites (such as `MLS_192_MLKEM768_AES256GCM_SHA384_MLDSA65` / `0x0021` and
+`MLS_256_MLKEM1024_AES256GCM_SHA384_MLDSA87` / `0x0022`) are not registered as active Marmot suites yet and MUST be
+added to this table before emission on the wire.
+
 ## Marmot custom MLS extension types
 
 | Extension type | Name                                            | Document                                                    |
