@@ -565,10 +565,13 @@ struct {
 in the Marmot binary profile ([../foundation/canonical-encoding.md](../foundation/canonical-encoding.md)): `purpose` is
 the 26 ASCII bytes of `marmot history delivery v1`, `from` and `to` are the two slots' 32 bytes, and `chat` is the chat's
 MLS group id. The context binds a sealed value to its sender, receiver and chat, so it never opens for another. Under
-ciphersuite `0x0001`, `sealed` is 115 bytes: the 32-byte KEM output with a one-byte length, then the 80-byte ciphertext
-with a two-byte length, as RFC 9420's variable-length vectors encode them. A bundle whose plaintext is at most 23,552
-bytes always fits a delivery inline. A delivery that names Blossom servers carries no bundle, so its bundle may be as
-long as [History bundles](#history-bundles) allows.
+ciphersuite `0x0001` (`X25519`), `sealed` is 115 bytes: the 32-byte KEM output with a one-byte length, then the 80-byte
+ciphertext with a two-byte length, as RFC 9420's variable-length vectors encode them; a bundle whose plaintext is at most
+23,552 bytes always fits a delivery inline. Under `MLKEM768-X25519` (`0x647a`), `sealed` is 1,204 bytes raw
+(`2 + 1,120`-byte `kem_output` plus `2 + 80`-byte ciphertext, `1,608` base64 characters), so a bundle whose plaintext is
+at most **22,528 bytes (`22 KiB`)** always fits a delivery inline within the 32,768-byte kind `473` envelope; writers
+under any other KEM verify fit against that KEM's actual `sealed` length. A delivery that names Blossom servers carries
+no bundle, so its bundle may be as long as [History bundles](#history-bundles) allows.
 
 **Blossom.** A bundle's blob is its ciphertext, at the address its SHA-256 gives it, which `sealed` already carries. For
 each server, let `server_root` be its base URL with all trailing `/` bytes removed and `hash_hex` the 64-character
@@ -677,15 +680,128 @@ the restoring device currently belongs to.
 
 ### Recovery key
 
-The recovery key is 12 words from the English word list of
+An account recovery key uses **Recovery Key v2** whenever backups are newly enabled or recovery words are replaced,
+while **Recovery Key v1** is retained for restoring 12-word v1 backups and for accounts whose current roster still
+carries an existing 32-byte v1 `recovery_public_key`. A client selects the version from the user's word count (`24`
+words for v2; `12` words for v1) during restore, and from the roster's `recovery_public_key` encoding when reading or
+writing backups; if the roster still holds a 32-byte v1 key, a writer keeps writing v1 backups until the user replaces
+the words, and clients SHOULD prompt replacement to upgrade archives to v2.
+
+#### Recovery Key v2 (current profile)
+
+A v2 recovery key is **24 words** from the English word list of
+[BIP-39](https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki): `256` bits of entropy and their `8`-bit
+checksum, encoded as BIP-39 encodes them. A device generates the `32`-byte entropy from a cryptographically secure random
+source. Never accept a user-chosen password: offline attackers can test guesses against the public backup archive.
+
+The words derive an HPKE key pair ([RFC 9180](https://www.rfc-editor.org/rfc/rfc9180)) parameterized by an explicit
+HPKE `(kem_id, kdf_id, aead_id)` tuple using IANA HPKE integer identifiers (`uint16` big-endian):
+
+- default HPKE suite: **`MLKEM768-X25519` (`kem_id = 0x647a`, [draft-ietf-hpke-pq](https://datatracker.ietf.org/doc/html/draft-ietf-hpke-pq))**,
+  **`HKDF-SHA384` (`kdf_id = 0x0002`)**, **`ChaCha20Poly1305` (`aead_id = 0x0003`)** (`kem_seed_len = 32`);
+- key derivation from `entropy` (`32` bytes, not BIP-39's PBKDF2 seed, with no passphrase):
+
+```text
+prk      = HKDF-SHA384-Extract(salt = "marmot recovery key v2", IKM = entropy)
+ikm      = HKDF-SHA384-Expand(prk, info = "marmot recovery key pair" || u16_be(kem_id), L = kem_seed_len)
+seed     = SHAKE256(ikm || "HPKE-v1" || "KEM" || u16_be(kem_id) || 0x000d || "DeriveKeyPair" || u16_be(kem_seed_len), kem_seed_len)
+(sk, pk) = KemKeyGen(seed)
+```
+
+`HKDF-SHA384` is HKDF ([RFC 5869](https://www.rfc-editor.org/rfc/rfc5869)) with `SHA-384`, where the ASCII prefix
+strings have no null terminator and `kem_seed_len` is the KEM's `Nsk` input length (`32` bytes for `0x647a`). For
+post-quantum KEMs specified in `draft-ietf-hpke-pq` (such as `MLKEM768-X25519` `0x647a` and pure `ML-KEM-*`),
+`DeriveKeyPair(ikm)` uses `draft-ietf-hpke-pq`'s `SHAKE256.LabeledDerive(ikm, "DeriveKeyPair", "", Nsk)` shown above
+(`0x000d` is the 2-byte big-endian length of the 13-byte ASCII label `"DeriveKeyPair"`): in particular, `0x647a` uses
+this labeled derivation (`MLKEM768-X25519`), **not** the deprecated unlabeled `SHAKE256(ikm, 32)` derivation from
+`draft-connolly-cfrg-xwing-kem-06`. `KemKeyGen(seed)` then runs the KEM's internal deterministic key generation (for
+`0x647a`, expanding `seed` via `SHAKE256` to 96 bytes: 64-byte ML-KEM-768 seed and 32-byte X25519 scalar seed). Future
+KEMs registered for Recovery Key v2 use their owning HPKE `DeriveKeyPair` definition with their `(kem_id, kdf_id,
+aead_id)` and `Nsk`. Test vectors (for `(0x647a, 0x0002, 0x0003)`):
+
+```text
+words:      abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon
+            abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art
+entropy:    0000000000000000000000000000000000000000000000000000000000000000
+prk:        1006a653d0c76102ba3ba0eccb6d15c9c97908769efa2348e6900dd0f4c9e8410b80f31d9d387104509d4819a8d26f4e
+ikm:        7f6dbd13a935c5176f705ca04997429e9a2b71aa5c369c34330e0c44f1834a65
+sk:         e9d414a7f8af00840fc0497146b3db82e97742c618690631d3a17c2fe003a7a0
+pk_sha256:  ee20511931146eba686eda55417051ab6b4fc46ba9cdb64e76d85059065fcb67
+tagged_sha: 9f94c4bcdedd802be34a04fe5d2995eb6e370850b868a95a5555d7aaddcc5994
+pk (1216B): 7788969e13549e3a4d03bcc0a3010600f6b36b7041023506dc359c95640cae33
+            0cc3d9b94b374402fc87cc71259800c6ce3244f1d104d22cc187042755998c74
+            a0bc66895fc6483e64934834618bb09354b85c54a9603fb49a9e8be67c30565c
+            96983cbee870c08c27a6890d2d3a9243b59f7339a4e6c03045828045e730bd52
+            a72558112bd8258ea772f0917f62b753c634bb5c4245cf26259cb44ef42abc66
+            b28f52ecce249a5a95907f3696b86b38b663044492d75575a41947c5348db832
+            86c687cf55289e8c59bc503e319b0a7ce1be7eb4bde1224a54907db090c918e9
+            0bbcca81ed660d9a760588605bee2b631a27c5a1c8b8baf17088864d6bf4b02b
+            3c03f99999426cb2d7a57c49c0132d16a89c0b49c9e33ec50a1d65db5a5c5c90
+            86031be245b5e44a06dbdabb0f651a91ba57605a73ef8c4414d0048693b6cc07
+            8e935c6e5975abf71a34c5841706cb23835821950a2d2560628e043b4c01adb5
+            53abe6a7382428bc40a5af159a12829811df0243450980b5894e142451566c99
+            f22b6b5b21423214597f3a8666ca367a21632a822b4bc34ad3d1acbd994d105a
+            0b9d8ace2633cab8036f07f52062e00563e65e3d4c8daf38178947a3ddf4bc7f
+            b8c3578c915036c4993532da49ce08c323b93184e4c8a0b6949b3d27a6274557
+            8d87a565e6909a624c678ab413d378975b21e29411bbb7c0fe6aba7ef74a7116
+            41012044e301851c4a5a7ecc15d1a08730a439461792708403d8b6b563f14fcc
+            9cb937b642335029617b3236708aba3224c5496fb8dc9a214a90c267c96926c7
+            0d6c834cd5825f078d212c16584bc16754bad6e81aae80abe5540807e1618734
+            6e649acf349126ff4a9ae1843a973280bc1ca442a4285709bc1ae95171c50e96
+            40388a6828963b64b1a5664d006721cc16e1d0302aa99c43e469f2158fcb90b0
+            8d6536f9f79c84e07502d93f1d237af605a85f65c15fb464c1596561c451b438
+            4493c156db763b372732af8042e828a735f0ae0bab53608469de9ccf95c68b22
+            2802ed0b9e84a96816516bd05b456d7296aae630d1582ae29b1153415d9c301c
+            f7e49c880bac97db273bca108c850e6007b31c47c029499285f80cdcc57c8deb
+            15484411fd57a013a4742bc6446458c293a515c7034833c6b23ff0be08a72c0e
+            e7ba71603131f0a6df6b95caf7692037bb1e62b7cbe1a902cb9860b6b4d7c406
+            ee2a9112d4423d9aa685f411c3a9a2957a1dc1ec35344cb124c703974563f82c
+            b2cd32a9c064aae41ba413a3c841903d0d7206d84b8dc6804084f59f96631dc7
+            2a84d0940b105c0657c5b499e1913898941bb553c3f1b54b162c98eb5d56051b
+            20e5810b03268dc1bb1014cf5542af4bcb394a78a9ab9969c62cc0373836e5c7
+            84e0746782423d8268ad2ae4b51ebc982fb2959b285acd6c1af71a745ac268ac
+            01cf502c7f837329023c233ea640b393c9dce47a50bba39c320384db3ac84b36
+            d9e3ac968c6435bbb3f3b61a364044f8ca67d0c20dc6810881f3bed61542309a
+            114cf26e8eec3a69e59c1eb4bfaecabfdc5780a730a8a6c63d9739480a944c3e
+            42bb73e713a25282c4f4447b41c4dac3b139faba978395b9347c8ec01ebb51b2
+            08c445d52d8a8ce0ebaf6a826afb19e0995c1ff46fcfdff93434ad9bcd6eb435
+            5757ecb5c26d56d2bf1df7efdda55999541708b6b1677a9cb0028566e7ba376d
+
+words:      legal winner thank year wave sausage worth useful legal winner thank year
+            wave sausage worth useful legal winner thank year wave sausage worth title
+entropy:    7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f
+prk:        46d3ae222f21a4d2da85439b95eb80b35de08019f88139cc1d99cfe9e98a3664b221f988f387c25d060e502cbcfb5867
+ikm:        4023ef0b5eed7add1129b641325932beacc227b567da15e4d39418fd72bbb030
+sk:         d03859ea58af08b5dad1a0642c35c42a0825f853cd9f6f639131ad2b36bb1077
+pk_sha256:  8eb4091060d11c7f9e794ad2e801e38ee0472a19df178a0e04003bda783ab5ce
+```
+
+The roster's `recovery_public_key` carries the **tagged v2 public key** `tagged_pk`:
+
+```text
+tagged_pk = 0x02 || u16_be(kem_id) || u16_be(kdf_id) || u16_be(aead_id) || pk_bytes
+```
+
+For default `MLKEM768-X25519` (`1,216`-byte `pk_bytes`), `tagged_pk` is **`1,223` bytes** (`1 + 2 + 2 + 2 + 1,216`).
+In `recovery_public_key`: exactly `32` bytes encodes a legacy v1 raw X25519 public key; otherwise, a valid v2 encoding
+begins with `0x02` followed by `u16_be(kem_id) || u16_be(kdf_id) || u16_be(aead_id) || pk_bytes`. Any other byte
+sequence is treated as an unsealable hint (`device-roster-v1.md`).
+
+To seal a value to a v2 recovery key, a device uses `EncryptWithLabel`
+([RFC 9420](https://www.rfc-editor.org/rfc/rfc9420), section 5.1.3) under that key's `(kem_id, kdf_id, aead_id)` with
+the public key `pk_bytes`, label `"Marmot Backup"`, and `BackupKeyContextV1` with `purpose = "marmot backup v2"` (`16`
+ASCII bytes).
+
+#### Recovery Key v1 (legacy restore and unreplaced v1 keys)
+
+A v1 recovery key is 12 words from the English word list of
 [BIP-39](https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki): 128 bits of entropy and their 4-bit checksum,
-encoded as BIP-39 encodes them. A device generates the entropy from a cryptographically secure random source. The user
-never chooses it: a password the user chose would be too weak to protect a backup that anyone can download and attack
-offline.
+encoded as BIP-39 encodes them. Newly enabled or replaced recovery keys no longer generate 12-word v1 words; this
+section defines v1 for restoring 12-word legacy backups and continuing backups under an existing unreplaced 32-byte v1
+`recovery_public_key`.
 
 The words derive an HPKE key pair ([RFC 9180](https://www.rfc-editor.org/rfc/rfc9180)) under DHKEM(X25519,
-HKDF-SHA256), the KEM of ciphersuite `0x0001`, whatever ciphersuite the device group uses, because a device looking
-for backups may hold no group:
+HKDF-SHA256), the KEM of ciphersuite `0x0001`:
 
 ```text
 prk      = HKDF-Extract(salt = "marmot recovery key v1", IKM = entropy)
@@ -711,17 +827,19 @@ sk:      8570ead0cc10c1ae63c6357959fdb15996475dabe3b781c4ebecdacb2015ef83
 pk:      9076c238afd9311184e7dda595f7d42f5c73b48bff561e88482c4435d5cb5f10
 ```
 
-To seal a value to the recovery key, a device uses `EncryptWithLabel` ([RFC 9420](https://www.rfc-editor.org/rfc/rfc9420),
-section 5.1.3) with the recovery key's public half as the public key, the label `"Marmot Backup"`, and the context the
-format carrying the value defines, under the HPKE of ciphersuite `0x0001`. The sealed value is the `HPKECiphertext`
-that `EncryptWithLabel` returns, encoded as in RFC 9420. It opens with `DecryptWithLabel`, the same label and context,
-and the private half the words derive. A sealed value that has bytes after its `HPKECiphertext`, or that does not open,
-is dropped. The label keeps a value sealed for a backup from opening as history ([History keys](#history-keys)), and
-the other way round.
+In v1, `recovery_public_key` holds the raw 32-byte X25519 `pk`. To seal a value to a v1 recovery key, a device uses
+`EncryptWithLabel` ([RFC 9420](https://www.rfc-editor.org/rfc/rfc9420), section 5.1.3) with the recovery key's public
+half as the public key, the label `"Marmot Backup"`, and `BackupKeyContextV1` with `purpose = "marmot backup v1"`, under
+the HPKE of ciphersuite `0x0001`.
 
-Devices keep only the public half. A device derives the private half only while the user's words are in hand, to open
-a backup. It MUST NOT write the words, the entropy or the private half to persistent storage of any kind, and MUST NOT
-send them anywhere.
+For both v1 and v2, the sealed value is the `HPKECiphertext` that `EncryptWithLabel` returns, encoded as in RFC 9420. It
+opens with `DecryptWithLabel`, the same label and context, and the private half the words derive. A sealed value that
+has bytes after its `HPKECiphertext`, or that does not open, is dropped. The label keeps a value sealed for a backup from
+opening as history ([History keys](#history-keys)), and the other way round.
+
+Devices keep only the public half (or tagged public key). A device derives the private half only while the user's words
+are in hand, to open a backup. It MUST NOT write the words, the entropy or the private half to persistent storage of any
+kind, and MUST NOT send them anywhere.
 
 ### The account's recovery key
 
@@ -729,6 +847,9 @@ The account's recovery key is the `recovery_public_key` of the account entry in 
 ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md)), and `backup_writer` names, by slot,
 the one device that writes the account's backups. While the account entry has no `recovery_public_key`, backups are
 off.
+
+When enabling backups or replacing recovery words, a client generates **Recovery Key v2** (24 words, default
+`MLKEM768-X25519` / `HKDF-SHA384` / `ChaCha20Poly1305`) and stores `tagged_pk` in `recovery_public_key`.
 
 A device turns backups on, or replaces the words, in four steps:
 
@@ -784,10 +905,30 @@ A backup is a set of blobs on [Blossom](https://github.com/hzrd149/blossom) serv
   every other blob.
 
 **Keys.** The writer generates a fresh 16-byte backup id and a fresh 32-byte archive key for each backup, from a
-cryptographically secure random source. The blob keys derive from the archive key, and the index key from the
-recovery key's public half `pk` and the backup id, with HKDF-SHA256 ([RFC 5869](https://www.rfc-editor.org/rfc/rfc5869)),
-quoted salts and infos as their ASCII bytes, the backup id and `nonce` as their raw bytes, and `uint32(n)` as four
-big-endian bytes:
+cryptographically secure random source.
+
+- For **Recovery Key v2**, keys derive with `HKDF-SHA384` ([RFC 5869](https://www.rfc-editor.org/rfc/rfc5869)) from the
+  archive key and the tagged public key `tagged_pk` (`0x02 || u16_be(kem_id) || u16_be(kdf_id) || u16_be(aead_id) || pk_bytes`):
+
+```text
+archive prk     = HKDF-SHA384-Extract(salt = "marmot backup v2", IKM = archive key)
+blob key n      = HKDF-SHA384-Expand(archive prk, info = "marmot backup blob" || uint32(n), L = 32)
+small-state key = HKDF-SHA384-Expand(archive prk, info = "marmot backup small state", L = 32)
+index prk       = HKDF-SHA384-Extract(salt = "marmot backup index v2", IKM = tagged_pk)
+index key       = HKDF-SHA384-Expand(index prk, info = backup id, L = 32)
+```
+
+  Test vectors, for an archive key of `0x01` repeated 32 times, `tagged_pk` from the first v2 recovery-key vector (`tagged_sha: 9f94c4bcdedd802be34a04fe5d2995eb6e370850b868a95a5555d7aaddcc5994`), and a backup id of `0x02` repeated 16 times:
+
+```text
+blob key 0:      b09cf74af599bad05cb8929d06443f8cc6e75207e76c30790e6a044887f5dfa9
+blob key 1:      a7ccd8df15de74ce86f5c0a40674a84b6e1624ddd4df4b413aefe851d76ba04a
+small-state key: e82fc16ed215907ffc31a7539f159ee8fd33a122d52cb35dae582512151338c2
+index key:       8602d6a2d6010ffb8c847d0379a77f2bd89e946e295fcbcdd33eb85df59a0aea
+```
+
+- For **Recovery Key v1**, the blob keys derive from the archive key, and the index key from the raw 32-byte X25519
+  `pk` and the backup id, with `HKDF-SHA256` ([RFC 5869](https://www.rfc-editor.org/rfc/rfc5869)):
 
 ```text
 archive prk     = HKDF-Extract(salt = "marmot backup v1", IKM = archive key)
@@ -797,10 +938,10 @@ index prk       = HKDF-Extract(salt = "marmot backup index v1", IKM = pk)
 index key       = HKDF-Expand(index prk, info = backup id, L = 32)
 ```
 
-`pk` is the 32-byte public half the words derive ([Recovery key](#recovery-key)). The archive key and the id are fresh
-for each backup, so each key encrypts one value only, and every encryption below other than the archive key's seal
-uses ChaCha20-Poly1305 ([RFC 8439](https://www.rfc-editor.org/rfc/rfc8439)) with a nonce of 12 zero bytes. Test
-vectors, for an archive key of `0x01` repeated 32 times, the public half of the first recovery-key vector, and a
+In both versions, quoted salts and infos are ASCII bytes, the backup id and `nonce` are raw bytes, and `uint32(n)` is
+four big-endian bytes. Each key encrypts one value only, and every encryption below other than the archive key's seal
+uses ChaCha20-Poly1305 ([RFC 8439](https://www.rfc-editor.org/rfc/rfc8439)) with a nonce of 12 zero bytes. Legacy v1
+test vectors, for an archive key of `0x01` repeated 32 times, the public half of the first v1 recovery-key vector, and a
 backup id of `0x02` repeated 16 times:
 
 ```text
@@ -818,9 +959,10 @@ lists them. A chat's bundles cover consecutive stretches, as splitting gives the
 decisions are excluded and remain retained/rebroadcast by the kind-475 rules. It encrypts `{"v":1,"items":[...]}`, as an
 update's content is written
 ([Messages](#messages)) but without its 32,768-byte limit, under the small-state key with the 28 ASCII bytes of
-`marmot backup small state v1` as associated data. That plaintext is at most 8,388,608 bytes long; a writer whose
-small-state blob plaintext would be longer writes no backup. A backup whose writer holds no `read`, `pin`, `mute`
-or `archive` item has no small-state blob, even if it holds invitation decisions.
+`marmot backup small state v1` as associated data (this associated-data string is shared by both v1 and v2 archives,
+which use distinct HKDF keys). That plaintext is at most 8,388,608 bytes long; a writer whose small-state blob plaintext
+would be longer writes no backup. A backup whose writer holds no `read`, `pin`, `mute` or `archive` item has no
+small-state blob, even if it holds invitation decisions.
 
 **Index.** The index is one UTF-8 JSON object, encoded with the rules of a bundle's encoding: no object repeats a member
 name, every number is a decimal integer from 0 to 9007199254740991 without leading zeros, and the writer writes it
@@ -849,15 +991,16 @@ without whitespace, with its members in the order shown.
 | `server`  | the Blossom server that holds the blob, as its base URL, valid as a history delivery's `blossom` server is ([History deliveries](#history-deliveries)) |
 
 The small-state blob's locator is an object with the same `sha256`, `size` and `server`. The index is encrypted under
-the index key with the 22 ASCII bytes of `marmot backup index v1` as associated data. It has no length bound of its
-own: the head that carries it does.
+the index key with the 22 ASCII bytes of `marmot backup index v1` as associated data (this associated-data string is
+shared by both v1 and v2 archives, which use distinct HKDF keys). It has no length bound of its own: the head that
+carries it does.
 
 **Head.** The head is one UTF-8 JSON object with exactly these members, in this order, without whitespace, at most
 8,388,608 bytes long:
 
 | Member  | Value |
 | ------- | ----- |
-| `v`     | `1` |
+| `v`     | `2` for Recovery Key v2; `1` for Recovery Key v1 |
 | `id`    | the backup id, as 32 lowercase hexadecimal characters |
 | `key`   | the archive key sealed to the recovery key, below, in standard base64 with padding ([RFC 4648, section 4](https://www.rfc-editor.org/rfc/rfc4648#section-4)) |
 | `index` | the encrypted index, in standard base64 with padding |
@@ -875,28 +1018,29 @@ struct {
 ```
 
 in the Marmot binary profile ([../foundation/canonical-encoding.md](../foundation/canonical-encoding.md)): `purpose` is
-the 16 ASCII bytes of `marmot backup v1`, `id` is the backup id's 16 bytes, and `index_hash` is the 32-byte SHA-256 of
-the encrypted index. The context binds the archive key to its head and its index, so an index that is altered or taken
-from another backup leaves the archive key sealed. Blob keys are derived per backup and per number, so a blob taken
-from another backup, or from another place in this one, does not decrypt.
+the 16 ASCII bytes of `marmot backup v2` (for `v = 2`) or `marmot backup v1` (for `v = 1`), `id` is the backup id's 16
+bytes, and `index_hash` is the 32-byte SHA-256 of the encrypted index. The context binds the archive key to its head and
+its index, so an index that is altered or taken from another backup leaves the archive key sealed. Blob keys are derived
+per backup and per number, so a blob taken from another backup, or from another place in this one, does not decrypt.
 
-**Reading.** Anyone holding the public half derives the index key and reads the index: which chats a backup holds,
-their stretches, and where every blob is. Only the words open the archive key, and with it any blob. A device
-fetches a head or a blob from its locator's server, reading no more than the locator's `size`, and drops it unless its
-SHA-256 and length match its locator, as a history delivery's receiver fetches and checks a blob
+**Reading.** Anyone holding the public half (or tagged public key) derives the index key and reads the index: which chats
+a backup holds, their stretches, and where every blob is. Only the words open the archive key, and with it any blob. A
+device fetches a head or a blob from its locator's server, reading no more than the locator's `size`, and drops it unless
+its SHA-256 and length match its locator, as a history delivery's receiver fetches and checks a blob
 ([History deliveries](#history-deliveries), "Blossom"). It drops a head that breaks the encoding above other than in
-layout, whose `id` is not the id its pointer entry names, or whose index does not decrypt or breaks the encoding above
-other than in layout, as a bundle's receiver does ([History bundles](#history-bundles)). The head itself is not
-encrypted: its `key` is sealed and its `index` encrypted.
+layout, whose `v` does not match the recovery key version (`2` or `1`), whose `id` is not the id its pointer entry
+names, or whose index does not decrypt or breaks the encoding above other than in layout, as a bundle's receiver does
+([History bundles](#history-bundles)). The head itself is not encrypted: its `key` is sealed and its `index` encrypted.
 
 ### Backup pointer
 
 The account's backup pointer under a recovery key lists the backups the account keeps under that key, so a device that
-holds the key's public half finds them. Each recovery key has its own pointer: new words start a new one, and the old
-pointer and its backups stay where they are.
+holds the key's public encoding finds them. Each recovery key has its own pointer: new words start a new one, and the
+old pointer and its backups stay where they are.
 
-The pointer is one UTF-8 JSON object, `{"v":1,"backups":[...]}`, encoded with the index's rules. `backups` holds at
-most 16 entries, newest first by `written_at`, each id once:
+The pointer is one UTF-8 JSON object, `{"v":2,"backups":[...]}` (Recovery Key v2) or `{"v":1,"backups":[...]}`
+(Recovery Key v1), encoded with the index's rules. `backups` holds at most 16 entries, newest first by `written_at`,
+each id once:
 
 | Member       | Value |
 | ------------ | ----- |
@@ -904,11 +1048,19 @@ most 16 entries, newest first by `written_at`, each id once:
 | `written_at` | the index's `written_at` |
 | `head`       | the head's locator, as the small-state blob's is in the index, with a `size` of at most 8,388,608 |
 
-A pointer's address and the key its content is encrypted under derive from the public half, an exception to the rule
-that delivery addresses are not derived from keys ([../foundation/identity.md](../foundation/identity.md), "Delivery
-addressing is separate"):
+A pointer's address and the key its content is encrypted under derive from `tagged_pk` with `HKDF-SHA384` (Recovery Key
+v2) or the raw 32-byte X25519 `pk` with `HKDF-SHA256` (Recovery Key v1), an exception to the rule that delivery
+addresses are not derived from keys ([../foundation/identity.md](../foundation/identity.md), "Delivery addressing is
+separate"):
 
 ```text
+# Recovery Key v2 (HKDF-SHA384):
+pointer prk = HKDF-SHA384-Extract(salt = "marmot backup pointer v2", IKM = tagged_pk)
+address     = HKDF-SHA384-Expand(pointer prk, info = "marmot backup address", L = 32)
+pointer key = HKDF-SHA384-Expand(pointer prk, info = "marmot backup pointer key" || nonce, L = 32)
+content     = base64(nonce || ChaCha20-Poly1305(pointer key, nonce = 12 zero bytes, pointer))
+
+# Recovery Key v1 (HKDF-SHA256):
 pointer prk = HKDF-Extract(salt = "marmot backup pointer v1", IKM = pk)
 address     = HKDF-Expand(pointer prk, info = "marmot backup address", L = 32)
 pointer key = HKDF-Expand(pointer prk, info = "marmot backup pointer key" || nonce, L = 32)
@@ -916,20 +1068,26 @@ content     = base64(nonce || ChaCha20-Poly1305(pointer key, nonce = 12 zero byt
 ```
 
 `nonce` is 32 fresh bytes from a cryptographically secure random source for each pointer the writer encrypts, so each
-pointer key is used once. The associated data is the 24 ASCII bytes of `marmot backup pointer v1`, and `base64` is
-standard base64 with padding. The content is at most 57,344 bytes long, which 16 entries always fit, and well under what
-a relay with default limits takes. Test vectors, for the public half of the first recovery-key vector and a `nonce` of
-`0x03` repeated 32 times:
+pointer key is used once. The associated data is `marmot backup pointer v2` (24 ASCII bytes, for `v = 2`) or
+`marmot backup pointer v1` (24 ASCII bytes, for `v = 1`), and `base64` is standard base64 with padding. The content is at
+most 57,344 bytes long, which 16 entries always fit, and well under what a relay with default limits takes.
+
+Test vectors, for a `nonce` of `0x03` repeated 32 times:
 
 ```text
+# Recovery Key v2 (tagged_pk from the first v2 recovery-key vector):
+address:     4ff30d6dcba5289cbd25164f85e1fdde10eea202c4281b15e264db0dcb15c3b9
+pointer key: b306030d7f5a82d3233e497307eee49e9f8992801819c47fb53d527543aac42f
+
+# Recovery Key v1 (pk = first v1 recovery-key vector):
 address:     ca91082df78442521072c16b0ac389d309233ec3aaca978e900e0077f06c7c58
 pointer key: 6ff7b6daf27f4a3077211f77a649015e7b970dd3a181880df03248fffbb2829b
 ```
 
 A device drops a pointer whose content is longer than 57,344 bytes, does not decrypt, or breaks the encoding above other
-than in layout, as the index's reader does: among others, a `v` other than `1`, more than 16 entries, an id listed
-twice, an entry listed before a newer one, or a head locator that breaks the rules above for it. The Nostr transport
-carries the pointer ([../transports/nostr.md](../transports/nostr.md), "Backup pointer").
+than in layout, as the index's reader does: among others, a `v` not matching the key version (`2` or `1`), more than 16
+entries, an id listed twice, an entry listed before a newer one, or a head locator that breaks the rules above for it.
+The Nostr transport carries the pointer ([../transports/nostr.md](../transports/nostr.md), "Backup pointer").
 
 ### Writing backups
 
@@ -1042,7 +1200,9 @@ over at once, one stands. A device that trusts no device group never takes over.
 ### Restoring history from backups
 
 A user can ask a device to restore history with recovery words at any time, including while other devices are online.
-The device derives the recovery key as in [Recovery key](#recovery-key), reads the account's pointer under that key
+The device selects the recovery key version from the word count (`24` English BIP-39 words select Recovery Key v2;
+`12` words select Recovery Key v1), derives the recovery key as in [Recovery key](#recovery-key) (for v2, checking
+supported HPKE suites starting with `(0x647a, 0x0002, 0x0003)`), reads the account's pointer under that key
 ([Backup pointer](#backup-pointer)), and opens listed archives under [Backup archives](#backup-archives). It considers
 all listed backups: an older backup may hold history the newest one does not. It processes them in the exact order
 the pointer lists them, newest first by `written_at`, preserving their listed order when timestamps are equal. Within
@@ -1155,8 +1315,10 @@ so no device moves it back; a later position moves it again once that one is fur
 - The recovery key's public half is in the roster, so every device ever in the device group, a removed one included,
   can seal a value to it. Only the words open one.
 - The words are the one secret that opens backups. Anyone who sees them can open every backup sealed to them, so a
-  device shows them only while the user writes them down, and never stores them. 128 bits of entropy put an offline
-  search out of reach.
+  device shows them only while the user writes them down, and never stores them. Legacy v1's 128 bits of entropy put a
+  classical offline search out of reach, whereas v2's 256 bits of entropy preserve at least a 128-bit Grover margin
+  under a hybrid post-quantum KEM (`MLKEM768-X25519`) and `HKDF-SHA384` archive/index/pointer derivation against
+  harvest-now-decrypt-later attacks on public backup archives.
 - Anyone who holds the recovery key's public half finds the account's backup pointer and reads it and every backup's
   index: which chats the account's backups hold, by MLS group id, which stretches of each, when each backup was
   written, by which device, how large each blob is and where it is. That is every device ever in the device group,

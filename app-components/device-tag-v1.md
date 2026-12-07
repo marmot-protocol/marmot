@@ -30,12 +30,12 @@ unknown data ([README.md](./README.md), "Unknown Data").
 ```text
 struct {
   opaque nonce[12];
-  opaque sealed<1..255>;
+  opaque sealed<1..8192>;
 } DeviceTagV1;
 
 struct {
   opaque slot[32];
-  opaque signature<1..255>;
+  opaque signature<1..8192>;
 } DeviceTagContentV1;
 
 struct {
@@ -64,9 +64,11 @@ sealed = ChaCha20-Poly1305.encrypt(leaf_tag_key, nonce, DeviceTagContentV1, aad 
   group's ciphersuite. Its `slot` and `leaf_signature_key` are the same values as above. The public key is the device's
   `tag_signature_key` in the roster.
 
-Under ciphersuite `0x0001` a `DeviceTagContentV1` is 98 bytes: the slot, a 2-byte length prefix and a 64-byte Ed25519
-signature. Sealing adds a 16-byte authentication tag, so a `DeviceTagV1` is 128 bytes: the nonce, a 2-byte length
-prefix and 114 sealed bytes.
+Under ciphersuite `0x0001` (`Ed25519`) a `DeviceTagContentV1` is 98 bytes: the slot, a 2-byte length prefix and a 64-byte
+signature; sealing adds a 16-byte authentication tag, so a `DeviceTagV1` is 128 bytes: the nonce, a 2-byte length
+prefix and 114 sealed bytes. Under post-quantum signature schemes, `sealed<1..8192>` and `signature<1..8192>`
+accommodate larger signatures (`2,420`-byte `ML-DSA-44` gives `2,454`-byte `DeviceTagContentV1`, `2,470`-byte `sealed`,
+`2,484`-byte `DeviceTagV1`; `4,627`-byte `ML-DSA-87` gives `4,691`-byte `DeviceTagV1`).
 
 ## Producing tags
 
@@ -196,7 +198,7 @@ The `DeviceTagContentV1`, 98 bytes:
 
 ```text
 1111111111111111111111111111111111111111111111111111111111111111 slot
-4040                                                             signature<1..255>, 64 bytes
+4040                                                             signature<1..8192>, 64 bytes
 601cd5e2a4fc4fc0871cac3ce66a8f2376b199110700f92abb693460bb282849
 695ff8afe6da3432ca7a60a1b409195e9cac96b3ed1ff25a31ab138f8c455e01
 ```
@@ -205,7 +207,7 @@ The `DeviceTagV1`, 128 bytes, whose `sealed` ends with the 16-byte authenticatio
 
 ```text
 777777777777777777777777                                         nonce
-4072                                                             sealed<1..255>, 114 bytes
+4072                                                             sealed<1..8192>, 114 bytes
 711af2f06f38f0f04032cfdf0f23a8ea57773ecac4fde7f4b8e7d4789c38ba13
 4a727afee6b3858640acf81557466cdb6abd9251bafa8de2c6cb69d4e15993fe
 39ed1ca968e78f4b4e804bf74ed76d782a2ba3d3a3ac51afda04f00318e3a2a5
@@ -214,4 +216,7 @@ The `DeviceTagV1`, 128 bytes, whose `sealed` ends with the 16-byte authenticatio
 
 ## Migration
 
-This is the first version. A breaking change gets a new component id and document.
+This component remains a draft under `0x800f`. Widening `sealed` and `signature` from `255` to `8,192` bytes over QUIC
+variable-length integers preserves byte-identical wire encodings for all tags up to `255` bytes (including all `0x0001`
+tags). Mixed-revision `> 255`-byte tags against legacy `255`-byte draft decoders are not supported. Once this component
+is adopted, a breaking change gets a new component id and document.

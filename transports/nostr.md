@@ -553,9 +553,9 @@ signed by the account identity. It has exactly one tag, `d`, whose value is the 
 lowercase hexadecimal characters, and its `content` is the pointer's encrypted content. Nothing in the event says it is
 a Marmot backup pointer: NIP-78 suggests a dedicated kind for a format other clients read, but a dedicated kind would
 tell every relay that the account keeps Marmot backups. The address and the content derive from the recovery key's
-public half, as that section defines them; this document only carries them. Only a device that holds that half computes
-the address and reads the content. Anyone who asks relays for the account's kind `30078` events still sees the event,
-its address and its length.
+public key encoding (`tagged_pk` for v2, `pk` for v1), as that section defines them; this document only carries them.
+Only a device that holds that encoding computes the address and reads the content. Anyone who asks relays for the
+account's kind `30078` events still sees the event, its address and its length.
 
 The writer publishes the pointer to the account's NIP-65 (kind `10002`) write relays, as it does KeyPackage events
 ("Publish targets and acknowledgements"). A pointer is accepted once one relay acknowledges it. Each new pointer under
