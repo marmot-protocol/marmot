@@ -397,9 +397,10 @@ A KeyPackage event MUST NOT carry any other tag or content that describes the de
 label, model, or platform.
 
 The `i` tag is the lowercase hex `KeyPackageRef`, not the account identity (`2 * Nh` lowercase hex characters matching the
-KeyPackage's ciphersuite under [../foundation/key-packages.md](../foundation/key-packages.md#behavior) — `96` hex
-characters for `SHA-384` under `0x0020`, not a fixed `64`). Receivers MUST verify it against the decoded
-`KeyPackageRef` rather than assuming 32 bytes.
+KeyPackage's ciphersuite under [../foundation/key-packages.md](../foundation/key-packages.md#behavior) — `64` hex
+characters for 32-byte `SHA-256` suites such as `0x0001`, or `96` hex characters for 48-byte `SHA-384` suites).
+Receivers MUST accept variable `Nh`-byte `KeyPackageRef` lengths rather than rejecting references longer than 32 bytes
+and MUST verify the decoded `i` tag bytes against the decoded `KeyPackageRef`.
 
 The `app_components` tag MUST include the value `0x8009` for `marmot.member.account-identity-proof.v2`. Receivers MUST
 still validate the decoded KeyPackage LeafNode's support list and proof data; the transport tag is only an
@@ -425,20 +426,23 @@ uses for freshness and ranking, is the `created_at` of its current event.
 
 An `(author, kind, d)` slot is the KeyPackage publication slot defined in
 [../foundation/key-packages.md](../foundation/key-packages.md) ("Devices and publication slots"). A device creates its
-slot by generating its `d` value once from 32 random bytes and retaining that value locally for the device's lifetime.
-Every KeyPackage the device publishes, including each replacement, MUST reuse that `d`. A device MUST NOT generate a
-second `d` for its account. The `d` value MUST NOT be derived from an account key, MLS leaf key, KeyPackageRef, device
-label, or other identity material, and it is never carried over to another device.
+canonical primary slot id (`d_primary`) once from 32 random bytes, retaining that value locally for the device's lifetime
+and publishing its `0x0001` KeyPackages into `d_primary` encoded as 64 lowercase hex characters. For any additional
+supported ciphersuite (`cs != 0x0001`), the device derives the secondary slot id
+`d_secondary = derive_suite_slot(d_primary, cs)` defined in
+[../foundation/key-packages.md](../foundation/key-packages.md#devices-and-publication-slots), also encoded as 64
+lowercase hex characters, and reuses `d_secondary` for every replacement KeyPackage of ciphersuite `cs`. A device MUST
+NOT generate an unrelated second random `d` for its account. The `d_primary` value MUST NOT be derived from an account
+key, MLS leaf key, KeyPackageRef, device label, or other identity material, and it is never carried over to another
+device.
 
-Earlier text in this binding allowed a client to add further concurrently discoverable slots. This version clarifies
-that a device uses one slot. A client that still publishes into more than one slot keeps publishing into one of them
-and SHOULD delete the others ("Slot deletion" below).
-
-Until it does, an inviter sees one fresh candidate in each of that client's slots and adds a leaf for each. The device
-can join through only one of those Welcomes: once it holds the group, it rejects a later Welcome for the same group
-([../protocol-core/joining.md](../protocol-core/joining.md), "Receiving flow", step 9). The other leaves stay in the
-group, unused, until a member removes them. Deleting the extra slots stops later invites from adding more; it does not
-remove leaves an inviter has already committed.
+When selecting KeyPackages, an inviter deduplicates logical devices across each account's `d_primary` and
+deterministic `d_secondary` slots according to
+[../foundation/key-packages.md](../foundation/key-packages.md#selection-and-lifecycle). Extra unrelated slots are still
+covered by slot cleanup: a client that still publishes into unrelated slots keeps publishing into its canonical slots
+and SHOULD delete the others ("Slot deletion" below), and until it does, an inviter treats each unrelated slot as a
+separate logical device (the device can join through only one Welcome under
+[../protocol-core/joining.md](../protocol-core/joining.md), "Receiving flow", step 9).
 
 When candidates from different `(author, kind, d)` slots are otherwise equivalent after foundation ranking, clients
 SHOULD order them by the lexicographically lower decoded KeyPackageRef from the `i` tag. The `i` tag is hex-decoded
@@ -449,23 +453,26 @@ candidate that selection would otherwise add.
 
 ### Slot deletion
 
-A device deletes its own slot ([../foundation/key-packages.md](../foundation/key-packages.md), "Stopping publication"),
-or, as the device that decided a sibling's removal, that sibling's slot
-([../features/device-group.md](../features/device-group.md), "The removed device's slot"), with a
-[NIP-09](https://github.com/nostr-protocol/nips/blob/master/09.md) deletion request: a kind `5` event authored by the
-account, carrying exactly one `a` tag and exactly one `k` tag, each with exactly one value. The `a` value is the slot's
-address, `30443:<author>:<d>`, where `<author>` is the lowercase hex account identity and `<d>` is the slot's `d` value.
-The `a` tag carries no relay hint. The `k` value is `30443`. A device that deletes several of its own slots, for example
-under the one-slot migration above, sends one request per slot. Each request is published to the same write-capable
-relay set as the account's KeyPackages.
+A device deletes its own slots ([../foundation/key-packages.md](../foundation/key-packages.md), "Stopping publication"),
+or, as the device that decided a sibling's removal, that sibling's slots
+([../features/device-group.md](../features/device-group.md), "The removed device's slot"), with
+[NIP-09](https://github.com/nostr-protocol/nips/blob/master/09.md) deletion requests: one kind `5` event per deleted
+slot (`d_primary` and every derived secondary slot `d_secondary` for that device), authored by the account, each
+carrying exactly one `a` tag and exactly one `k` tag, each with exactly one value. The `a` value is the slot's
+address, `30443:<author>:<d>`, where `<author>` is the lowercase hex account identity and `<d>` is that slot's `d` value.
+The `a` tag carries no relay hint. The `k` value is `30443`. A device deleting multiple slots sends one request per
+slot. Each request is published to the same write-capable relay set as the account's KeyPackages.
 
 That shape binds senders. A receiver accepts deletion requests the way NIP-09 does, because relays delete events on the
-same terms whatever shape the request has. A deletion request applies to a slot when it is a valid signed kind `5`
-event, its author equals the slot's author, and the first value of any of its `a` tags is exactly that slot's address.
+same terms whatever shape the request has. A deletion request applies directly to a slot `d` when it is a valid signed
+kind `5` event, its author equals the slot's author, and the first value of any of its `a` tags is `30443:<author>:<d>`.
+Additionally, to protect against older removers that delete only `d_primary`, a deletion request covering
+`30443:<author>:<d_p>` ALSO applies to any candidate event whose decoded KeyPackage uses ciphersuite `cs != 0x0001` in a
+derived secondary slot `d_s = derive_suite_slot(d_p, cs)`.
 The receiver ignores further `a` values such as a relay hint, the request's other `a` and `e` tags, its `k` tags, and
-its content; `k` serves only as a fetch filter. A request that applies covers every event in that slot whose
-`created_at` is at or before the request's `created_at`, as NIP-09 defines for `a` tags; a later event in the same slot
-is not covered.
+its content; `k` serves only as a fetch filter. A request that applies covers every event in that slot (or covered derived
+secondary slot) whose `created_at` is at or before the request's `created_at`, as NIP-09 defines for `a` tags; a later
+event in that slot is not covered.
 
 An inviter SHOULD fetch the account's kind `5` deletion requests for kind `30443` together with its KeyPackages, and
 MUST NOT select a candidate covered by a deletion request it holds.
@@ -692,10 +699,12 @@ Relays see only transport-envelope metadata, never plaintext or MLS secrets:
   the account while a pairing session runs, as they would for Welcomes, and the size of each. NIP-44 padding rounds
   the sizes up, but they may still reveal which kind of pairing message each one carries.
 - kind `30443` KeyPackage events are authored by the account identity, because their purpose is to let others find that
-  account's packages. Because each device has one slot, the number of current slots shows roughly how many devices the
-  account has. An optional `client` tag also shows which client software a device runs.
-- kind `5` slot deletion requests are authored by the account identity and show that one of its devices stopped
-  publishing.
+  account's packages. Each device has one canonical primary slot (`d_primary`) plus at most one deterministic secondary
+  slot (`d_secondary`) per additional ciphersuite derived from `d_primary`, so observers can group a device's slots
+  and see which ciphersuites it publishes without inflating its device count. An optional `client` tag also shows which
+  client software a device runs.
+- kind `5` slot deletion requests are authored by the account identity (one per primary or secondary slot) and show that
+  one of its devices stopped publishing.
 - the kind `30078` backup pointer is authored by the account identity. A relay sees an application-data event with a
   random-looking address that the account replaces about once a day, and its size, which grows with the number of
   backups listed. It shows neither the recovery key nor that the event is a backup pointer, though the account's daily

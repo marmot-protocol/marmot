@@ -60,7 +60,10 @@ The values are:
 - `signature_scheme_hex`: that ciphersuite's MLS signature scheme as `0x` followed by exactly four lowercase
   hexadecimal digits;
 - `mls_signature_key_hex`: the exact contents of the LeafNode `signature_key` opaque vector, excluding its TLS vector
-  length prefix, encoded as lowercase hexadecimal with no prefix.
+  length prefix, encoded as lowercase hexadecimal with no prefix. Its length depends on the ciphersuite's signature
+  scheme (`64` lowercase hex characters for 32-byte Ed25519 under `0x0001` / `0x0807`, or longer fixed lengths for
+  post-quantum schemes such as `2,624` lowercase hex characters for 1,312-byte ML-DSA-44), so implementations MUST NOT
+  hardcode a fixed 32-byte signature key length.
 
 The applicable ciphersuite is the KeyPackage ciphersuite when validating a KeyPackage and the group's ciphersuite when
 validating a group member LeafNode. The LeafNode's signature key encoding and signature scheme MUST be valid for that
@@ -80,8 +83,10 @@ remains valid without a receiver-side age limit because it authorizes a long-liv
 operation.
 
 The same proof MAY be reused only while all signed inputs remain byte-for-byte identical. In particular, a new MLS
-signature public key, ciphersuite, signature scheme, or account identity requires a new proof. Reusing a proof across
-KeyPackages or group leaves that contain the same signed binding does not expand its authority.
+signature public key, ciphersuite, signature scheme, or account identity requires a new proof. A multi-ciphersuite client
+MAY retain and reuse independent proofs concurrently across different `(account, ciphersuite, mls_signature_key)`
+bindings. Reusing a proof across KeyPackages or group leaves that contain the same signed binding does not expand its
+authority.
 
 ## Negotiation and presence
 

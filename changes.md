@@ -13,6 +13,46 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2026-12-06: Multi-suite KeyPackage slots, deterministic secondary slot pairing, and kind 459 v2
+
+Pull request: [marmot#544](https://github.com/marmot-protocol/marmot/pull/544) (for [#535](https://github.com/marmot-protocol/marmot/issues/535), part of [#413](https://github.com/marmot-protocol/marmot/issues/413)).
+Changes [foundation/key-packages.md](./foundation/key-packages.md#devices-and-publication-slots),
+[transports/nostr.md](./transports/nostr.md#keypackage-publication),
+[features/device-group.md](./features/device-group.md),
+[app-components/account-identity-proof-v2.md](./app-components/account-identity-proof-v2.md),
+[app-components/device-tag-v1.md](./app-components/device-tag-v1.md#security-considerations),
+[mip-coverage.md](./mip-coverage.md), and
+[security-considerations.md](./security-considerations.md#sc-041) ([SC-056](./security-considerations.md#sc-056)).
+
+Do:
+
+- Keep one random primary publication slot `d_primary` (`0x0001` during transition) as the device's stable `SlotId`,
+  publish each additional supported ciphersuite `cs != 0x0001` into deterministic
+  `derive_suite_slot(d_primary, cs) = SHA-256("marmot-kp-slot-suite" || d_primary || u16_be(cs))`, and advertise those
+  additional suites in the `d_primary` KeyPackage's `LeafNode.capabilities.ciphersuites`.
+- Require a linked device in a device group to hold a committed self-update whose device-group LeafNode advertises `cs`
+  in `capabilities.ciphersuites` before first publishing into `derive_suite_slot(d_primary, cs)` (holding back secondary
+  publication if the device group cannot commit, so upgraded siblings do not trigger false "New sign-in" prompts).
+- Deduplicate multi-suite logical devices during inviter discovery and group creation (pairing derived secondary slots
+  to `d_primary` only when `d_p`'s KeyPackage `LeafNode.capabilities.ciphersuites` lists `cs`, evaluating freshness per
+  candidate, considering linked siblings' device-group capabilities when creating a chat, and never adding two leaves
+  for one device in the same Commit).
+- Delete both `d_primary` and derived secondary slots with `kind 5` on sign-out or sibling removal (and delete
+  `derive_suite_slot(d_primary, cs)` when intentionally dropping support for `cs != 0x0001`); treat a `kind 5`
+  deletion covering `d_p` as also covering its derived secondary slots `derive_suite_slot(d_p, cs)`, and republish
+  active derived secondary slots after recovering `d_primary` from a whole-slot deletion.
+- Accept variable `Nh`-byte `KeyPackageRef` values (`32` bytes / `64` hex chars for `SHA-256`; `48` bytes / `96` hex chars
+  for `SHA-384`), including in Nostr `kind 30443` `i` tags.
+- Recognize derived secondary slots of known roster siblings (when their device-group leaf advertises `cs`), own
+  supported or device-made suites, rejected slots, and paired discovered primary slots before applying freshness in
+  device-group sign-in checks, while warning on unauthorized publications across all `derive_suite_slot(d_primary, cs)`.
+- Track private KeyPackage stock per `(sibling, ciphersuite)` (`0x0001` plus mutually supported suites), add `kind 459`
+  v2 (`"ciphersuite"` field; v1 remains valid for `0x0001`), and cap `kind 460` (`PrivateKeyPackageHandOffV1`) sender
+  batches at `28 KiB` (`28,672` bytes) raw so larger post-quantum packages fit comfortably inside `64 KiB` conservative
+  relays as well as `2 MiB` group relays.
+- Accept variable-length `mls_signature_key` in `marmot.member.account-identity-proof.v2` (`0x8009`) and permit
+  independent proof reuse per `(account, ciphersuite, mls_signature_key)`.
+
 ## 2026-12-06: Welcomes can carry the ratchet tree by reference (exporter-keyed, including sibling Welcomes)
 
 Pull request: [marmot#543](https://github.com/marmot-protocol/marmot/pull/543) (for [#534](https://github.com/marmot-protocol/marmot/issues/534), part of [#413](https://github.com/marmot-protocol/marmot/issues/413)).

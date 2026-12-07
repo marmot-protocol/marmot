@@ -114,7 +114,8 @@ remain tracked in [#411](https://github.com/marmot-protocol/marmot/issues/411).
 Observers and colluding relays target metadata even without defeating G1. TLS protects a connection under its trust
 model, but the service sees its peer and its own application-level traffic. Random routing and fresh envelope keys do
 not hide timing, message sizes, connection patterns, or all relationships between observations. Nostr also exposes
-group routing handles, recipient inbox addressing, account-authored KeyPackages, publication-slot counts and optional
+group routing handles, recipient inbox addressing, account-authored KeyPackages, primary and deterministically linked
+secondary publication slots, and optional
 client metadata; retention hints reveal additional information. G7 does not promise anonymity.
 
 Owners: [Nostr metadata](transports/nostr.md#metadata-exposed-to-the-transport),
@@ -1176,12 +1177,14 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 
 - **Attacker and prerequisites:** A discovery relay or observer sees account-authored package slots,
   capabilities, ciphersuites and permitted client metadata.
-- **Attack sequence:** It counts slots and compares advertised support/client values over time to infer Marmot
-  use, device count or software changes.
+- **Attack sequence:** It counts primary slots and linked derived secondary slots and compares advertised
+  support/ciphersuite/client values over time to infer Marmot use, device count, supported ciphersuites, or software
+  changes.
 - **Affected property and assumptions:** G7 intentionally permits discovery metadata; neither A3 nor a fresh
-  package hides its publishing account.
-- **Mitigations:** Limit publication to the binding's permitted fields and keep slot ids independent of stable
-  identity material as specified.
+  package hides its publishing account, and deterministic secondary slot derivation intentionally lets observers link a
+  device's slots by ciphersuite so inviters can deduplicate devices.
+- **Mitigations:** Limit publication to the binding's permitted fields and derive secondary slots only from the random
+  primary slot and public 16-bit ciphersuite id, keeping slot ids independent of stable identity material as specified.
 - **Residual risk:** Slot counts are an approximation, and public capability information remains
   fingerprintable. Alternative discovery/privacy designs are not adopted by this catalogue.
 - **Normative owners:** [KeyPackages](foundation/key-packages.md#devices-and-publication-slots), [Nostr
@@ -1495,7 +1498,16 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 - **Mitigations:** Keep slot identifiers independent of device labels or identity-derived material and expose
   only fields the transport allows.
 - **Residual risk:** A device being a separate leaf does not create a separate pseudonymous account; group
-  members can see the authenticated relationship.
+  members can see the authenticated relationship, and public observers can link a device's derived secondary suite slots
+  to its primary slot (an older client that sends a `kind 5` deletion only for a removed device's primary slot still
+  leaves secondary slots covered for upgraded inviters, though relays honoring only literal `a` tags may keep serving
+  the secondary event). In addition, an attacker who controls the account signing key can compute
+  `derive_suite_slot(S, cs)` for any known slot `S`; capability-gated secondary-slot pairing and device-group leaf
+  capability gating prevent that attacker from silently hijacking or suppressing a secondary slot for a ciphersuite `cs`
+  that `S` does not advertise, and monitoring `derive_suite_slot(d_primary, cs)` preserves detection of unauthorized
+  publications across unadvertised suites, though if an attacker replaces both `d_primary` and a derived slot or
+  publishes into a suite the target device genuinely advertises, detection still relies on KeyPackage signature checks
+  and user warnings.
 - **Normative owners:** [Identity](foundation/identity.md#devices),
   [KeyPackages](foundation/key-packages.md#devices-and-publication-slots), [Account
   devices](app-components/account-devices-v1.md#security-considerations).

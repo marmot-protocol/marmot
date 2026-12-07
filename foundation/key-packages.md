@@ -43,8 +43,8 @@ expose a `KeyPackageBundle` type, only the public KeyPackage bytes belong in a t
 KeyPackage bytes are carried inside an `MLSMessage` with `wire_format = mls_key_package` (RFC 9420 §6), so a transport
 publication is unambiguously the framed `MLSMessage`, not a bare `KeyPackage` struct. The `KeyPackageRef` is computed
 over the inner `KeyPackage` (RFC 9420 `MakeKeyPackageRef`), not over the `MLSMessage` envelope. Its byte length equals
-the hash output length `Nh` of the KeyPackage's ciphersuite (`32` bytes for `SHA-256` under `0x0001`; `48` bytes for
-`SHA-384` under `0x0020`).
+the hash output length `Nh` of the KeyPackage's ciphersuite (`32` bytes for `SHA-256` suites such as `0x0001`; `48`
+bytes for `SHA-384` suites).
 
 ## Capability advertising
 
@@ -88,25 +88,53 @@ KeyPackages, and an inviter adds each device it selects as its own leaf, so one 
 group.
 
 A publication slot is the place where a newer KeyPackage publication from an account replaces an older one. The active
-transport binding defines what a slot is, how its id is generated, and how a publication in it is replaced or deleted.
-A slot id MUST NOT be derived from the account key, an MLS leaf key, a KeyPackageRef, a device label, or other identity
-material.
+transport binding defines what a slot is, how its id (`SlotId`) is encoded, and how a publication in it is replaced or
+deleted. A primary slot id MUST NOT be derived from the account key, an MLS leaf key, a KeyPackageRef, a device label,
+or other identity material.
 
-Each device publishes into exactly one slot:
+Each device owns **one canonical primary slot** (`d_primary`, 32 cryptographically random bytes created once for the
+device's lifetime), which identifies that device in rosters, pairing, and device groups. During the multi-ciphersuite
+transition, `d_primary` carries the device's classical `0x0001` KeyPackage.
 
-- a device creates its slot once and keeps it for the device's lifetime;
-- a device MUST NOT publish KeyPackages into a second slot;
-- a device MUST NOT publish into, replace, or delete a slot it did not create, unless a feature document explicitly
-  allows it.
+A device that publishes KeyPackages for additional ciphersuites (`cs != 0x0001`) publishes each additional ciphersuite
+into a **deterministic secondary suite slot** derived from its primary slot id and the 16-bit ciphersuite id:
 
-While a device has only a single publication slot (before a multi-suite slot mechanism defines additional
-per-ciphersuite slots), that slot MUST publish a KeyPackage for ciphersuite `0x0001` so `0x0001`-only peers can still
-invite the device and `0x0001` fallback remains reachable; that KeyPackage still advertises every supported suite
-(including `0x0020`) in its LeafNode capabilities.
+```text
+derive_suite_slot(d_primary, ciphersuite) =
+  SHA-256("marmot-kp-slot-suite" || d_primary || u16_be(ciphersuite))
+```
 
-Another device of the same account creates its own slot. That includes a different Marmot client on the same hardware
-and a reinstall of the same client. Each of an account's current slots therefore stands for one device, and inviters
-select per slot ("Selection and lifecycle" below).
+Preimage and encoding rules
+([canonical-encoding.md](./canonical-encoding.md#tuple-and-preimage-boundaries)):
+
+- `"marmot-kp-slot-suite"` is the 20-byte ASCII prefix with no null terminator;
+- `d_primary` is the raw 32-byte primary slot id (no length prefix);
+- `u16_be(ciphersuite)` is the 2-byte big-endian unsigned integer MLS ciphersuite id (no length prefix), for example
+  `0x00 0x20` for example ciphersuite `0x0020`, yielding a fixed 54-byte preimage and 32-byte derived slot id.
+
+Test vector: for `d_primary` = `0x11` repeated 32 times and example `ciphersuite = 0x0020`, `derive_suite_slot` is
+`065cc2a7849248d2be4b28e06b083a9806350804eab30a9f928b463851e014a2`.
+
+Each device follows these slot ownership rules:
+
+- a device creates `d_primary` once and keeps it for the device's lifetime;
+- a device publishes at most one KeyPackage per supported ciphersuite: ciphersuite `0x0001` in `d_primary`, and each
+  additional ciphersuite `cs != 0x0001` in `derive_suite_slot(d_primary, cs)`;
+- a device that publishes into a secondary slot `derive_suite_slot(d_primary, cs)` (`cs != 0x0001`) MUST advertise `cs`
+  in the embedded `LeafNode.capabilities.ciphersuites` of its `d_primary` KeyPackage so inviters can verify that the
+  primary and secondary slots belong to the same device;
+- a device MUST NOT publish a KeyPackage of ciphersuite `cs` into a secondary slot derived for another ciphersuite, MUST
+  NOT publish `0x0001` into a derived secondary slot, and MUST NOT generate a second unrelated random slot for its
+  account;
+- a device MUST NOT publish into, replace, or delete any primary or secondary slot it did not create, unless a feature
+  document explicitly allows it.
+
+Because `derive_suite_slot` takes only the random `d_primary` and the public `uint16` ciphersuite id, a secondary slot
+reveals no account, leaf, hardware, or label material beyond linking that device's slots to one logical device (which is
+required so inviters can deduplicate multi-suite devices and siblings recognize multi-suite publications).
+Another device of the same account creates its own `d_primary` and derived secondary slots. Each logical device
+(a primary slot together with its paired secondary slots) stands for one device, and inviters deduplicate per logical
+device ("Selection and lifecycle" below).
 
 ### Refreshing a slot
 
@@ -114,7 +142,9 @@ A device SHOULD give each KeyPackage it publishes a `Lifetime` range of no more 
 one-hour clock-skew margin. This is a publishing target. The validity limit in "Selection and lifecycle" below is
 unchanged, so a receiver MUST NOT reject a longer range that is within that limit.
 
-A device SHOULD publish a new KeyPackage into its slot:
+For **every** active publication slot of the device (its primary slot `d_primary` and each secondary suite slot
+`derive_suite_slot(d_primary, cs)` it publishes into), the device SHOULD publish a new KeyPackage of that slot's
+ciphersuite into that slot:
 
 - after a Welcome consumes the current one ("Selection and lifecycle" below);
 - when the capabilities it advertises change ("Capability advertising" above);
@@ -130,20 +160,21 @@ the `init_key` of a superseded KeyPackage that no Welcome has consumed until the
 replacement is not, by itself, a reason to stop accepting the superseded KeyPackage. A consumed KeyPackage follows the
 deletion bound instead, and a device that signs out MAY delete at once ("Stopping publication" below).
 
-The weekly refresh keeps the slot's publication time recent, which is how an inviter tells a device that still exists
+The weekly refresh keeps each slot's publication time recent, which is how an inviter tells a device that still exists
 from one that has been uninstalled. A client can refresh only while it runs, so a device that is rarely opened looks
 older than it is.
 
 ### A publication the device did not make
 
-Anyone holding the account's signing key can publish into any of its slots. A device SHOULD read its own slot when it
-starts and then about once a day, from every place the active transport binding lets it read the slot's current
-publication. If any of them serves, as the current publication, anything other than the device's own latest publication,
-the device SHOULD publish a new KeyPackage of its own into the slot, with a later publication time than every such
-publication. That includes an earlier KeyPackage of the device's own that someone published again: the device may no
-longer hold its `init_key`. The publication's transport authentication is enough to count it: one whose content is not a
-valid KeyPackage still occupies the slot. The device reads the slot itself, not a page of the account's publications, so
-that the account's other slots cannot crowd its own out.
+Anyone holding the account's signing key can publish into any of its slots. A device SHOULD monitor each of its own
+active slots (`d_primary` and every derived secondary slot it publishes into) when it starts and then about once a day,
+from every place the active transport binding lets it read that slot's current publication. If any of them serves, as
+the current publication, anything other than the device's own latest publication for that slot,
+the device SHOULD publish a new KeyPackage of its own for that slot's ciphersuite into that slot, with a later
+publication time than every such publication. That includes an earlier KeyPackage of the device's own that someone
+published again: the device may no longer hold its `init_key`. The publication's transport authentication is enough to
+count it: one whose content is not a valid KeyPackage still occupies the slot. The device reads the slot itself, not a
+page of the account's publications, so that the account's other slots cannot crowd its own out.
 
 A publication dated further ahead of the device's clock than the device would date its own cannot be outranked: a later
 publication time would put the device's own just as far ahead. The device does not try. It MAY instead ask the transport
@@ -158,7 +189,10 @@ across restarts, the places that accepted it. It SHOULD keep sending that public
 it yet, so a place that honored the deletion but not the new KeyPackage receives it. When a read of the slot from
 a place that accepted the latest publication, with no time bound, reaches the end of what that place serves and finds
 nothing there, the device SHOULD publish a new KeyPackage of its own into the slot, not the latest one again: a deletion
-of the whole slot also covers the latest publication. A read that failed, stopped short or was bounded in time shows
+of the whole slot also covers the latest publication. When a device republishes into `d_primary` after discovering its
+primary slot was emptied by a whole-slot deletion, it SHOULD also republish fresh KeyPackages into every active derived
+secondary slot with a publication time later than that deletion so receivers honoring primary-slot deletions accept the
+secondary slots as well. A read that failed, stopped short or was bounded in time shows
 nothing. The device SHOULD NOT publish one this way before its latest publication is a day old, so that a place that
 accepts publications and keeps none costs one KeyPackage a day. The device makes this publication only while it is
 neither signing out nor signed out ("Stopping publication" below) and, in a device group, only while its trusted roster
@@ -176,46 +210,75 @@ a device whose client supports `0x800e` decides from what it found whether to wa
 
 ### Stopping publication
 
-When a device signs out, it SHOULD delete the publication in its own slot using the active transport binding's deletion
-mechanism. It deletes only its own slot. A device that its device group unlinked publishes nothing more and does not
-delete it: the device that decided its removal does ([../features/device-group.md](../features/device-group.md), "On the
-removed device"). Signing out starts when the device decides to sign out, before it deletes its slot. It ends when the
-sign-out finishes, after which the device is signed out, or when the device abandons it, after which it is neither
-signing out nor signed out.
+When a device signs out, it SHOULD delete the publications in all of its own active slots (`d_primary` and every
+secondary suite slot it publishes into) using the active transport binding's deletion mechanism. It deletes only its
+own slots. When a device intentionally stops supporting or publishing an additional ciphersuite `cs != 0x0001` while
+remaining signed in, it SHOULD likewise delete `derive_suite_slot(d_primary, cs)` and omit `cs` from subsequent
+`d_primary` KeyPackage capabilities (and in a device group, update its device-group leaf accordingly). A device that its
+device group unlinked publishes nothing more and does not delete them: the device that decided its removal does
+([../features/device-group.md](../features/device-group.md), "On the removed device"). Signing out starts when the
+device decides to sign out, before it deletes its slots. It ends when the sign-out finishes, after which the device is
+signed out, or when the device abandons it, after which it is neither signing out nor signed out.
 
-Deletion asks the transport to stop serving the KeyPackage. It does not revoke it: a copy that a transport keeps serving
-remains a valid candidate until its `Lifetime.not_after`. A device that has signed out no longer accepts Welcomes, so it
-MAY delete the private key material of its KeyPackages at once under the early-deletion rule below.
+Deletion asks the transport to stop serving the KeyPackages. It does not revoke them: a copy that a transport keeps
+serving remains a valid candidate until its `Lifetime.not_after`. A device that has signed out no longer accepts Welcomes,
+so it MAY delete the private key material of its KeyPackages at once under the early-deletion rule below.
 
 ## Selection and lifecycle
 
-An inviter usually sees several current KeyPackages for one account, one in each of the account's slots. When it adds an
-account to a group, including at founding creation, it adds one leaf for each KeyPackage it selects for that account.
+An inviter usually sees several current KeyPackages for one account across its slots, and one logical device MAY have
+both a primary `0x0001` slot and deterministic secondary slots for other ciphersuites. When it adds an account to a
+group, including at founding creation, it adds at most one leaf per logical device and MUST NOT select more than one
+KeyPackage belonging to the same logical device in one Commit.
 
 Before ranking candidates, an inviter MUST perform the validation listed below and any additional checks required by the
-active transport binding. It MUST reject malformed or incompatible candidates before selecting any.
+active transport binding. It MUST reject malformed or incompatible candidates (and candidates covered by a transport
+deletion request, including secondary slots covered by a deletion of their primary slot) before selecting any.
 
-A candidate is compatible only when it advertises support for every MLS primitive, app component, and component-owned
-role capability that the group requires once the Commit is applied ("Capability advertising" above). At founding
-creation, that is the set the creator will require. Freshness never overrides this: an inviter MUST NOT select an
-incompatible candidate, even when it is the account's only one. The group's requirements come from what the group
-needs, not from the candidates found, so an inviter SHOULD NOT leave a requirement out of a new group only so that more
-of an account's devices qualify.
+A candidate is compatible only when its ciphersuite matches the group's ciphersuite (or candidate ciphersuite during
+founding selection) and it advertises support for every MLS primitive, app component, and component-owned role
+capability that the group requires once the Commit is applied ("Capability advertising" above). At founding creation,
+that is the set the creator will require. Freshness never overrides this: an inviter MUST NOT select an incompatible
+candidate, even when it is the account's only one. The group's requirements come from what the group needs, not from the
+candidates found, so an inviter SHOULD NOT leave a requirement out of a new group only so that more of an account's
+devices qualify.
 
 The active transport binding keeps at most one current publication per slot and defines a candidate's publication
 time. A candidate is fresh when its publication time is no more than 2,592,000 seconds (30 days) before the selection
 time.
 
-When an inviter adds an account to a group, it SHOULD select every valid, fresh candidate for that account. It MUST NOT
-select more than 20 KeyPackages for one account in one Commit; when more than 20 fresh candidates remain, it selects the
-20 highest-ranked. This limit binds the inviter, and a receiver does not check it. When the account has no fresh
-candidate, the inviter MAY select the single highest-ranked valid candidate, so that an account whose devices are
-rarely opened can still be invited.
+To deduplicate a multi-suite device cleanly without losing freshness accuracy:
+
+1. **Group into logical devices:** Among the account's valid, non-deleted candidates (matching any supported ciphersuite),
+   a candidate in slot `d_s` with ciphersuite `cs != 0x0001` pairs with the logical device of another discovered slot
+   `d_p != d_s` holding a valid `0x0001` candidate when BOTH `d_s == derive_suite_slot(d_p, cs)` AND `d_p`'s embedded
+   `LeafNode.capabilities.ciphersuites` lists `cs`. Any valid candidate that does not pair with a discovered primary slot
+   stands alone as its own one-slot logical device.
+2. **Adding to an existing group (fixed ciphersuite `G`):** Filter each logical device's candidates to those matching `G`
+   and the group's required capabilities (leaving at most one candidate per logical device). Apply freshness, ranking, the
+   20-device limit, and single-stale-fallback over those filtered per-device candidates.
+3. **Founding creation (selecting ciphersuite `G`):** Evaluate compatibility and freshness per candidate, then identify
+   each invitee account's selected logical devices: every logical device holding at least one fresh, valid, compatible
+   candidate in some creator-supported ciphersuite (up to the 20 highest-ranked logical devices), or — if that account
+   has no fresh logical device — the single logical device with the highest-ranked valid compatible candidate. Then
+   select the creator's highest-preference registered ciphersuite `G` for which **every** selected logical device across
+   all intended initial invitees (subject to feature rules such as linked siblings in
+   [../features/device-group.md](../features/device-group.md#creating-a-chat)) has a qualifying candidate in `G` (a fresh
+   valid compatible candidate if that account has fresh devices, or a valid compatible candidate if that account is in
+   stale fallback). Otherwise fall back toward `0x0001`; if no single suite covers all intended invitees, incompatible
+   invitees cannot be added in the same founding Commit.
+
+Once the group ciphersuite `G` is fixed and per-device filtering has run, an inviter SHOULD select every valid, fresh
+per-device candidate for that account. It MUST NOT select more than 20 KeyPackages (i.e., 20 logical devices) for one
+account in one Commit; when more than 20 fresh candidates remain, it selects the 20 highest-ranked. This limit binds the
+inviter, and a receiver does not check it. When the account has no fresh candidate in `G`, the inviter MAY select the
+single highest-ranked valid candidate in `G`, so that an account whose devices are rarely opened can still be invited.
 
 The ranking carried forward from the MIP-era documents (the prior Marmot Improvement Proposals; see
 [../mip-coverage.md](../mip-coverage.md)) prefers valid non-last-resort candidates, then the most recently published
-candidates. Candidates that are still equivalent are ordered by the deterministic content-derived tie-breaker defined
-by the transport binding. A transport binding owns any transport-specific replacement, address, and tie-breaking rules.
+candidates (evaluating each logical device's best qualifying candidate during multi-suite ranking). Candidates that are
+still equivalent are ordered by the deterministic content-derived tie-breaker defined by the transport binding. A
+transport binding owns any transport-specific replacement, address, and tie-breaking rules.
 
 An inviter that selects only one KeyPackage for an account still produces a valid group. The account's other devices
 are then not members of that group until they are added separately.
