@@ -88,3 +88,18 @@ MUST remain available for recomputation while the deletion's branch can still be
 
 These application semantics cannot enforce deletion on clients that do not support them or erase copies saved outside
 the application.
+
+## Continuity across ReInit
+
+When a moderated group upgrades in place through a `ReInit` Commit
+([../protocol-core/reinit.md](../protocol-core/reinit.md), `G_old -> G_new`):
+
+- **Admin authority transfer:** `0x8003` (`admin-policy-v1`) transfers the active admin list unchanged into `G_new`, so
+  admins active at `G_old` `old_group_epoch` retain authority to send kind `1985` dismissal labels and kind `4891`
+  admin deletions for `G_new` events from Epoch 1 onward.
+- **Retained `G_old` effects:** kind `1985` dismissal labels and kind `4891` admin deletions whose source-epoch admin
+  authority (or imported `grant` verdict) was already established on `G_old` retain their display effects across
+  retained read-only `G_old` history after `G_old` enters `Reinitialized`.
+- **Same-group boundary across `ReInit`:** preserving the existing rule that cross-group references have no moderation
+  effect, kind `1984` reports, kind `1985` dismissal labels, and kind `4891` admin deletions sent inside `G_new`
+  reference events in `G_new` only and MUST NOT dismiss reports or delete events belonging to `G_old`.

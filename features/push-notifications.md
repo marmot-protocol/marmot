@@ -697,6 +697,19 @@ them. Groups converge more fully as their clients upgrade. While a group may con
 also re-share its own record after any Commit that adds leaves, whether or not a snapshot follows, so that a new leaf
 whose adder sends no snapshot still gets it.
 
+### Reinitialization
+
+Because `SignedRecord` and `kind 451` announcements cryptographically bind push tokens to `(group_id, leaf_index)` and
+the member's leaf signature key, a `ReInit` upgrade from `G_old` to `G_new`
+([../protocol-core/reinit.md](../protocol-core/reinit.md)) invalidates pre-`ReInit` bindings (`new_group_id` differs,
+and `leaf_index` and leaf signature keys in `G_new` may change):
+
+- After installing or founding `G_new`, each member device MUST sign a fresh `SignedRecord` binding its push token(s) to
+  `(new_group_id, new_leaf_index)` using its `G_new` leaf key and distribute it on `G_new` via `kind 447` / `kind 448`
+  (and `kind 451` when announcing for `G_new`).
+- Once `G_old` is `Reinitialized`, clients stop emitting triggers for `old_group_id` and transition notification
+  subscriptions to `new_group_id`.
+
 ## Notification trigger
 
 The kind `446` rumor contains:

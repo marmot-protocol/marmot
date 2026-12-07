@@ -365,6 +365,7 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 | [SC-082](#sc-082)–[SC-084](#sc-084) | Moderation authority, reversible display effects and report privacy (draft). |
 | [SC-085](#sc-085) | Push record replay after a device leaf is removed. |
 | [SC-086](#sc-086) | Legacy preview data reaching a client that follows the retirement rules. |
+| [SC-087](#sc-087) | Downgrade, unauthorized creator substitution, or silent roster drift across `ReInit`. |
 
 <a id="sc-001"></a>
 
@@ -2090,6 +2091,79 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   or verifies that message or any other. Give it an authorized, valid legacy component update and require acceptance,
   and an unauthorized or invalid one and require rejection.
 
+<a id="sc-087"></a>
+
+### SC-087. Downgrade, creator substitution, or roster drift across group ReInit
+
+- **Attacker and prerequisites:** A compromised active admin holding `0x8003` authority on `G_old`, a malicious peer in
+  `G_old` attempting to replay an in-group `kind 463` `KeyPackage` offer for an unrelated `Welcome`, a peer sending an
+  early or forged `ReInit` `Welcome` referencing `G_old`, or `primary_creator` constructing Epoch 1 of `G_new`.
+- **Attack sequence:** The attacker issues a `ReInit` Commit on a `0x800e` device group or downgrades a post-quantum
+  non-device group back to classical suites, uses another member's single-use `kind 463` offer to invite them into an
+  unauthorized group via `kind 444`, silently drops leaves without explicit pre-`ReInit` removal, sends a premature
+  `ReInit` `Welcome` before `G_old` reaches `Reinitialized`, attempts to found `G_new` as a non-author admin or alters
+  per-account leaf multiplicity at Epoch 1, or retains `resumption_psk_secret` indefinitely or past an Epoch `>= 2` join.
+- **Affected property and assumptions:** A1–A2 and G3–G6: ciphersuite downgrade weakens confidentiality inherited under
+  A1, lingering `resumption_psk_secret` undermines A2 post-join key erasure, misuse of `kind 463` offers breaks
+  invitation scoping, and unauthorized creators, `0x800e` `ReInit`, or leaf-roster drift break G3 authorization, G4
+  convergence, and G6 membership continuity.
+- **Mitigations:** Restrict `ReInit` to non-`0x800e` admin-only inline sole Commits under
+  [Group reinitialization](protocol-core/reinit.md), enforcing mechanical anti-downgrade rules, 100% ratchet-tree
+  capability and `app_components` (`0x0001`) readiness for `0x8010` ([Group reinit component](app-components/group-reinit-v1.md)),
+  bounded `Stable -> Recovering -> Reinitialized` convergence matching `Disbanded` finality
+  ([Group lifecycle](app-components/group-lifecycle-v1.md)), uniform in-group single-use per-leaf `KeyPackage` offers
+  via [kind 462 / kind 463](features/group-reinit.md) (fixed 7-day `604,800`s floor, mandatory reuse of existing valid
+  matching `KeyPackage`s on distinct `request_id`s, durable `(leaf_index, incarnation_start_epoch)` + `LeafNode[0x8010]`
+  `ReInitLeafProofV1` bijection against `old_leaf_keys`, fail-closed Phase-2 lapse checks, and `kind 444` `i`-tag
+  delivery), authenticated Epoch-1 `usage = reinit` as the sole external `ReInit` continuity path (verifying
+  `GroupInfo.signer == ReInitInfo.primary_creator_signature_key` and bounded Epoch-1 deferral for
+  `PendingPublish`/`Merging`/`Recovering`/in-horizon `Stable` while failing closed on `Disbanded`, `Unrecoverable`, or
+  past-horizon `Stable`), deferral of untrusted external non-`ReInit` `Welcome`s (any epoch `>= 1`) during active
+  unsettled `ReInit` passes and rejection against active unjoined `ReInitInfo` or `Disbanded` `G_old` (blocking
+  pre-settlement squatting and counterfeit Epoch-1/Epoch `>= 2` `new_group_id` hijacks while preserving ordinary
+  explicit-consent non-`ReInit` recovery joins on `Stable`, `Unrecoverable`, or post-abandonment/dismissal `G_old`), immediate atomic erasure of
+  `resumption_psk_secret` + unused `G_old` offer private keys on `G_new` install (preserving active consumed `G_new` leaf
+  keys per RFC 9420 §12.4.3.1), and the `min(7,261,200, min_offer.not_after)` abandonment deadline.
+- **Residual risk:** An authorized malicious admin can still initiate an allowed upward `ReInit` or remove a member
+  before `ReInit` (G3). If `primary_creator`'s device is permanently destroyed between committing `ReInit` on `G_old`
+  and publishing `G_new` `Welcome`s — OR if `primary_creator` goes offline past a staged offer's `Lifetime.not_after` so
+  Phase 2 aborts fail-closed while `G_old` is already terminal `Reinitialized` — automated failover is omitted and
+  surviving admins must create a fresh replacement group out of band without `resumption` continuity (clients SHOULD
+  surface a local "successor group not received" state after a short timeout and allow explicit user dismissal to clear
+  stalled `ReInitInfo` rather than waiting silently until `abandonment_deadline`). Every surviving device in `G_old`
+  must come online once during the prep window to emit its `kind 463` offer or be explicitly removed before `ReInit`.
+  Matching `Disbanded` ([Group lifecycle](app-components/group-lifecycle-v1.md)), `Reinitialized` is terminal once a
+  client's bounded convergence pass settles: if a network/relay partition outlasting that pass separates competing
+  `ReInit` Commits from two active admins (or separates an isolated `ReInit` from continued active `G_old` traffic that
+  outscores it), partitioned members can permanently settle different successor/live groups and require out-of-band
+  recovery (re-invitation into the surviving group or fresh group creation), mitigated operationally by admin gating,
+  100% capability and offer readiness, and randomized auto-initiation jitter.
+- **Normative owners:** [Group reinitialization](protocol-core/reinit.md),
+  [Group reinit workflow](features/group-reinit.md),
+  [Group ReInit component](app-components/group-reinit-v1.md),
+  [Convergence](protocol-core/convergence.md),
+  [Durability](protocol-core/durability.md),
+  [Nostr Welcome delivery](transports/nostr.md#welcome-delivery),
+  [Admin policy](app-components/admin-policy-v1.md#admin-gated-actions),
+  [Chat group linked siblings across ReInit](features/device-group.md#upgrading-a-chat-group-with-linked-siblings-reinit).
+- **Verification status:** Unverified — candidate check: test rejection of `0x800e` `ReInit`, `C_old != 0x0001 -> 0x0001`
+  downgrade, mixed-proposal `ReInit` Commits, and missing `app_components` / capability commits (plus batched `Remove`
+  before `ReInit`); test that `< 604,800`s offer lifetime blocks `ReInit` Commit, Phase-2 lapse fails closed without a
+  partial `G_new`, fixed `padding_len` encodes `1983 mod 2048` KeyPackage sizes to `0 mod 2048`, and distinct `kind 462`
+  `request_id`s MUST reuse an existing valid matching `KeyPackage` when held; test that `kind 463` offers failing
+  `incarnation_start_epoch` (including Welcome-join `E_join` initialization and removal-time erasure) or current-key
+  `ReInitLeafProofV1` after `Remove`/`Add` or `Update` are rejected, and that non-`ReInit`, `kind 461` `usage = reinit`,
+  or mismatched-`old_group_id` `Welcome`s leave the offer and its private keys intact; test bounded `deferred` queueing
+  for Epoch-1 `ReInit` `Welcome`s (deferring while in-horizon `Stable` / converging, rejecting `ReInitPredecessorMismatch`
+  on `Unrecoverable` or past-horizon `Stable`) and external non-`ReInit` `Welcome`s (any epoch `>= 1`: deferring
+  during unsettled `ReInit` passes, rejecting counterfeit Epoch-1 and Epoch `>= 2` `new_group_id` / `0x8010` collisions
+  against active unjoined `ReInitInfo` while allowing ordinary explicit-consent joins on `Stable`, `Unrecoverable`, or
+  dismissed/post-abandonment `G_old`, and validating trusted `0x800e` `kind 461` sibling joins); test
+  `ReInitPredecessorMismatch` (including a forged non-creator co-admin `GroupInfo.signer` copying the valid Epoch-1
+  tree and `resumption_psk_secret`), `ReInitLeafMismatch`, `accepted_reinit_welcomes` `duplicate`, Epoch `>= 2`
+  `LeafNode[0x8010]` stripping/rejection, consumed `G_new` leaf-key usability, atomic `resumption_psk_secret` +
+  unused-offer erasure, abandonment-deadline cleanup, and crash-restart idempotence.
+
 ## Questions for maintainer review
 
 These are limits or ambiguities found while reviewing the current scenario paths, not new requirements or claims that
@@ -2121,9 +2195,9 @@ the document indexes; non-normative [ideas](ideas/README.md) are not adopted sec
 | [Identity](foundation/identity.md), [authorization proofs](foundation/authorization-proofs.md), [current account proof](app-components/account-identity-proof-v2.md), [legacy account proof](foundation/account-identity-proof-v1.md) | A1–A3, G2–G3, T3–T5, T11; legacy proof is superseded. |
 | [KeyPackages](foundation/key-packages.md), [MLS profile](foundation/mls-protocol.md) | A1–A3, T3–T4; cryptographic inheritance and retained join exposure. |
 | [Canonical encoding](foundation/canonical-encoding.md), [app payloads](foundation/application-messages.md), [wire envelopes](foundation/wire-envelopes.md), [registries](foundation/registries.md), [errors](foundation/errors.md), [conformance](foundation/conformance.md) | G2–G5, T2, T5, T7; exact identities, validation, dispositions and observable equivalence; [SC-080](#sc-080)–[SC-081](#sc-081). |
-| [Group setup](protocol-core/group-setup.md), [joining](protocol-core/joining.md), [group messaging](protocol-core/group-messaging.md), [member departure](protocol-core/member-departure.md), [group state](protocol-core/group-state.md) | G2–G6, T3–T5, T7; admission, policy, membership and lifecycle gates. |
+| [Group setup](protocol-core/group-setup.md), [joining](protocol-core/joining.md), [group messaging](protocol-core/group-messaging.md), [member departure](protocol-core/member-departure.md), [group reinitialization](protocol-core/reinit.md), [group state](protocol-core/group-state.md) | G2–G6, T3–T5, T7; admission, policy, membership, `ReInit` upgrade continuity, and lifecycle gates; [SC-087](#sc-087). |
 | [Publish lifecycle](protocol-core/publish-lifecycle.md), [inbound processing](protocol-core/inbound-processing.md), [convergence](protocol-core/convergence.md), [retained history](protocol-core/retained-history.md), [durability](protocol-core/durability.md) | A4–A7, G4–G6, T2, T6–T7; scheduling versus safety, evidence retention and restart. |
-| [Admin policy](app-components/admin-policy-v1.md), [account devices](app-components/account-devices-v1.md), [group lifecycle](app-components/group-lifecycle-v1.md) | G3, T3–T5, T7; parent-relative authority, device approval and terminal effects; [SC-069](#sc-069)–[SC-071](#sc-071). |
+| [Admin policy](app-components/admin-policy-v1.md), [account devices](app-components/account-devices-v1.md), [group lifecycle](app-components/group-lifecycle-v1.md), [group reinit](app-components/group-reinit-v1.md) | G3, T3–T5, T7; parent-relative authority, device approval, `ReInit` creator binding, and terminal effects; [SC-069](#sc-069)–[SC-071](#sc-071), [SC-087](#sc-087). |
 | [Group profile](app-components/group-profile-v1.md), [avatar URL](app-components/group-avatar-url-v1.md), [group image](app-components/group-blossom-image-v1.md), [message retention](app-components/message-retention-v1.md) | A8, G3, T5, T8; authenticated data versus trusted endpoints, retained capabilities and deletion limits. |
 | [Component framework](app-components/README.md), [media v2 component](app-components/group-encrypted-media-v2.md), [legacy media component](app-components/group-encrypted-media-v1.md), [media v2 feature](features/encrypted-media.md), [legacy media feature](features/encrypted-media-v1.md) | A1–A2, A8, G1, G3, T8, T11; capability negotiation, bytes and content/locator separation. Legacy v1 is deprecated. |
 | [Nostr routing component](app-components/nostr-routing-v1.md), [Nostr transport](transports/nostr.md) | A7–A8, G7, T1–T2, T6; signed routing, outer metadata, replay and availability. |

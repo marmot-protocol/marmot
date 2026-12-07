@@ -27,6 +27,7 @@ Marmot app components use MLS private-use component ids.
 | `0x800d`     | `marmot.group.account-devices.v1`               | [doc](../app-components/account-devices-v1.md)                      |
 | `0x800e`     | `marmot.account.device-roster.v1`               | [doc](../app-components/device-roster-v1.md)                        |
 | `0x800f`     | `marmot.member.device-tag.v1`                   | [doc](../app-components/device-tag-v1.md)                           |
+| `0x8010`     | `marmot.group.reinit.v1`                        | [doc](../app-components/group-reinit-v1.md)                         |
 
 `0x8006` is retired, still supported for existing groups. Clients no longer add it to new groups, but many existing
 groups require it, so clients keep supporting it as its
@@ -152,6 +153,8 @@ defined in [../transports/nostr.md](../transports/nostr.md).
 | `459`   | Private KeyPackage request          | Marmot app payload                  | [device-group.md](../features/device-group.md)          |
 | `460`   | Private KeyPackage hand-off         | Marmot app payload                  | [device-group.md](../features/device-group.md)          |
 | `461`   | Sibling Welcome                     | Marmot app payload                  | [device-group.md](../features/device-group.md)          |
+| `462`   | ReInit KeyPackage request           | Marmot app payload                  | [group-reinit.md](../features/group-reinit.md#reinit-keypackage-request-kind-462) |
+| `463`   | ReInit KeyPackage offer             | Marmot app payload                  | [group-reinit.md](../features/group-reinit.md#reinit-keypackage-offer-kind-463) |
 | `473`   | History delivery                    | Marmot app payload                  | [account-sync.md](../features/account-sync.md)          |
 | `475`   | Small-state update                  | Marmot app payload                  | [account-sync.md](../features/account-sync.md)          |
 | `476`   | Small-state broadcast request       | Marmot app payload                  | [account-sync.md](../features/account-sync.md)          |

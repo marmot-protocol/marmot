@@ -70,16 +70,21 @@ equal the reference snapshot. Conformance tests for this contract MUST cover at 
    batch or wholly recollects its still-eligible input; it never selects from an accidental subset or admits later
    input into the old frozen batch.
 7. **Selected branch applying:** interrupt after selection at each multi-part apply boundary, including a branch that
-   supersedes previously delivered payloads or state notifications and a branch that disbands the group. Recovery
+   supersedes previously delivered payloads or state notifications, a branch that disbands the group, and a branch
+   that reinitializes the group ([../protocol-core/reinit.md](../protocol-core/reinit.md)). Recovery
    exposes either the complete prior projection or the complete selected projection, never a mixture.
 8. **Missing or corrupt material:** remove one selection-relevant candidate parent, admitted input, frozen dependency,
    or acknowledgement-uncertain pending transition inside its active horizon. If exact reconstruction is permanently
    impossible and no verified repair path is available, recovery enters `Unrecoverable`, leaves any associated admitted
    input deferred with `missing_history`, and does not select the only remaining local branch. Temporary unavailability
    instead blocks the affected work without changing the lifecycle solely for that reason.
-9. **Local gates and terminal effects:** interrupt while `Leaving` or `Disbanding`, while realizing local-leaf removal,
-   and while terminalizing disband. Recovery preserves the outbound gate and reconstructs the required effective
-   notification or tombstone without a duplicate presentation effect.
+9. **Local gates and terminal effects:** interrupt while `Leaving`, `Disbanding`, or `Reinitializing`, while realizing
+   local-leaf removal, while terminalizing disband or `ReInit` (`Reinitialized` + `ReInitInfo`), and during creator
+   `G_new` `Welcome` publication or joiner validation (including rejection of a forged non-creator co-admin Epoch-1
+   `GroupInfo.signer` and counterfeit non-`ReInit` Epoch-1 `new_group_id` `Welcome`s) and installation with
+   `resumption_psk_secret` erasure. Recovery preserves the outbound gate, never mints a second divergent `G_new`,
+   preserves rejected `KeyPackage` / `resumption_psk_secret` state across restarts, and reconstructs the required
+   effective notification or tombstone without a duplicate effect.
 
 These tests compare behavior and the projection above. They MUST NOT require a database schema, transaction API,
 snapshot encoding, process scheduler, or one snapshot per epoch. The owning normative rules are in

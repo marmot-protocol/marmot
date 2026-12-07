@@ -7,18 +7,21 @@ only one state is visible as the group's canonical state.
 
 ## Lifecycle states
 
-The group lifecycle has six states:
+The group lifecycle has seven states:
 
 - `Stable`: the group has a canonical MLS epoch. Normal inbound processing and outbound work MAY proceed.
 - `PendingPublish`: the client has prepared a local group-state commit, but has not confirmed that the required bytes
   were published.
 - `Merging`: publication was confirmed, and the client is applying the staged commit to its local canonical state.
 - `Recovering`: the client is selecting a safe branch from retained state after detecting a fork-shaped conflict or
-  admitting a valid disband candidate that requires terminal convergence.
+  admitting a valid disband or `ReInit` candidate that requires terminal convergence.
 - `Unrecoverable`: required retained material is permanently missing or corrupt, no verified repair path is available,
   and the client therefore cannot safely establish canonical state or resolve an in-flight transition.
 - `Disbanded`: an authenticated disband Commit was selected by a bounded convergence pass. The group is terminal,
   read-only, and cannot resume or rejoin under the same group id.
+- `Reinitialized`: a validated `ReInit` Commit was selected by a bounded convergence pass ([reinit.md](./reinit.md)).
+  The predecessor group is terminal for ordinary traffic, preserves retained history read-only, and holds `ReInitInfo`
+  to authenticate its successor group `G_new`.
 
 `Unrecoverable` is local to one client. It does not mean the Marmot group is dead. It means that this client MUST repair
 its group state, restore retained material, rejoin, or discard the local group copy before it can safely send or apply
@@ -44,6 +47,13 @@ Like `Leaving`, `Disbanding` is not a canonical lifecycle state. It blocks all
 new outbound work while the request is prepared, published, retried, or
 evaluated by convergence.
 
+An admin whose in-flight `ReInit` Commit is unresolved enters the durable local
+`Reinitializing` gate defined in [reinit.md](./reinit.md#phase-1). Like
+`Leaving` and `Disbanding`, `Reinitializing` is not a canonical lifecycle state
+and blocks new outbound application payloads or non-`ReInit` commits while the
+request is prepared, published, retried, or evaluated by convergence, clearing
+cleanly if convergence advances `G_old` on a competing non-`ReInit` branch.
+
 A member whose own removal has been realized holds the group as a removed, inactive copy per
 [member-departure.md](./member-departure.md) ("Realizing removal"). Like `Leaving`, this is not a canonical lifecycle
 state. It is locally inactive and does not resume without an explicit rejoin.
@@ -68,7 +78,7 @@ Merging
 Merging
   -> Unrecoverable       confirmed transition material is permanently missing or corrupt with no verified repair path
 Stable
-  -> Recovering          fork detected, or valid disband candidate admitted
+  -> Recovering          fork detected, or valid disband or ReInit candidate admitted
 Stable
   -> Unrecoverable       required state is permanently missing or corrupt with no verified repair path
 Recovering
@@ -76,26 +86,31 @@ Recovering
 Recovering
   -> Disbanded           a selected branch terminates the group
 Recovering
+  -> Reinitialized       a selected branch reinitializes the group into a successor group
+Recovering
   -> Unrecoverable       required branch material is permanently missing or corrupt with no verified repair path
 Unrecoverable
   -> Stable              state was repaired, restored, or replaced by a verified join
 Disbanded
   -> (none)              terminal
+Reinitialized
+  -> (none)              terminal for predecessor group progression (history and ReInitInfo retained)
 ```
 
 Fork detection runs only from `Stable`, against settled canonical state, using the operational rule in
 [convergence.md](./convergence.md) ("Fork detection"). Ordinary linear advancement does not enter `Recovering`. A valid
-Commit that changes `marmot.group.lifecycle.v1` to `disbanded` is the exception: admitting that candidate into its
+Commit that changes `marmot.group.lifecycle.v1` to `disbanded` — or a valid inline sole `ReInit` Commit
+([reinit.md](./reinit.md)) — is the exception: admitting that candidate into its
 mandatory bounded pass changes `Stable -> Recovering` even when no divergent edge exists. This exception does not
 classify the candidate set as forked or change branch scoring.
 
-There is no `Merging -> Recovering` edge: a competing branch or locally published disband Commit observed while the
+There is no `Merging -> Recovering` edge: a competing branch or locally published disband or `ReInit` Commit observed while the
 client is applying its own confirmed commit is retained, the merge completes to `Stable`, and admission into the
 bounded pass then triggers the applicable `Stable -> Recovering` rule. `Recovering` re-entry is implicit:
 convergence-relevant input that arrives while the group is already in `Recovering` and before the bounded pass cutoff is
 folded into that recovery pass. Input retained after the cutoff belongs to a later pass. The group stays in `Recovering`
-until a branch is selected and applied (`-> Stable` or `-> Disbanded`) or required branch material is permanently
-missing or corrupt and no verified repair path is available (`-> Unrecoverable`).
+until a branch is selected and applied (`-> Stable`, `-> Disbanded`, or `-> Reinitialized`) or required branch material is
+permanently missing or corrupt and no verified repair path is available (`-> Unrecoverable`).
 
 The direct `Stable -> Unrecoverable` transition applies when normal linear processing discovers that required retained
 history or authenticated state inside the rollback horizon is permanently unavailable or corrupt and no defined
@@ -104,7 +119,11 @@ authenticated repair path can restore it. A client does not enter `Recovering` m
 
 A client MUST reject a local group-state commit while the group is in `PendingPublish`, `Merging`, `Recovering`, or
 `Unrecoverable`. A `Disbanded` client rejects all local and inbound group
-traffic.
+traffic. A `Reinitialized` client rejects all local outbound commits and
+application payloads on `G_old`, preserves `G_old` history read-only, and retains
+`ReInitInfo` to authenticate its successor group `G_new`
+([reinit.md](./reinit.md)), erasing `resumption_psk_secret` immediately once
+`G_new` is installed.
 
 Inbound group messages MAY be retained in any non-`Stable` state. Whether retained inbound may change canonical group
 state depends on the state:
@@ -113,9 +132,10 @@ state depends on the state:
 - during `Recovering`, retained inbound is replayed only as candidate material for convergence; canonical group state
   changes only when a selected branch is applied (see below);
 - during `Unrecoverable`, retained inbound MUST NOT be applied to canonical group state until a verified repair path
-  restores, repairs, or replaces the local group state.
-- during `Disbanded`, inbound is not retained or applied and receives the
-  `unknown_group` pre-convergence category.
+  restores, repairs, or replaces the local group state;
+- during `Disbanded` or `Reinitialized`, inbound for the predecessor group is
+  not retained or applied and receives the `unknown_group` pre-convergence
+  category.
 
 While a group is in `Recovering`, a client MAY process or reprocess retained input to build candidate branches, score
 them, and select a canonical branch. That processing MUST NOT release outbound work or emit delivered app payloads until
@@ -170,7 +190,7 @@ The legal combinations are:
 | ------------------ | --------------------------------------- | -------------------------------------------------------------- |
 | `Syncing`          | `Stable`, `Recovering`                  | bounded pass still collecting selection-relevant input         |
 | `Resolving`        | `Stable`, `Recovering`                  | frozen-batch fixed-point work; no waiting or new input         |
-| `Settled`          | `Stable`, `Disbanded`                   | fixed point reached and any selected branch applied            |
+| `Settled`          | `Stable`, `Disbanded`, `Reinitialized` | fixed point reached and any selected branch applied            |
 | `Blocked`          | `Stable`, `Recovering`, `Unrecoverable` | needs retained material, a repair path, or local resources     |
 
 Two couplings follow from this table. A group leaves `Recovering` for `Stable` only after convergence reaches
@@ -181,12 +201,11 @@ condition: when recovery has no safe branch and no repair path, the lifecycle mo
 `PendingPublish` and `Merging` are local-publish states, not convergence passes, so convergence status is not meaningful
 while the group is in them.
 
-A disband Commit is the exception to ordinary linear advancement. When a valid
-disband candidate is admitted from `Stable`, the client enters `Recovering`
-even without a detected fork and runs the mandatory bounded convergence pass.
-Publication may pass internally through `Merging` and `Stable`, but terminal
-application occurs only through `Recovering -> Disbanded`. Selection of an
-active branch instead returns the lifecycle to `Stable`.
+A disband or `ReInit` Commit is the exception to ordinary linear advancement. When a valid disband or `ReInit`
+candidate is admitted from `Stable`, the client enters `Recovering` even without a detected fork and runs the mandatory
+bounded convergence pass. Publication may pass internally through `Merging` and `Stable`, but terminal application
+occurs only through `Recovering -> Disbanded` or `Recovering -> Reinitialized`. Selection of a continuing branch
+instead returns the lifecycle to `Stable` (and clears any unapplied local `Reinitializing` gate).
 
 ## Local actions during convergence
 

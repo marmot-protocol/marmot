@@ -358,6 +358,12 @@ The following persistent GroupContext component is a draft. A group that require
 
 - [marmot.account.device-roster.v1](./device-roster-v1.md)
 
+The following component is a draft. A `ReInit` upgrade requires it in `GroupContext` (`reinit_origin`) to bind the
+authorized `primary_creator` leaf key into the successor group and in unpublished `ReInit` `KeyPackage` `LeafNode`s
+(`leaf_proof`) to bind surviving non-creator leaves ([../protocol-core/reinit.md](../protocol-core/reinit.md)):
+
+- [marmot.group.reinit.v1](./group-reinit-v1.md)
+
 The following LeafNode component is a draft. An account's linked devices carry it in their leaves so that they can tell
 which of the account's leaves belongs to which device:
 

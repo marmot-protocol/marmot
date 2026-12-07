@@ -71,7 +71,8 @@ first matching tag and ignore later duplicates.
 | --- | --- | --- |
 | kind `445` group message | `h` | exactly one tag, exactly one value: lowercase hex `nostr_group_id` |
 | kind `1059` welcome or pairing gift wrap | `p` | exactly one tag, exactly one value: lowercase hex account identity of the recipient |
-| kind `444` welcome rumor | `e` | exactly one tag, exactly one value: lowercase hex Nostr event id of the claimed KeyPackage event |
+| kind `444` welcome rumor | `e` | zero or one tag; when present, one value: lowercase hex Nostr event id of the claimed published KeyPackage event (mutually exclusive with `i`) |
+| kind `444` welcome rumor | `i` | zero or one tag; when present, one value: lowercase hex `KeyPackageRef` of an unpublished in-group `ReInit` KeyPackage offer ([../features/group-reinit.md#reinit-keypackage-offer-kind-463](../features/group-reinit.md#reinit-keypackage-offer-kind-463); mutually exclusive with `e`) |
 | kind `444` welcome rumor | `relays` | exactly one tag, one or more relay URL values using the relay URL profile |
 | kind `444` welcome rumor | `ratchet_tree` | zero or one tag; when present, five to eight values as defined in "Welcome delivery" |
 | kind `30443` KeyPackage | `d` | exactly one tag, exactly one 64-character lowercase hex value decoding to 32 bytes |
@@ -85,7 +86,10 @@ first matching tag and ignore later duplicates.
 | kind `5` slot deletion | `a`, `k` | sender: exactly one of each, one value each; receiver: applies the request when any `a` tag matches the slot and does not check `k` ("Slot deletion") |
 | kind `5` publication deletion | `e`, `k` | sender: exactly one of each, one value each, `e` the lowercase hex event id; receiver selecting KeyPackages: ignores it ("Deleting one publication") |
 
-The kind `444` `e` tag sits on the trust boundary: it is a claim about which KeyPackage event was consumed. It is not
+Every `kind 444` welcome rumor MUST carry either `e` or `i`, never both and never neither.
+
+The kind `444` `e` or `i` tag sits on the trust boundary: it is a claim about which published KeyPackage event or
+unpublished `ReInit` KeyPackage offer was consumed. An `e` tag is not
 proof that the event exists, was authored by the invitee account, or carried the decoded KeyPackage. A client that needs
 those facts MUST fetch and verify the referenced kind `30443` event and then verify the decoded KeyPackageRef under
 [../foundation/key-packages.md](../foundation/key-packages.md).
@@ -231,20 +235,28 @@ Marmot welcome rumor.
 
 The gift-wrap recipient is the invitee's Nostr public key.
 
-An inviter sends one gift-wrapped kind `444` rumor for each published KeyPackage its Commit added, with that
-KeyPackage's event id in the `e` tag ([../protocol-core/joining.md](../protocol-core/joining.md), "Delivery"). When it
+An inviter sends one gift-wrapped kind `444` rumor for each published KeyPackage or unpublished in-group `ReInit`
+KeyPackage offer its Commit added, naming that KeyPackage by its `e` tag (for a published `kind 30443` event) or `i`
+tag (for an unpublished `kind 463` `ReInit` offer in
+[../features/group-reinit.md#reinit-keypackage-offer-kind-463](../features/group-reinit.md#reinit-keypackage-offer-kind-463))
+under [../protocol-core/joining.md](../protocol-core/joining.md) ("Delivery"). When it
 added several KeyPackages of one account, each of those rumors is gift-wrapped to that account, so every device of the
 account receives all of them. A rumor's content MAY be a Welcome that also covers other new members (RFC 9420
-§12.4.3.1); its `e` tag still names exactly one KeyPackage event.
+§12.4.3.1); its `e` or `i` tag still names exactly one KeyPackage.
 
-This binding carries no Welcome for a KeyPackage that was never published, such as a private KeyPackage a sibling
-handed over: no KeyPackage event exists for its `e` tag. That Welcome travels inside the device group as a sibling
-Welcome ([../features/device-group.md](../features/device-group.md), "Sibling Welcomes").
+A private KeyPackage handed over inside a device group (`kind 460`) still NEVER uses kind `444`: no public `kind 30443`
+event exists for `e`, and its Welcome travels inside the trusted device group as a sibling Welcome
+([../features/device-group.md](../features/device-group.md), "Sibling Welcomes"). Conversely, Epoch-1 `ReInit`
+Welcomes for `kind 463` offers (including surviving linked siblings in `G_old`) always use `i`-tagged kind `444`
+rumors and MUST NOT travel as `kind 461` sibling Welcomes. An `i`-tagged kind `444` rumor MUST NOT consume a private
+`kind 460` sibling KeyPackage or a published `kind 30443` KeyPackage.
 
 The inner kind `444` rumor MUST include:
 
 - `content`: serialized MLSMessage bytes whose wire format is `mls_welcome`, encoded as base64;
-- `e` tag: the Nostr event id of the KeyPackage event used for the invite;
+- either an `e` tag (the Nostr event id of the published KeyPackage event used for the invite) OR an `i` tag (the
+  lowercase-hex `KeyPackageRef` of an unpublished in-group `kind 463` `ReInit` KeyPackage offer), never both and never
+  neither;
 - `relays` tag: relay URLs, using the relay URL profile above, where the new member SHOULD fetch group messages.
 
 The inner kind `444` rumor MAY include one `ratchet_tree` tag, the delivery's ratchet tree reference
@@ -274,8 +286,8 @@ fallback fetch URL form, is not a wire malformation; the receiver skips it.
 
 For choosing the tree source ([../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md),
 "Choosing the tree source"), the binding's inline event-size threshold is 64 KiB (`65,536` bytes of serialized event —
-covering the gift-wrapped kind `1059` event for a Welcome targeting a published KeyPackage, or the kind `445` event
-carrying a kind `461` sibling Welcome in [../features/device-group.md](../features/device-group.md#sibling-welcomes))
+covering the gift-wrapped kind `1059` event for a Welcome targeting a published KeyPackage or `ReInit` offer, or the kind
+`445` event carrying a kind `461` sibling Welcome in [../features/device-group.md](../features/device-group.md#sibling-welcomes))
 or any smaller known event-size limit of a target relay.
 
 The inner kind `444` rumor MUST NOT have a `sig` field. The kind `13` seal and kind `1059` gift wrap are signed by
@@ -283,13 +295,17 @@ NIP-59.
 
 A receiver MUST reject a Welcome that is not addressed to its own account identity.
 
-A rumor whose `e` tag names a KeyPackage event this device did not publish is not addressed to this device; it may be
-addressed to another device of the same account. The receiving device does not join through it and handles it under
-[../protocol-core/joining.md](../protocol-core/joining.md) ("Delivery"), not as a failed join.
+A rumor whose `e` tag names a KeyPackage event this device did not publish — or whose `i` tag names a `KeyPackageRef`
+that does not match a locally retained `kind 463` `ReInit` KeyPackage offer of this device — is not addressed to this
+device; it may be addressed to another device of the same account. The receiving device does not join through it and
+handles it under [../protocol-core/joining.md](../protocol-core/joining.md) ("Delivery"), not as a failed join. An
+`i`-tagged kind `444` rumor whose `KeyPackageRef` matches a local `kind 463` offer MUST satisfy the
+[ReInit-only consumption guard](../features/group-reinit.md#reinit-keypackage-offer-kind-463), or else be rejected leaving
+the offer and its private keys intact.
 
-A receiver MUST reject a kind `444` rumor that does not satisfy its `e`, `relays`, and `ratchet_tree` rows in "Event
-identity and tag cardinality" or whose content is not valid base64-encoded `MLSMessage` bytes with the `mls_welcome`
-wire format.
+A receiver MUST reject a kind `444` rumor that carries both `e` and `i` or neither, fails its `e`, `i`, `relays`, or
+`ratchet_tree` rows in "Event identity and tag cardinality", or whose content is not valid base64-encoded `MLSMessage`
+bytes with the `mls_welcome` wire format.
 
 ## Push notification delivery
 

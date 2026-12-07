@@ -310,12 +310,15 @@ answering").
 ### Private sibling Add admission
 
 A client implementing this feature MUST NOT add a device of its account to a chat with a KeyPackage that device
-published, in the founding Add or later; it adds a sibling only with a private KeyPackage under this contract.
+published, in the founding Add or later; it adds a sibling only with a private KeyPackage under this contract
+(exception: existing-group `ReInit` under [group-reinit.md](./group-reinit.md) transfers every surviving leaf of `G_old`
+— including already-present linked siblings — uniformly via unpublished in-group `kind 463` KeyPackage offers and
+`kind 444` `i`-tag `Welcome` delivery, still never drawing published `kind 30443` slots).
 
 These sender requirements apply whenever a device adds a sibling to a chat with a private KeyPackage, including the
 founding Add ([Creating a chat](#creating-a-chat)), a later post-link Add
-([Adding the new device to chats](#adding-the-new-device-to-chats)), and
-[Filling a missing chat](#filling-a-missing-chat). The flow chooses which eligible devices to add;
+([Adding the new device to chats](#adding-the-new-device-to-chats)), and [Filling a missing chat](#filling-a-missing-chat)
+(including post-`ReInit` Epoch `>= 2` sibling adds in `G_new`). The flow chooses which eligible devices to add;
 these requirements decide whether the device can carry out that Add.
 
 - The sender trusts the device group ([Trust](#trust)), and its own leaf there carries a device tag that reads as its
@@ -572,6 +575,33 @@ founding Add using one unused, unexpired private KeyPackage of that ciphersuite 
   ([../protocol-core/publish-lifecycle.md](../protocol-core/publish-lifecycle.md), "Group creation"), so its initial
   sibling Welcome deliveries follow [Private sibling Add admission](#private-sibling-add-admission) once creation is
   canonical, independently of other accounts' Welcome deliveries. This section adds no resend rule.
+
+### Upgrading a chat group with linked siblings (ReInit)
+
+Device groups (`0x800e`) do not use `ReInit` ([../protocol-core/reinit.md#non-device-groups-only](../protocol-core/reinit.md#non-device-groups-only)).
+An existing `0x0001` device group upgrades through fresh pairing and relocation using
+[Explicit local reset](#explicit-local-reset), [Creating the device group](#creating-the-device-group), and
+[Moving between device groups](#moving-between-device-groups).
+
+When upgrading a non-device chat group (`G_old`) under [../protocol-core/reinit.md](../protocol-core/reinit.md) and
+[group-reinit.md](./group-reinit.md):
+
+1. **Uniform in-group `kind 462` / `kind 463` / `kind 444` `i`-tag flow for all leaves:** every surviving linked sibling
+   holding a leaf in `chat G_old` uses the exact same `kind 462` request, `kind 463` unpublished single-use KeyPackage
+   offer (with `LeafNode[0x8010]` `ReInitLeafProofV1`), and `kind 444` `i`-tag `Welcome` flow as external-account
+   leaves ([group-reinit.md](./group-reinit.md)). `primary_creator` MUST NOT draw from public `kind 30443` slots
+   (`derive_suite_slot`) for any leaf in `ReInit` and MUST NOT use `kind 460` / `kind 461` sibling transfer to construct
+   Epoch 1 of `G_new`.
+2. **Unlinked or `removed` own-account slots before `ReInit`:** when `primary_creator` trusts a `0x800e` device group
+   and `chat G_old` holds an own-account leaf reading as a `removed` or unlinked slot, that leaf MUST be removed (or
+   linked) on `chat G_old` before initiating `ReInit`.
+3. **Auto-accept in `G_new` Epoch 1 and normal sibling adds in Epoch `>= 2`:** a non-creator linked sibling holding a
+   surviving leaf in `chat G_old` receives its Epoch-1 `G_new` `Welcome` via `kind 444` (`i` tag), auto-accepts it once
+   validated against `ReInitInfo` ([group-reinit.md](./group-reinit.md)), strips `LeafNode[0x8010]` on its first Epoch
+   `>= 2` self-update, and writes its `0x800f` tag in `chat G_new` under
+   [Producing tags](../app-components/device-tag-v1.md#producing-tags). Later sibling additions to `chat G_new` at Epoch
+   `>= 2` (or catch-up after missing Epoch 1) use normal `kind 460` / `kind 461` sibling delivery subject to
+   [../protocol-core/reinit.md#non-reinit-welcomes-and-successor-id-guards](../protocol-core/reinit.md#non-reinit-welcomes-and-successor-id-guards).
 
 ## Moving between device groups
 
@@ -1780,7 +1810,22 @@ other group. It drops one unless:
   ([Issuing](#issuing)), whose private key material it still keeps.
 
 A device that passes these checks joins through the receiving flow of
-[../protocol-core/joining.md](../protocol-core/joining.md), with the sibling Welcome as the delivery. For
+[../protocol-core/joining.md](../protocol-core/joining.md), with the sibling Welcome as the delivery. A device MUST
+reject any `kind 461` sibling Welcome whose `GroupSecrets` carries a `resumption` PSK (`usage = reinit`), leaving its
+private `KeyPackage` and `init_key` intact, because Epoch-1 `ReInit` Welcomes travel uniformly via `kind 444` (`i` tag)
+under [group-reinit.md](./group-reinit.md). Otherwise, when the sibling Welcome joins a group at Epoch `>= 2` whose
+`group_id` or `0x8010` origin matches a locally held `G_old`:
+- if `G_old` is in `PendingPublish`, `Merging`, or `Recovering` with an unsettled `ReInit` candidate claiming
+  `group_id` or `0x8010.old_group_id == G_old`, defer the sibling Welcome until `G_old` settles;
+- if `G_old` is `Reinitialized` with active unjoined `ReInitInfo` (`resumption_psk_secret` present), verify `group_id ==
+  ReInitInfo.new_group_id`, `version == ReInitInfo.new_version`, `cipher_suite == ReInitInfo.new_ciphersuite`, and
+  immutable `0x8010` against `ReInitInfo` (rejecting any mismatch as `ReInitPredecessorMismatch`) before installing
+  `G_new`, linking `old_group_id -> new_group_id` lineage, atomically erasing `resumption_psk_secret`, and deleting
+  unused `G_old` `kind 463` offer private keys;
+- if `G_old` is `Disbanded` (`0x8010.old_group_id == G_old.group_id`), reject as `ReInitPredecessorMismatch`; or
+- if `G_old` is `Stable` (no unsettled `ReInit` pass), `Unrecoverable`, or post-abandonment, validate `0x8010` syntax per
+  [../app-components/group-reinit-v1.md](../app-components/group-reinit-v1.md) and install `G_new` under
+  [../protocol-core/reinit.md#non-reinit-welcomes-and-successor-id-guards](../protocol-core/reinit.md#non-reinit-welcomes-and-successor-id-guards). For
 `SiblingWelcomeV4`, fetching and verifying the referenced tree follows
 [ratchet-tree-reference.md](./ratchet-tree-reference.md#fetching-and-verification) (with `tree_key` derived from
 `welcome`'s resulting chat-group epoch via `MLS-Exporter`), and reference failures and unavailable blobs follow its
