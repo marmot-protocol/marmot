@@ -68,11 +68,24 @@ and [surface coverage](#surface-coverage) to follow individual risks and their o
 | A7 | A transport binding accurately exposes its specified acknowledgement to the client. That signal proves neither honest long-term retention nor recipient delivery, and cannot force a hostile service to retain bytes. | [Publish obligation](protocol-core/publish-lifecycle.md#publish-obligation), [Nostr acknowledgements](transports/nostr.md#publish-targets-and-acknowledgements). |
 | A8 | Local connection policy and host protections are enforced at the point of network access. Component validity and a valid signature alone do not establish endpoint safety. | [Relay URL policy](transports/nostr.md#relay-url-profile), [media validation](features/encrypted-media.md#validation); shared policy work remains [#74](https://github.com/marmot-protocol/marmot/issues/74). |
 
-The current required MLS suite and account proof are classical constructions. This model makes no end-to-end
-post-quantum claim. Changing only an MLS suite would not, by itself, establish a new security argument for account
-identity. The current constructions are owned by [MLS protocol](foundation/mls-protocol.md#required-ciphersuite) and
-[account proof v2](app-components/account-identity-proof-v2.md); future choices remain
-[#413](https://github.com/marmot-protocol/marmot/issues/413).
+Marmot's multi-ciphersuite profile ([MLS protocol](foundation/mls-protocol.md#ciphersuite-profile)) registers both the
+classical suite `0x0001` (`MUST`) and the provisional hybrid post-quantum suite `0x0020`
+(`MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44`, `RECOMMENDED`). For new groups and epochs running under
+`0x0020`, `X-Wing` (`ML-KEM-768 + X25519`) + 256-bit `ChaCha20-Poly1305` + `SHA-384` provides hybrid post-quantum
+confidentiality for MLS Welcome join secrets, group epoch secrets, application content, and exporter-derived 256-bit
+group-event/media keys against harvest-now-decrypt-later adversaries, and `ML-DSA-44` provides post-quantum in-group
+authenticity for Commits, Proposals, `GroupInfo`, and application messages.
+
+However, account identity proofs (`marmot.member.account-identity-proof.v2` `0x8009`, BIP-340 Schnorr), Nostr
+transport event signatures (`kind 30443`, `kind 5`, `kind 10002`, `kind 10050`), outer NIP-59 Welcome gift wraps and
+seals (`kind 1059` / `kind 13`, which wrap `kind 444` Welcome metadata such as inviter seal pubkey, `e` tag, and
+`relays`), push notification envelopes and owner proofs (`kind 446`, `kind 451`), and classical `X25519` pairing/backup
+exchanges (as well as device groups pinned to `0x0001` under [device group](features/device-group.md#creating-the-device-group))
+remain classical `secp256k1` / `X25519` / `Ed25519` constructions. Changing only the MLS ciphersuite therefore makes
+**no end-to-end post-quantum claim** until those outer identity, Welcome-envelope, push, and multi-device layers are
+upgraded under [#413](https://github.com/marmot-protocol/marmot/issues/413). The current constructions are owned by
+[MLS protocol](foundation/mls-protocol.md#ciphersuite-profile) and
+[account proof v2](app-components/account-identity-proof-v2.md).
 
 ## Intended properties and limits
 
@@ -1246,12 +1259,16 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 - **Attack sequence:** It uses the weakness to recover secrets or produce accepted ciphertext/signatures despite
   otherwise correct state-machine behavior.
 - **Affected property and assumptions:** This challenges inherited A1, upon which G1–G3 rely; state-machine
-  checking cannot prove cryptographic hardness.
-- **Mitigations:** Use the required ciphersuite/profile and its validation; update the owning construction
-  through an interoperable protocol process when needed.
-- **Residual risk:** A tested implementation or negotiated suite is not proof that primitives remain secure;
-  suite-specific and implementation assumptions must be distinguished.
-- **Normative owners:** [MLS profile](foundation/mls-protocol.md#required-ciphersuite), [MLS
+  checking cannot prove cryptographic hardness. Under provisional `0x0020`, confidentiality and in-group
+  authentication depend on hybrid `X-Wing`, `ChaCha20-Poly1305`, `SHA-384`, and `ML-DSA-44` alongside A1–A2; groups
+  remaining on `0x0001` rely on classical `X25519` / `AES-128-GCM` / `Ed25519`.
+- **Mitigations:** Use registered ciphersuites and full validation per the profile; negotiate group creation under the
+  mutual-support rules and track future `ReInit` migration under
+  [#413](https://github.com/marmot-protocol/marmot/issues/413).
+- **Residual risk:** A tested implementation or negotiated suite is not proof that primitives remain secure, and
+  existing `0x0001` groups remain exposed to quantum key-exchange or signature breaks (ciphersuite migration of existing
+  groups is not yet specified); suite-specific and implementation assumptions must be distinguished.
+- **Normative owners:** [MLS profile](foundation/mls-protocol.md#ciphersuite-profile), [MLS
   profile](foundation/mls-protocol.md#what-marmot-uses-from-mls).
 - **Verification status:** External assumption — require an appropriate cryptographic argument and
   implementation assurance, not a claim based on generated scenario tests.
@@ -1260,19 +1277,25 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 
 ### SC-047. Account-signature break or future quantum adversary
 
-- **Attacker and prerequisites:** An attacker can defeat the classical account signature assumption, including a
-  future relevant quantum capability.
-- **Attack sequence:** It forges account authorizations or derives signing authority even if an MLS-layer
-  construction were independently upgraded.
-- **Affected property and assumptions:** A1 and A3 underpin G2–G3; the current profile makes no end-to-end
-  post-quantum guarantee.
-- **Mitigations:** Keep the account identity construction explicit and evaluate migration of identity as well as
-  group key agreement through the owning protocol surfaces.
-- **Residual risk:** Changing only the MLS suite does not establish post-quantum account authentication, and
-  this document adopts no provisional migration scheme.
+- **Attacker and prerequisites:** An attacker can defeat the classical account signature or `X25519` assumptions,
+  including via a future cryptographically relevant quantum computer.
+- **Attack sequence:** Even in a group running hybrid PQ `0x0020` (where MLS epoch secrets, application content,
+  exporter keys, and `ML-DSA-44` leaf signatures resist quantum attack), the attacker breaks `secp256k1` to forge
+  `0x8009` account identity proofs, impersonate accounts in KeyPackage/routing publications, or strip NIP-59 `kind 1059`
+  / `kind 13` encryption on recorded Welcome deliveries to expose `kind 444` rumor metadata (inviter seal pubkey,
+  `e` tag, `relays`) or classical pairing/push exchanges.
+- **Affected property and assumptions:** A1 and A3 underpin G2–G3 and outer G7; adopting `0x0020` upgrades the MLS
+  layer only and makes no end-to-end post-quantum guarantee across identity, NIP-59 metadata, or push.
+- **Mitigations:** Keep the MLS vs. account/envelope security boundary explicit, prefer `0x0020` for new groups so
+  new MLS traffic and secrets are hybrid-PQ protected against HNDL, and keep identity/envelope migration scoped under
+  [#413](https://github.com/marmot-protocol/marmot/issues/413).
+- **Residual risk:** Account authentication (`secp256k1`), outer NIP-59 Welcome metadata, push notification tokens,
+  classical `X25519` pairing/backup exchanges, and `0x0001`-pinned device groups remain quantum-vulnerable until
+  subsequent outer-identity, Welcome-envelope, push, and multi-device upgrades tracked under
+  [#413](https://github.com/marmot-protocol/marmot/issues/413) land.
 - **Normative owners:** [Identity](foundation/identity.md), [Account proof
   v2](app-components/account-identity-proof-v2.md), [MLS
-  profile](foundation/mls-protocol.md#required-ciphersuite).
+  profile](foundation/mls-protocol.md#ciphersuite-profile).
 - **Verification status:** External assumption — review the complete trust chain and #413 separately; no local
   test proves resistance to future cryptanalytic capability.
 
@@ -1301,17 +1324,22 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 
 ### SC-049. Cryptographic migration splits compatibility or overstates protection
 
-- **Attacker and prerequisites:** Implementers deploy mismatched suites, signature rules or derivation contexts
-  while responding to an algorithm weakness.
-- **Attack sequence:** One client advertises unsupported protection or changes bytes without an interoperable
-  version boundary, causing rejection or inconsistent interpretation.
+- **Attacker and prerequisites:** Implementers deploy mismatched provisional codepoints, downgrade capability lists, or
+  uncoordinated derivation contexts while migrating to PQ or future suites.
+- **Attack sequence:** One client advertises unsupported protection, omits supported suites from
+  `LeafNode.capabilities.ciphersuites`, rejects a peer's 48-byte `SHA-384` `KeyPackageRef`, or changes wire codepoints
+  without an explicit registry update, causing silent downgrade, rejection, or split groups.
 - **Affected property and assumptions:** G2–G4 depend on common profile/validation rules (A1, A4); cryptographic
   agility is not unilateral replacement.
-- **Mitigations:** Honor ciphersuite compatibility and component/proof version rules, and require support from
-  the relevant group leaves/packages.
-- **Residual risk:** Availability can be lost when peers do not support a new profile; no claim is made that
-  every historical group can upgrade without replacement.
-- **Normative owners:** [MLS profile](foundation/mls-protocol.md#required-ciphersuite),
+- **Mitigations:** Honor the registered ciphersuite table (including explicit provisional vs. final codepoint
+  status), full-list capability advertisement, preference-ordered group-creation selection with `0x0001` fallback,
+  variable `Nh` `KeyPackageRef` length handling, and component/proof version rules.
+- **Residual risk:** Availability or PQ protection can drop back to `0x0001` when some participants lack PQ support,
+  device groups remain pinned to `0x0001` until compatible device components are specified, and historical `0x0001`
+  groups have no specified `ReInit` migration path yet (tracked in
+  [#413](https://github.com/marmot-protocol/marmot/issues/413)).
+- **Normative owners:** [MLS profile](foundation/mls-protocol.md#ciphersuite-profile),
+  [Registries](foundation/registries.md#ciphersuites),
   [Identity](foundation/identity.md#capability-negotiation), [Component
   framework](app-components/README.md#component-ids), [Authorization
   proofs](foundation/authorization-proofs.md#versioning).

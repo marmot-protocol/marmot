@@ -13,6 +13,37 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2026-12-06: Multi-ciphersuite profile and provisional hybrid post-quantum suite 0x0020
+
+Pull request: [marmot#542](https://github.com/marmot-protocol/marmot/pull/542) (for [#533](https://github.com/marmot-protocol/marmot/issues/533), part of [#413](https://github.com/marmot-protocol/marmot/issues/413)).
+Changes [foundation/mls-protocol.md](./foundation/mls-protocol.md#ciphersuite-profile),
+[foundation/registries.md](./foundation/registries.md#ciphersuites),
+[foundation/key-packages.md](./foundation/key-packages.md),
+[protocol-core/group-setup.md](./protocol-core/group-setup.md#creation-flow),
+[features/device-group.md](./features/device-group.md#creating-the-device-group),
+[transports/nostr.md](./transports/nostr.md#keypackage-publication), and
+[security-considerations.md](./security-considerations.md#sc-047).
+
+Do:
+
+- Keep `0x0001` (`MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519`) as `MUST` and add support for provisional hybrid
+  post-quantum ciphersuite `0x0020` (`MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44`,
+  `draft-ietf-mls-pq-ciphersuites-08`) as `SHOULD` / `RECOMMENDED`, keeping wire formats, capability checks, and
+  suite selection parameterized by 16-bit ciphersuite id for future suites.
+- Pin device groups (`0x800e`) to `0x0001` until PQ-bounded device-roster, device-tag, and pairing formats are specified.
+- While a device has only a single KeyPackage publication slot (before multi-suite slot and private-KeyPackage support in
+  [#535](https://github.com/marmot-protocol/marmot/issues/535) lands), keep publishing a `0x0001` KeyPackage in that slot
+  and select `0x0001` for one-member group creations so later member and sibling additions remain possible.
+- Advertise **all** locally supported registered ciphersuites in `LeafNode.capabilities.ciphersuites` on both KeyPackages
+  and active group leaves, while still accepting legacy peers whose `LeafNode.capabilities.ciphersuites` lists only the
+  enclosing ciphersuite.
+- When founding a non-pinned group with initial invitees, select the highest-preference mutually supported registered
+  ciphersuite across the creator and every selected initial invitee (preferring `0x0020` over `0x0001`, falling back to
+  `0x0001`, and refusing to mix suites if no single suite covers all invitees). Note that `0x0020` KeyPackages cannot
+  be published or exchanged between devices until [#535](https://github.com/marmot-protocol/marmot/issues/535) lands.
+- Accept variable `Nh`-byte `KeyPackageRef` values (`32` bytes under `0x0001`, `48` bytes under `0x0020`), including in
+  Nostr `kind 30443` `i` tags.
+
 ## 2026-11-30: Admins' clients activate account-devices on their own
 
 Pull request: [marmot#528](https://github.com/marmot-protocol/marmot/pull/528).

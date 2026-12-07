@@ -8,14 +8,53 @@ Marmot currently uses MLS as its continuous group key agreement (CGKA) protocol.
 
 Implementations MAY use any MLS library if they produce and validate the same protocol bytes.
 
-## Required ciphersuite
+<a id="required-ciphersuite"></a>
 
-All Marmot implementations MUST support MLS ciphersuite `0x0001`:
+## Ciphersuite profile
 
-`MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519`.
+Marmot supports multiple MLS ciphersuites parameterized by the 16-bit MLS ciphersuite identifier:
 
-Implementations MAY support additional MLS ciphersuites. A group can use only a ciphersuite supported by every current
-member and by every KeyPackage used to add a new member.
+- **Required classical suite (`0x0001`):** All Marmot implementations MUST support MLS ciphersuite `0x0001`
+  (`MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519`, RFC 9420) for interoperability with all Marmot clients and existing
+  classical groups.
+- **Recommended hybrid post-quantum suite (`0x0020`, provisional):** Implementations SHOULD support
+  `MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44`, combining the hybrid `X-Wing` (`ML-KEM-768 + X25519`) KEM,
+  256-bit `ChaCha20-Poly1305` AEAD, `SHA-384` / `HKDF-SHA384`, and `ML-DSA-44` (`0x0904`) leaf signatures. Codepoint
+  `0x0020` is provisional per `draft-ietf-mls-pq-ciphersuites-08` pending final IANA MLS Cipher Suites registry
+  assignment. If IANA assigns a different final codepoint, Marmot will register that final codepoint explicitly in
+  [registries.md](./registries.md#ciphersuites) rather than silently reinterpreting `0x0020`.
+- **Agility for future suites:** Wire formats, capability lists, `KeyPackageRef` handling, and suite-selection rules
+  are parameterized by the 16-bit MLS ciphersuite id rather than locking Marmot to a single post-quantum suite. Future
+  suites are not active until registered in [registries.md](./registries.md#ciphersuites).
+
+The active registered suites, their `Nh` hash lengths and signature schemes, unregistered candidate suites, and Marmot's
+default new-group preference order (`0x0020` preferred over `0x0001`) are recorded in
+[registries.md](./registries.md#ciphersuites). Publishing and privately exchanging `0x0020` KeyPackages alongside
+`0x0001` requires multi-suite slot and private-KeyPackage support (tracked in
+[#535](https://github.com/marmot-protocol/marmot/issues/535)), so under this foundation profile alone clients continue
+publishing `0x0001` KeyPackages while advertising all supported ciphersuites in `LeafNode.capabilities.ciphersuites`.
+
+A group uses one MLS ciphersuite for an epoch, and can use only a ciphersuite supported by every current member and by
+every KeyPackage used to add a new member. Features whose wire formats keep classical key or signature bounds (such as
+device groups in [../features/device-group.md](../features/device-group.md#creating-the-device-group)) remain pinned to
+`0x0001`. Migrating an existing group from one ciphersuite to another requires a future MLS `ReInit` migration flow
+(tracked in [#413](https://github.com/marmot-protocol/marmot/issues/413); not defined here).
+
+Every surface that carries, stores, or validates a `KeyPackageRef` ([key-packages.md](./key-packages.md#behavior)) MUST
+accept the variable hash output length `Nh` of the KeyPackage's ciphersuite rather than assuming 32 bytes.
+
+### Capability advertisement
+
+A client supporting this multi-ciphersuite profile MUST list **all** registered MLS ciphersuites it locally supports in
+`LeafNode.capabilities.ciphersuites` on every `LeafNode` it constructs — both inside KeyPackages (regardless of which
+ciphersuite that KeyPackage itself uses) and inside active group leaves — rather than listing only the single ciphersuite
+of the enclosing KeyPackage or group.
+
+Advertising the full local list in active group leaves allows members of an existing `0x0001` group to tell when every
+current leaf supports a stronger ciphersuite for future migration. For backward compatibility with pre-PQ clients, a
+receiver MUST NOT reject a `LeafNode` solely because its `capabilities.ciphersuites` lists only the enclosing
+KeyPackage's or group's ciphersuite; receivers still enforce MLS's requirement that the active ciphersuite is present in
+`capabilities.ciphersuites`.
 
 ## What Marmot uses from MLS
 

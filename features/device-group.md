@@ -63,8 +63,10 @@ device in the founding Add:
   it adds. The creating device's entry has the "add to all my chats" and
   "bring chat history" settings on, as a new device's are unless its user turns them off ("Approving"). Its
   "keep while inactive" setting is off when this entry is created.
-- The group runs under the ordinary group rules. The creating device's account is its only admin: the creator passes
-  no other initial admin. Whether the founding state requires `0x800d` follows the ordinary creation rule
+- The group runs under the ordinary group rules, except that a device group MUST use MLS ciphersuite `0x0001`:
+  `marmot.account.device-roster.v1`, `marmot.member.device-tag.v1`, and pairing `Confirm` signatures are bounded for
+  classical keys and signatures. The creating device's account is its only admin: the creator passes no other initial
+  admin. Whether the founding state requires `0x800d` follows the ordinary creation rule
   ([../protocol-core/group-setup.md](../protocol-core/group-setup.md)).
 - The founding Add contains exactly one KeyPackage: the one the link confirmed, identified by its `KeyPackageRef`. A
   client MUST NOT found a device group with any other KeyPackage, and MUST NOT select one from the account's
