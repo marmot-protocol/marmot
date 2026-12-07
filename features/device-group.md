@@ -29,6 +29,8 @@ also defines [gap filling](#filling-a-missing-chat) and its advisory [claims](#g
   otherwise gone device out of other groups ([Removing it from chats](#removing-it-from-chats)).
 - Feature: [device-pairing.md](./device-pairing.md), the exchange that authenticates a new device before it is
   linked.
+- Feature: [ratchet-tree-reference.md](./ratchet-tree-reference.md), optional delivery of a Welcome's ratchet tree via
+  an encrypted blob keyed by `MLS-Exporter` (used by `SiblingWelcomeV4`).
 - Protocol core: [../protocol-core/group-setup.md](../protocol-core/group-setup.md) and
   [../protocol-core/joining.md](../protocol-core/joining.md).
 - Foundation: [../foundation/key-packages.md](../foundation/key-packages.md), whose publication slots each device's
@@ -1474,12 +1476,61 @@ struct {
 Welcome they arrive with is authored by the receiver's own account ([Receiving forwarded
 fields](#receiving-forwarded-fields)).
 
+When the chat's Commit carries the ratchet tree by reference
+([ratchet-tree-reference.md](./ratchet-tree-reference.md)), sibling Welcomes use version 4:
+
+```text
+struct {
+  opaque kind<1..64>;
+  opaque value<1..2176>;
+} RatchetTreeLocatorV1;
+
+struct {
+  uint8 version;  // exactly 1
+  opaque blob_sha256[32];
+  uint32 blob_size;
+  uint64 available_until;
+  RatchetTreeLocatorV1 locators<V>;
+} RatchetTreeReferenceV1;
+
+struct {
+  uint8 version;  // exactly 4
+  SlotId from;
+  SlotId to;
+  OptionalBytes32 invitation_generation;
+  OptionalBytes32 inviter;
+  uint8 confirmed;  // 0 or 1
+  KeyPackageRefV1 key_package_ref;
+  MLSMessage welcome;
+  SiblingWelcomeRelayV1 relays<V>;
+  RatchetTreeReferenceV1 ratchet_tree;
+} SiblingWelcomeV4;
+```
+
+- Every field before `ratchet_tree` has the same meaning and encoding rules as in `SiblingWelcomeV3`, except that in
+  `SiblingWelcomeV4` **both `inviter` absent and `confirmed` `0` are permitted** (because version 4 is selected by
+  ratchet-tree delivery source, including founding Adds and unconfirmed non-forwarded Adds). `confirmed` is `0` or `1`,
+  and MUST be `0` whenever `invitation_generation` is present.
+- `ratchet_tree` carries the [Ratchet tree reference](./ratchet-tree-reference.md#reference) fields with `version` `1`,
+  `64 <= blob_size`, `available_until` in Unix seconds, and `1` to `4` unique `locators` (`(kind, value)` pairs MUST NOT
+  repeat; each `kind` is `1..64` lowercase ASCII bytes `[a-z0-9-]`; each `value` is `1..2176` valid UTF-8 bytes, fitting
+  a 2,048-byte endpoint root plus `"/"` and the 64-hex hash). Unsupported locator kinds and invalid `blossom-v1` URL
+  values are skipped at fetch time under
+  [ratchet-tree-reference.md](./ratchet-tree-reference.md#reference), not rejected as wire malformation.
+- The reference carries no decryption key: both sender and receiver derive
+  `tree_key = MLS-Exporter("marmot", "ratchet-tree-v1", 32)` from the **joined chat group's resulting epoch** inside
+  `welcome`, never from the device group's epoch.
+
 #### Choosing the version
 
-A sender uses version 3 when it forwards an `inviter` or `confirmed` `1`, with `confirmed` `0` whenever it carries an
-original generation. Otherwise it uses version 2 when it has an original generation, and version 1 when it has neither.
-A founding Add carries the post-founding generation ([account-sync.md](./account-sync.md#invitation-decisions)) and
-forwards nothing, so its sibling Welcomes use version 2.
+When the Commit uses a ratchet tree reference ([ratchet-tree-reference.md](./ratchet-tree-reference.md#choosing-the-tree-source),
+permitted only when every KeyPackage added by that Commit — both external and private sibling KeyPackages — advertises
+capability marker `0xf2e1`), a sender MUST use `SiblingWelcomeV4` for every sibling Welcome of that Commit. When the
+Commit uses inline trees, a sender chooses among versions `1`, `2`, and `3` as before: version `3` when it forwards an
+`inviter` or `confirmed` `1` (with `confirmed` `0` whenever it carries an original generation), otherwise version `2`
+when it has an original generation, and version `1` when it has neither. A client that advertises `0xf2e1` in its private
+KeyPackages MUST accept `SiblingWelcomeV4` (as well as versions `1`, `2`, and `3`). A founding Add uses `SiblingWelcomeV4`
+when its Commit uses a reference and `SiblingWelcomeV2` otherwise.
 
 #### Sending forwarded fields
 
@@ -1487,7 +1538,8 @@ For an Add to a chat this device already holds, the sender reads `inviter` and `
 prepares the Add's Commit, and binds them, with the version and original generation, when it creates the Add/Welcome
 obligation; retrying or repairing the Welcome keeps its exact bytes. An outstanding version-1 obligation remains version
 1: it MUST NOT be upgraded, reseeded from a later epoch, or accompanied by a second carrier to retrofit invitation
-metadata. If the copy changes after the obligation is created, for example its user accepts the invitation there before
+metadata. For `SiblingWelcomeV4`, `available_until` is set when the delivery is released (release time plus 30 days) and
+stays fixed across retries and repairs. If the copy changes after the obligation is created, for example its user accepts the invitation there before
 the Welcome is sent, the Welcome can carry facts that no longer hold: for a Welcome without a generation, a stale
 pending invitation stays one the receiver's user can answer, and a stale `confirmed` `1` stays a locally confirmed copy.
 
@@ -1525,11 +1577,12 @@ The structure uses the Marmot binary profile
 roster defines them
 ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md), "State").
 
-- `version` is `1` for SiblingWelcomeV1, `2` for SiblingWelcomeV2 or `3` for SiblingWelcomeV3.
+- `version` is `1` for SiblingWelcomeV1, `2` for SiblingWelcomeV2, `3` for SiblingWelcomeV3, or `4` for SiblingWelcomeV4.
 - `from` is the sender's slot and `to` the slot of the sibling it added.
 - `key_package_ref` is the `KeyPackageRef` of the private KeyPackage the Commit consumed, computed as
   [../foundation/key-packages.md](../foundation/key-packages.md) gives it.
-- `welcome` is one MLSMessage with `wire_format` `mls_welcome`, encoded as MLS defines it.
+- `welcome` is one MLSMessage with `wire_format` `mls_welcome`, encoded as MLS defines it. For `SiblingWelcomeV4`, it
+  carries only the `EncryptedGroupSecrets` entry for `key_package_ref` and its `GroupInfo` omits `ratchet_tree`.
 - `relays` lists, in order, where the new member SHOULD fetch the chat's group messages, as the active transport
   binding names them: one to 16 entries, none repeated. On Nostr each entry is a relay URL under the relay URL profile
   ([../transports/nostr.md](../transports/nostr.md), "Relay URL profile"), as in a kind `444` rumor's `relays` tag. The
@@ -1540,7 +1593,12 @@ roster defines them
 - A device sends one sibling Welcome for each private KeyPackage its Commit added, each naming its own KeyPackage
   ([../protocol-core/joining.md](../protocol-core/joining.md), "Delivery"), and sends it when an inviter sends a
   Welcome: after the Commit's publish obligation succeeds ([../protocol-core/joining.md](../protocol-core/joining.md),
-  "Behavior"). The shared readiness rule in [Private sibling Add admission](#private-sibling-add-admission) holds
+  "Behavior"). When the Commit uses a ratchet tree reference
+  ([ratchet-tree-reference.md](./ratchet-tree-reference.md#upload)), the sender uploads the single encrypted Commit blob
+  (shared with any external invitee deliveries of the same Commit) before starting the Commit's publish obligation (or
+  before its founding canonical write), keeps the blob under that feature's custody rules until the latest
+  `available_until` across all deliveries of the Commit, and deletes the blob if the Commit is abandoned or terminally
+  invalidated. The shared readiness rule in [Private sibling Add admission](#private-sibling-add-admission) holds
   any new carrier, initial or repair, while it would come from an unclaimed leaf.
 - It MUST NOT deliver a Welcome that consumes a private KeyPackage through the transport binding's Welcome delivery.
   Members of other accounts that the same Commit added get their Welcomes through the binding as usual.
@@ -1554,7 +1612,8 @@ roster defines them
 - An Add that is merely deferred may be selected again, so its Welcome is held. A terminally ineligible Add ends that
   Welcome's delivery obligation permanently; the sender keeps that condition across restarts. It also stops new
   deliveries of the old Welcome when the chat is disbanded, its local copy is discarded, or recovery is
-  `Unrecoverable`. Temporarily unavailable or still-settling state, or an origin it cannot establish, holds new
+  `Unrecoverable`. For `SiblingWelcomeV4`, the sender MUST NOT release or repair a carrier after `ratchet_tree.available_until`.
+  Temporarily unavailable or still-settling state, or an origin it cannot establish, holds new
   delivery instead of treating absence of evidence as a terminal loss.
 - A sibling Welcome already handed off as an MLS application message follows the active transport binding's
   publication rules, including its remaining attempts after restart. The origin check does not recall or cancel that
@@ -1564,11 +1623,14 @@ roster defines them
 ### Resending a published sibling Welcome
 
 The original adder retains, or can reconstruct, the exact encoded sibling Welcome body, including its MLS Welcome,
-private KeyPackage reference and relay list, and its private KeyPackage expiry. It retains this repair obligation until
-that private KeyPackage expires, the target is gone for it, or the completion rule below ends repair of that Welcome. It SHOULD repair a lost delivery by sending that Welcome again under the
-following rules; this repair creates no new Add and consumes no new KeyPackage. The old-chat gap-filling setting governs
-starting new automatic Adds ([Filling a missing chat](#filling-a-missing-chat)); turning it off does not cancel a Welcome
-from an already admitted Add. Resending creates no new history offer or backfill obligation
+private KeyPackage reference and relay list, and its private KeyPackage expiry (plus, for `SiblingWelcomeV4`, its
+`ratchet_tree` reference and blob custody state). It retains this repair obligation until
+that private KeyPackage expires, for `SiblingWelcomeV4` until `ratchet_tree.available_until` passes, the target is gone
+for it, or the completion rule below ends repair of that Welcome. It SHOULD repair a lost delivery by sending that
+Welcome again under the following rules; this repair creates no new Add and consumes no new KeyPackage, and for
+`SiblingWelcomeV4` SHOULD check and re-upload the identical blob if any endpoint lost it. The old-chat gap-filling
+setting governs starting new automatic Adds ([Filling a missing chat](#filling-a-missing-chat)); turning it off does not
+cancel a Welcome from an already admitted Add. Resending creates no new history offer or backfill obligation
 ([account-sync.md](./account-sync.md#history-deliveries), "History deliveries").
 
 - When a carrier's publication is first accepted, the sender records that time by its own clock, and keeps the latest
@@ -1613,10 +1675,13 @@ expired-KeyPackage removal/re-add, or duplicate-leaf cleanup is added by this fl
 A device reads a sibling Welcome only from the device group it trusts ([Trust](#trust)), and ignores the kind in any
 other group. It drops one unless:
 
-- its content decodes exactly as [Message](#message) gives it: `version` `1`, `2` or `3`, a `welcome` whose
-  `wire_format` is `mls_welcome`, and no bytes left over; for version 3, each `OptionalBytes32` `present` byte and `confirmed` is
-  `0` or `1`, `confirmed` is `0` beside an `invitation_generation`, and `inviter` is present or `confirmed` is `1`; whether an
-  `inviter` counts is decided only when the fields are used ([Receiving forwarded fields](#receiving-forwarded-fields));
+- its content decodes exactly as [Message](#message) gives it: `version` `1`, `2`, `3`, or `4`, a `welcome` whose
+  `wire_format` is `mls_welcome`, and no bytes left over; for versions `3` and `4`, each `OptionalBytes32` `present` byte
+  and `confirmed` is `0` or `1`, and `confirmed` is `0` beside an `invitation_generation`; for version `3` alone,
+  `inviter` is present or `confirmed` is `1` (version `4` permits both `inviter` absent and `confirmed` `0`); for
+  version `4`, `ratchet_tree` satisfies [Message](#message) (`version` `1`, `64 <= blob_size`, `1` to `4` unique
+  locators); whether an `inviter` counts is decided only when the fields are used
+  ([Receiving forwarded fields](#receiving-forwarded-fields));
 - `relays` holds one to 16 entries, none repeated after validation, each valid under the active binding's rules;
 - `to` is its own slot;
 - `from` is another device in its current roster;
@@ -1626,7 +1691,14 @@ other group. It drops one unless:
   ([Issuing](#issuing)), whose private key material it still keeps.
 
 A device that passes these checks joins through the receiving flow of
-[../protocol-core/joining.md](../protocol-core/joining.md), with the sibling Welcome as the delivery. The device
+[../protocol-core/joining.md](../protocol-core/joining.md), with the sibling Welcome as the delivery. For
+`SiblingWelcomeV4`, fetching and verifying the referenced tree follows
+[ratchet-tree-reference.md](./ratchet-tree-reference.md#fetching-and-verification) (with `tree_key` derived from
+`welcome`'s resulting chat-group epoch via `MLS-Exporter`), and reference failures and unavailable blobs follow its
+[Failures](./ratchet-tree-reference.md#failures) rules. If branch selection withdraws a carrying kind `461` app payload
+while its `SiblingWelcomeV4` delivery is held as unavailable before joining finishes, the receiver discards that
+withdrawn carrier's held delivery without joining and leaves its KeyPackage unconsumed (a separate valid repair
+carrier can still be processed). The device
 group's authenticated sender, a device of this account, addresses it to this account (step 1), and `to` to this device
 within it. `key_package_ref` names the KeyPackage step 2 checks, and step 3 decodes the `welcome` field. A sibling
 Welcome dropped for its `to` or its `key_package_ref` consumes no KeyPackage. Joining consumes that KeyPackage: the

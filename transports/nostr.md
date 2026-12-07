@@ -73,6 +73,7 @@ first matching tag and ignore later duplicates.
 | kind `1059` welcome or pairing gift wrap | `p` | exactly one tag, exactly one value: lowercase hex account identity of the recipient |
 | kind `444` welcome rumor | `e` | exactly one tag, exactly one value: lowercase hex Nostr event id of the claimed KeyPackage event |
 | kind `444` welcome rumor | `relays` | exactly one tag, one or more relay URL values using the relay URL profile |
+| kind `444` welcome rumor | `ratchet_tree` | zero or one tag; when present, five to eight values as defined in "Welcome delivery" |
 | kind `30443` KeyPackage | `d` | exactly one tag, exactly one 64-character lowercase hex value decoding to 32 bytes |
 | kind `30443` KeyPackage | `mls_protocol_version` | exactly one tag, exactly one value: `1.0` |
 | kind `30443` KeyPackage | `i` | exactly one tag, exactly one value: lowercase hex KeyPackageRef |
@@ -246,6 +247,37 @@ The inner kind `444` rumor MUST include:
 - `e` tag: the Nostr event id of the KeyPackage event used for the invite;
 - `relays` tag: relay URLs, using the relay URL profile above, where the new member SHOULD fetch group messages.
 
+The inner kind `444` rumor MAY include one `ratchet_tree` tag, the delivery's ratchet tree reference
+([../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md), "Reference"). It carries the
+reference's fields in this order:
+
+```text
+["ratchet_tree", "1", <blob_sha256>, <blob_size>, <available_until>, <locator>, ...]
+```
+
+- `"1"` is the reference version;
+- `blob_sha256` is 64 lowercase hex characters;
+- `blob_size` and `available_until` are unsigned decimal integers with no sign, no leading zeros (except `"0"` for
+  `available_until`), and no other characters, with `64 <= blob_size < 2^32` and `available_until < 2^64`;
+- each `locator` is `<kind> <value>` (a locator kind, one ASCII space `0x20`, and the locator value), matching the
+  bounds and no-duplicates rule in
+  [../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md#reference); there are one to four, in
+  the order the joiner tries them.
+
+No decryption key appears in `ratchet_tree`: both inviter and joiner derive `tree_key` inside MLS via
+`MLS-Exporter("marmot", "ratchet-tree-v1", 32)`
+([../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md#blob)). The tag sits inside the seal, so
+the seal's signature authenticates the account that sent the reference. It does not authenticate the Welcome beside it,
+which anyone holding those bytes can send under another reference. A rumor whose `ratchet_tree` tag breaks one of these
+rules is malformed. A locator whose kind the receiver does not support, or whose `blossom-v1` value does not match the
+fallback fetch URL form, is not a wire malformation; the receiver skips it.
+
+For choosing the tree source ([../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md),
+"Choosing the tree source"), the binding's inline event-size threshold is 64 KiB (`65,536` bytes of serialized event —
+covering the gift-wrapped kind `1059` event for a Welcome targeting a published KeyPackage, or the kind `445` event
+carrying a kind `461` sibling Welcome in [../features/device-group.md](../features/device-group.md#sibling-welcomes))
+or any smaller known event-size limit of a target relay.
+
 The inner kind `444` rumor MUST NOT have a `sig` field. The kind `13` seal and kind `1059` gift wrap are signed by
 NIP-59.
 
@@ -255,8 +287,9 @@ A rumor whose `e` tag names a KeyPackage event this device did not publish is no
 addressed to another device of the same account. The receiving device does not join through it and handles it under
 [../protocol-core/joining.md](../protocol-core/joining.md) ("Delivery"), not as a failed join.
 
-A receiver MUST reject a kind `444` rumor that does not satisfy its `e` and `relays` rows in "Event identity and tag
-cardinality" or whose content is not valid base64-encoded `MLSMessage` bytes with the `mls_welcome` wire format.
+A receiver MUST reject a kind `444` rumor that does not satisfy its `e`, `relays`, and `ratchet_tree` rows in "Event
+identity and tag cardinality" or whose content is not valid base64-encoded `MLSMessage` bytes with the `mls_welcome`
+wire format.
 
 ## Push notification delivery
 

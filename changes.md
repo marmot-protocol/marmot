@@ -13,6 +13,38 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2026-12-06: Welcomes can carry the ratchet tree by reference (exporter-keyed, including sibling Welcomes)
+
+Pull request: [marmot#543](https://github.com/marmot-protocol/marmot/pull/543) (for [#534](https://github.com/marmot-protocol/marmot/issues/534), part of [#413](https://github.com/marmot-protocol/marmot/issues/413)).
+Adds [features/ratchet-tree-reference.md](./features/ratchet-tree-reference.md). Changes
+[protocol-core/joining.md](./protocol-core/joining.md#ratchet-tree-source),
+[protocol-core/group-setup.md](./protocol-core/group-setup.md),
+[transports/nostr.md](./transports/nostr.md#welcome-delivery),
+[features/device-group.md](./features/device-group.md#sibling-welcomes),
+[foundation/key-packages.md](./foundation/key-packages.md#capability-advertising),
+[foundation/registries.md](./foundation/registries.md#exporter-labels), and
+[security-considerations.md](./security-considerations.md#t8-external-media-shared-credentials-and-deletion-limits).
+
+Do:
+
+- Welcome deliveries take the group's ratchet tree from exactly one source: inline in GroupInfo (`ratchet_tree`
+  extension), or a ratchet tree reference carried by the delivery (kind `444` `ratchet_tree` tag or `SiblingWelcomeV4`).
+  Joiners reject a delivery with both sources or neither.
+- Inviters may use a reference only when every KeyPackage added by the Commit (external and sibling) advertises
+  capability marker `0xf2e1` (`marmot.feature.ratchet_tree_reference.v1`), and should use a reference on Nostr when an
+  inline Welcome event (`kind 1059` or device-group `kind 445` carrying `kind 461`) would exceed `64 KiB` (`65,536`
+  bytes) or a target relay's smaller limit.
+- Deriving the blob encryption key inside MLS via `MLS-Exporter("marmot", "ratchet-tree-v1", 32)` on the target group's
+  resulting epoch keeps all key material out of outer classical delivery tags (`ratchet_tree` carries version `1`,
+  `blob_sha256`, `blob_size`, `available_until`, and 1–4 `locators`). Joiners run a non-consuming inspection of the
+  Welcome first to check group id, `GroupInfo` extension absence, and `tree_key` before fetching any blob.
+- A refusal that depends on anything beyond the Welcome message itself rejects only that delivery, not another delivery
+  of the same Welcome bytes (for inline Welcomes too). Unavailable blobs retry until `available_until` without touching
+  the KeyPackage.
+- Each delivery should carry only its own KeyPackage's `EncryptedGroupSecrets` entry, and MUST when using a reference.
+- Founding creation adds every initial invitee under one tree source, or leaves out incompatible invitees and reports them
+  as not invited rather than emitting a second unpublished Commit.
+
 ## 2026-12-06: Multi-ciphersuite profile and provisional hybrid post-quantum suite 0x0020
 
 Pull request: [marmot#542](https://github.com/marmot-protocol/marmot/pull/542) (for [#533](https://github.com/marmot-protocol/marmot/issues/533), part of [#413](https://github.com/marmot-protocol/marmot/issues/413)).
