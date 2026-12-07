@@ -13,6 +13,50 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2026-12-06: Existing group ciphersuite upgrades via ReInit and resumption PSK
+
+Pull request: [marmot#546](https://github.com/marmot-protocol/marmot/pull/546) ([#537](https://github.com/marmot-protocol/marmot/issues/537), part of
+[#413](https://github.com/marmot-protocol/marmot/issues/413)). Changes
+[foundation/errors.md](./foundation/errors.md#named-welcome-outcomes),
+[foundation/conformance.md](./foundation/conformance.md),
+[foundation/mls-protocol.md](./foundation/mls-protocol.md#ciphersuite-profile),
+[foundation/registries.md](./foundation/registries.md),
+[protocol-core/reinit.md](./protocol-core/reinit.md),
+[protocol-core/group-state.md](./protocol-core/group-state.md),
+[protocol-core/convergence.md](./protocol-core/convergence.md),
+[protocol-core/durability.md](./protocol-core/durability.md),
+[protocol-core/group-messaging.md](./protocol-core/group-messaging.md),
+[protocol-core/joining.md](./protocol-core/joining.md),
+[app-components/README.md](./app-components/README.md),
+[app-components/group-reinit-v1.md](./app-components/group-reinit-v1.md),
+[app-components/admin-policy-v1.md](./app-components/admin-policy-v1.md#admin-gated-actions),
+[app-components/nostr-routing-v1.md](./app-components/nostr-routing-v1.md#reinitialization),
+[transports/nostr.md](./transports/nostr.md#welcome-delivery),
+[features/README.md](./features/README.md),
+[features/group-reinit.md](./features/group-reinit.md),
+[features/device-group.md](./features/device-group.md#upgrading-a-chat-group-with-linked-siblings-reinit),
+[features/account-sync.md](./features/account-sync.md#continuity-across-reinit),
+[features/push-notifications.md](./features/push-notifications.md#reinitialization),
+[features/content-moderation.md](./features/content-moderation.md#continuity-across-reinit),
+[layout.md](./layout.md), and
+[security-considerations.md](./security-considerations.md#sc-087).
+Specifies two-phase RFC 9420 §11.2 `ReInit` upgrades for existing non-device groups (`G_old` mandatory bounded
+convergence into terminal `Reinitialized` with durable `ReInitInfo` — matching `Disbanded` finality — followed by sole
+`primary_creator` construction of `G_new` Epoch 1 bound to `GroupContext` `0x8010` and the `resumption` PSK; device
+groups upgrade via reset and relinking), using uniform in-group per-leaf single-use `KeyPackage` collection
+(`kind 462` / `kind 463` for all non-creator surviving leaves including own-account linked siblings, with minimum 7-day
+remaining offer lifetime at Commit time and fail-closed Phase-2 lapse checks, durable `(leaf_index,
+incarnation_start_epoch)` bounds initialized on join and cleared on removal, `LeafNode[0x8010]` `ReInitLeafProofV1`
+signed under current `pk_old` for exact 1-to-1 `old_leaf_keys` bijection and stripped in Epoch `>= 2`, Phase-2 selection,
+and `kind 444` `i`-tag delivery with mandatory reuse of existing valid `KeyPackage`s on distinct `request_id`s),
+`0x800d`-style readiness reporting and randomized-delay automatic vs. manual initiation, `0x8004` routing rotation,
+continuity rules for account sync, push notifications, and moderation, durability and conformance restart boundaries,
+bounded Epoch-1 `ReInit` `Welcome` deferral (`GroupInfo.signer` pinned to creator) with rejection of all-epoch
+(`Epoch >= 1`) external non-`ReInit` `new_group_id` collisions while `ReInitInfo` awaits Epoch 1 (preserving ordinary
+explicit-consent recovery joins on `Stable`, `Unrecoverable`, or dismissed/post-abandonment `G_old`), immediate atomic
+erasure of `resumption_psk_secret` and unused `G_old` `kind 463` offer private keys on `G_new` install (transferring
+consumed leaf keys into `G_new`), and an abandonment deadline.
+
 ## 2026-12-06: Widened device-group bounds and Recovery Key v2
 
 Pull request: [marmot#545](https://github.com/marmot-protocol/marmot/pull/545) (for [#536](https://github.com/marmot-protocol/marmot/issues/536), part of [#413](https://github.com/marmot-protocol/marmot/issues/413)).

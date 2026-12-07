@@ -1252,6 +1252,28 @@ cursor or secret is persisted for automatic resumption, and another attempt asks
 or cancellation does not undo valid history already imported. The device reports an incomplete or partial restore rather than claiming no backup or complete recovery. This flow does not restore a
 whole account from nothing or expose transcripts of chats the restoring device has not joined.
 
+## Continuity across ReInit
+
+When a non-device chat group transitions through `ReInit`
+([../protocol-core/reinit.md](../protocol-core/reinit.md), `old_group_id -> new_group_id`), `G_new` carries a distinct
+MLS `group_id` and restarts epochs at `1`:
+
+- **Separate per-group sync and inherited local choices:** synced items and history stretches remain keyed strictly by
+  their own MLS `group_id` (`read` positions never mix `G_old` and `G_new` epochs under one item). Clients MAY locally
+  initialize `pin`, `mute`, and `archive` for `new_group_id` from `G_old`'s held values and version changes independently
+  on `G_new`, and `G_new` inherits `G_old`'s accepted invitation decision without creating a new external invite prompt
+  ONLY when joined through an authenticated Epoch-1 `ReInit` `Welcome`
+  ([../protocol-core/reinit.md#receiver-validation-of-reinit-welcomes](../protocol-core/reinit.md#receiver-validation-of-reinit-welcomes))
+  or a trusted `0x800e` sibling hand-off ([./device-group.md#receiving-a-sibling-welcome](./device-group.md#receiving-a-sibling-welcome))
+  — never on unauthenticated external Epoch `>= 2` invitations.
+- **No duplicate `G_old` backfill after sibling or recovery join:** when a device that already held `G_old` history
+  joins `G_new` at Epoch `>= 2` via a trusted `0x800e` sibling add or an explicit-consent ordinary re-add after
+  partition recovery or abandonment, any history delivery for `G_new` sends only stretches keyed by `new_group_id` and
+  MUST NOT resend `G_old` stretches the device already retains locally under `old_group_id`.
+- **Archive retention and secret hygiene:** unlike a `Disbanded` chat, a backup restore MAY import historical stretches
+  for a `Reinitialized` predecessor `old_group_id` linked via retained `ReInitInfo` alongside active `new_group_id`;
+  erased `resumption_psk_secret` values MUST NOT enter backup archives.
+
 ## Convergence and retained history
 
 Small state is not group state. A branch selection that withdraws a device-group message's payload does not undo what
