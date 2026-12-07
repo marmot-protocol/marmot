@@ -163,9 +163,10 @@ NOT be created, replaced or removed with `AppDataUpdate` ([README.md](./README.m
 
 - Members outside the account see a tag as bytes that differ with every KeyPackage and reveal nothing without
   `leaf_tag_key`. The entry's presence is not hidden: it shows other members, and anyone who fetches the account's
-  KeyPackages, that the account has linked devices. The account's KeyPackage publications already show that, one slot
-  per device ([../foundation/key-packages.md](../foundation/key-packages.md)). A KeyPackage used in several groups,
-  such as a last-resort one, shows the same tag in each, as it already shows the same leaf signature key.
+  KeyPackages, that the account has linked devices. The account's KeyPackage publications already show that, one primary
+  slot (plus derived ciphersuite slots) per device ([../foundation/key-packages.md](../foundation/key-packages.md)). A
+  KeyPackage used in several groups, such as a last-resort one, shows the same tag in each, as it already shows the same
+  leaf signature key.
 - A tag is bound to its leaf's signature key both as `aad` and inside the signature. Copying a tag from a published
   KeyPackage into another leaf gives a leaf whose tag does not open, so that leaf is unclaimed.
 - Holding the account's signing key gives neither `leaf_tag_key` nor any device's tag signature key, so a leaf added
