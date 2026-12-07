@@ -13,6 +13,33 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2026-12-06: Widened device-group bounds and Recovery Key v2
+
+Pull request: [marmot#545](https://github.com/marmot-protocol/marmot/pull/545) (for [#536](https://github.com/marmot-protocol/marmot/issues/536), part of [#413](https://github.com/marmot-protocol/marmot/issues/413)).
+Changes [foundation/identity.md](./foundation/identity.md#delivery-addressing-is-separate),
+[transports/nostr.md](./transports/nostr.md#backup-pointer),
+[app-components/device-roster-v1.md](./app-components/device-roster-v1.md),
+[app-components/device-tag-v1.md](./app-components/device-tag-v1.md),
+[features/device-pairing.md](./features/device-pairing.md),
+[features/device-group.md](./features/device-group.md),
+[features/account-sync.md](./features/account-sync.md), and
+[security-considerations.md](./security-considerations.md#sc-021).
+
+Do:
+
+- Widen draft `marmot.account.device-roster.v1` (`0x800e`) `TagSignatureKeyV1` and `ReservedKeyV1` and draft
+  `marmot.member.device-tag.v1` (`0x800f`) `sealed` / `signature` bounds from `255` to `8,192` bytes over existing QUIC
+  varints (keeping all `<= 255`-byte `0x0001` wire encodings unchanged).
+- Widen `device-pairing` `Confirm.signature_key` max to `4,096` bytes and pairing JSON message ceiling to `10,240` bytes
+  (`10 KiB`) while preserving existing `0x0001` framing.
+- Allow founding new device groups under the confirmed KeyPackage's ciphersuite (requiring local support in `Before
+  answering`).
+- Document `MLKEM768-X25519` (`0x647a`) inline `kind 473` history-delivery `sealed` size (`1,204` bytes) and `22 KiB`
+  (`22,528`-byte) plaintext ceiling, and specify **Recovery Key v2** (`24` BIP-39 words / `256`-bit entropy, `HKDF-SHA384`,
+  explicit HPKE `(kem_id, kdf_id, aead_id)` defaulting to `0x647a` / `0x0002` / `0x0003`, `draft-ietf-hpke-pq` labeled
+  `DeriveKeyPair`, `Head` / pointer `"v": 2`) for new backups while retaining v1 for legacy restore and unreplaced v1
+  keys.
+
 ## 2026-12-06: Multi-suite KeyPackage slots, deterministic secondary slot pairing, and kind 459 v2
 
 Pull request: [marmot#544](https://github.com/marmot-protocol/marmot/pull/544) (for [#535](https://github.com/marmot-protocol/marmot/issues/535), part of [#413](https://github.com/marmot-protocol/marmot/issues/413)).

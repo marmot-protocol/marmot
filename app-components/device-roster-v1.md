@@ -33,8 +33,8 @@ group.
 opaque SlotId[32];
 opaque RenameIdV1[16];
 opaque KeyPackageRefV1<1..64>;
-opaque TagSignatureKeyV1<1..255>;
-opaque ReservedKeyV1<1..255>;
+opaque TagSignatureKeyV1<1..8192>;
+opaque ReservedKeyV1<1..8192>;
 
 enum {
   active(0),
@@ -114,15 +114,18 @@ Each device the account has linked has one `DeviceEntryV1`:
   [../features/device-group.md](../features/device-group.md#moving-between-device-groups)).
 - `announced_key_package` is the `KeyPackageRef` ([RFC 9420](https://www.rfc-editor.org/rfc/rfc9420), section 5.2) of
   the KeyPackage the device announced for its slot, if it announced one. A `KeyPackageRefV1` holds the raw output of
-  `MakeKeyPackageRef` under the KeyPackage's ciphersuite, without the length prefix MLS gives a `HashReference`: 32
-  bytes under ciphersuite `0x0001`. See [../features/device-group.md](../features/device-group.md), "Slot
-  announcements".
+  `MakeKeyPackageRef` under the KeyPackage's ciphersuite, without the length prefix MLS gives a `HashReference`: its
+  byte length equals the hash output length `Nh` (`32` bytes for `SHA-256` under `0x0001`; `48` bytes for `SHA-384`
+  post-quantum suites; up to `64` bytes in `KeyPackageRefV1<1..64>`). See
+  [../features/device-group.md](../features/device-group.md), "Slot announcements".
 - `tag_signature_key` is the public key the device signs its device tags with, under the signature scheme of the device
-  group's ciphersuite ([device-tag-v1.md](./device-tag-v1.md)): the signature key of its leaf in the device group. The
-  Commit that adds the device sets it, and it never changes ("Key binding").
+  group's ciphersuite ([device-tag-v1.md](./device-tag-v1.md)): the signature key of its leaf in the device group
+  (`32` bytes for Ed25519 under `0x0001`; larger post-quantum keys such as `1,312` bytes for `ML-DSA-44` fit within
+  `TagSignatureKeyV1<1..8192>`). The Commit that adds the device sets it, and it never changes ("Key binding").
 - `history_key` is the device's history key: the public key its siblings seal chat history to
   ([../features/account-sync.md](../features/account-sync.md), "History keys"). It is a public key of the HPKE KEM of
-  the device group's ciphersuite, as that KEM serializes it: 32 bytes for X25519 under ciphersuite `0x0001`. It is
+  the device group's ciphersuite, as that KEM serializes it (`32` bytes for X25519 under ciphersuite `0x0001`; `1,216`
+  bytes for `MLKEM768-X25519` under hybrid post-quantum suites; up to `8,192` bytes in `ReservedKeyV1<1..8192>`). It is
   absent until the device sets it, and only the device itself sets it; receivers do not check who set it.
 
 `RejectedSlotV1` records a slot whose sign-in the user rejected (`not_me`) or whose device was removed (`removed`).
@@ -147,16 +150,17 @@ in the cleanup of a device that still keeps that slot's tag signature key
 ([../features/device-group.md](../features/device-group.md), "Devices the roster no longer lists").
 
 `AccountEntryV1` holds the account's backup settings ([../features/account-sync.md](../features/account-sync.md),
-"Backups"): `recovery_public_key` is the public half of the account's recovery key, an X25519 public key under the KEM
-of ciphersuite `0x0001` whatever the device group's ciphersuite, absent while backups are off; and `backup_writer`
-names, by slot, the device that writes the account's backups.
+"Backups"): `recovery_public_key` holds the account's recovery public key as
+[../features/account-sync.md](../features/account-sync.md#recovery-key) encodes it (Recovery Key v2 `tagged_pk` or
+legacy Recovery Key v1 X25519 public key, within `ReservedKeyV1<1..8192>`), absent while backups are off; and
+`backup_writer` names, by slot, the device that writes the account's backups.
 
 Receivers never compare `linked_at` or `rejected_at` with their own clocks. `history_key` and the account entry's fields
 are opaque hints in the sense of [../foundation/canonical-encoding.md](../foundation/canonical-encoding.md) ("Canonical
 decoding"): a receiver checks only their stated bounds, and the document that gives them a meaning MUST NOT make
 bytes within those bounds invalid. A `history_key` that is not a public key of the KEM never makes the roster invalid;
-that device gets no history. Nor does a `recovery_public_key` that is not an X25519 public key, to which nothing is
-sealed, or a `backup_writer` that names a slot the roster does not list.
+that device gets no history. Nor does a `recovery_public_key` that is not a valid Recovery Key v1 or v2 encoding, to
+which nothing is sealed, or a `backup_writer` that names a slot the roster does not list.
 
 ## Validation
 
@@ -405,6 +409,11 @@ A roster with no devices, no rejections and an empty account entry is its `leaf_
 This is the first version. While this component is a draft, its encoding can change under the id `0x800e`, with no
 promise that two revisions of the draft work together. Once it is adopted, a breaking change gets a new component id and
 document.
+
+Widening `TagSignatureKeyV1` and `ReservedKeyV1` from `255` to `8,192` bytes over QUIC variable-length integers leaves
+every `<= 255`-byte encoding (including all `0x0001` roster entries and `AccountEntryV1` payloads) byte-for-byte
+identical. Mixed-revision interoperability with `> 255`-byte values against older `255`-byte draft decoders is not
+supported, per the draft revision rule above.
 
 "Key binding" was added under this draft id, and a device group made under an earlier revision does not work with it: a
 member replaying that group's earlier Commits would refuse them, since an earlier revision added a device with no key,

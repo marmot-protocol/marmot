@@ -787,8 +787,11 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 - **Residual risk:** No SQLite setting, file deletion, or removal event guarantees erasure from snapshots,
   storage hardware or hostile recipients. Account backups keep each chat's history on Blossom servers, sealed to the
   recovery words, until a writer deletes them or the servers expire them; deletes are best effort, backups under
-  replaced words are never deleted, and anyone holding the recovery key's public half, a removed device included,
-  reads which chats and stretches each backup holds.
+  replaced words are never deleted, and anyone holding the recovery key's public encoding, a removed device included,
+  reads which chats and stretches each backup holds. Legacy Recovery Key v1 (12 words, X25519) remains vulnerable to
+  quantum/HNDL decryption of archived history while an account retains an unreplaced v1 key; Recovery Key v2 (24 words,
+  256-bit entropy, hybrid PQ KEM + HKDF-SHA384) addresses HNDL archive confidentiality once words are enabled or rotated
+  under v2.
 - **Normative owners:** [Retained history](protocol-core/retained-history.md#retained-cryptographic-material),
   [Durability](protocol-core/durability.md#recoverable-protocol-facts), [Message
   retention](app-components/message-retention-v1.md#validation), [Backups](features/account-sync.md#backups).

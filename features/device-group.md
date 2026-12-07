@@ -59,16 +59,16 @@ rule below.
 The device that approves a link creates the device group if it trusts none yet ("Trust"), and adds the newly linked
 device in the founding Add:
 
+- The device group's ciphersuite is the confirmed KeyPackage's ciphersuite; the creating device MUST NOT link a
+  KeyPackage whose ciphersuite it does not support ("Before answering").
 - The founding state, the group's state at epoch 0, requires `0x800e` and carries a roster that lists only the creating
   device, with the rejected sign-ins it already keeps ("Answers"), which never name the linked device's slot ("Before
   answering"). The founding Add sets the linked device's roster entry, as every later Add sets the entry of the device
   it adds. The creating device's entry has the "add to all my chats" and
   "bring chat history" settings on, as a new device's are unless its user turns them off ("Approving"). Its
   "keep while inactive" setting is off when this entry is created.
-- The group runs under the ordinary group rules, except that a device group MUST use MLS ciphersuite `0x0001`:
-  `marmot.account.device-roster.v1`, `marmot.member.device-tag.v1`, and pairing `Confirm` signatures are bounded for
-  classical keys and signatures. The creating device's account is its only admin: the creator passes no other initial
-  admin. Whether the founding state requires `0x800d` follows the ordinary creation rule
+- The group runs under the ordinary group rules. The creating device's account is its only admin: the creator passes
+  no other initial admin. Whether the founding state requires `0x800d` follows the ordinary creation rule
   ([../protocol-core/group-setup.md](../protocol-core/group-setup.md)).
 - The founding Add contains exactly one KeyPackage: the one the link confirmed, identified by its `KeyPackageRef`. A
   client MUST NOT found a device group with any other KeyPackage, and MUST NOT select one from the account's
@@ -122,8 +122,9 @@ sign-in questions, not an ordinary pairing Request from that sibling. It would n
 
 - the KeyPackage's slot is already a device in its roster, the roster rejects that slot, or the device rejected that
   slot itself ("Answers");
-- the KeyPackage does not support everything its device group requires, or, when it has no device group, everything
-  the device group it would create will require;
+- the device trusts a device group whose ciphersuite does not match the KeyPackage's ciphersuite, it does not support
+  the KeyPackage's ciphersuite, or the KeyPackage does not support everything its device group requires (or, when it has
+  no device group yet, everything a device group created under that KeyPackage's ciphersuite will require);
 - its roster already lists `max_leaves_per_account` devices, the most a roster holds
   ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md), "Validation").
 

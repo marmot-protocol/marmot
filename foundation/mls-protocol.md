@@ -29,16 +29,12 @@ Marmot supports multiple MLS ciphersuites parameterized by the 16-bit MLS cipher
 
 The active registered suites, their `Nh` hash lengths and signature schemes, unregistered candidate suites, and Marmot's
 default new-group preference order (`0x0020` preferred over `0x0001`) are recorded in
-[registries.md](./registries.md#ciphersuites). Publishing and privately exchanging `0x0020` KeyPackages alongside
-`0x0001` requires multi-suite slot and private-KeyPackage support (tracked in
-[#535](https://github.com/marmot-protocol/marmot/issues/535)), so under this foundation profile alone clients continue
-publishing `0x0001` KeyPackages while advertising all supported ciphersuites in `LeafNode.capabilities.ciphersuites`.
+[registries.md](./registries.md#ciphersuites).
 
 A group uses one MLS ciphersuite for an epoch, and can use only a ciphersuite supported by every current member and by
-every KeyPackage used to add a new member. Features whose wire formats keep classical key or signature bounds (such as
-device groups in [../features/device-group.md](../features/device-group.md#creating-the-device-group)) remain pinned to
-`0x0001`. Migrating an existing group from one ciphersuite to another requires a future MLS `ReInit` migration flow
-(tracked in [#413](https://github.com/marmot-protocol/marmot/issues/413); not defined here).
+every KeyPackage used to add a new member. Features whose wire formats still keep classical key or signature bounds
+remain pinned to `0x0001`. Migrating an existing group from one ciphersuite to another requires a future MLS `ReInit`
+migration flow (tracked in [#413](https://github.com/marmot-protocol/marmot/issues/413); not defined here).
 
 Every surface that carries, stores, or validates a `KeyPackageRef` ([key-packages.md](./key-packages.md#behavior)) MUST
 accept the variable hash output length `Nh` of the KeyPackage's ciphersuite rather than assuming 32 bytes.
