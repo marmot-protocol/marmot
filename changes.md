@@ -15,7 +15,8 @@ The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlie
 
 ## 2026-12-09: Push Notifications v2 (marmot-push-v2) with hybrid KEM, MLS leaf proofs, and leaf-instance binding (draft)
 
-Pull request: pending PR ([#540](https://github.com/marmot-protocol/marmot/issues/540), related
+Pull request: [marmot#555](https://github.com/marmot-protocol/marmot/pull/555)
+([#540](https://github.com/marmot-protocol/marmot/issues/540), related
 [#460](https://github.com/marmot-protocol/marmot/issues/460), part of
 [#413](https://github.com/marmot-protocol/marmot/issues/413)). Adds
 [app-components/leaf-instance-v1.md](./app-components/leaf-instance-v1.md). Changes
