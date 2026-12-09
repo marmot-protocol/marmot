@@ -13,6 +13,44 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2026-12-09: Hybrid post-quantum account identity proof v3 (`0x8011`)
+
+Pull request: [marmot#554](https://github.com/marmot-protocol/marmot/pull/554) ([#538](https://github.com/marmot-protocol/marmot/issues/538), part of
+[#413](https://github.com/marmot-protocol/marmot/issues/413)). Adds
+[app-components/account-identity-proof-v3.md](./app-components/account-identity-proof-v3.md). Changes
+[app-components/account-identity-proof-v2.md](./app-components/account-identity-proof-v2.md),
+[app-components/group-reinit-v1.md](./app-components/group-reinit-v1.md),
+[foundation/identity.md](./foundation/identity.md#account-identity-proof),
+[foundation/registries.md](./foundation/registries.md),
+[foundation/key-packages.md](./foundation/key-packages.md),
+[foundation/mls-protocol.md](./foundation/mls-protocol.md),
+[protocol-core/group-setup.md](./protocol-core/group-setup.md),
+[protocol-core/reinit.md](./protocol-core/reinit.md),
+[features/group-reinit.md](./features/group-reinit.md),
+[transports/nostr.md](./transports/nostr.md#keypackage-publication), and
+[security-considerations.md](./security-considerations.md#sc-088).
+
+Do:
+
+- Register draft LeafNode component `0x8011` (`marmot.member.account-identity-proof.v3`) and local-only signing event
+  kind `490` using a fixed `3,836`-byte payload (`104`-byte `MarmotAuthorizationProof` + `1,312`-byte FIPS 204
+  `ML-DSA-44` public key + `2,420`-byte Pure `ML-DSA-44` signature over `AccountIdentityProofV3TBS`).
+- Keep `0x8009` on every KeyPackage with `v3`-capable clients adding `0x8011`, allow replacement leaves in `{0x8011}`-only
+  groups to omit `0x8009` data while continuing to advertise `0x8009` support, scope `v2` / `ReInit` `0x8009` leaf
+  checks cleanly so `{0x8011}`-only groups do not fail `0x8009` validation, validate staged `ReInit` offers against
+  `ReInit.extensions` and regenerate retained offers when required or advertised proof components advance, forbid
+  deriving `ML-DSA-44` keys from raw `nsec`, and encourage linked devices to share one account-level `ML-DSA-44`
+  keypair.
+- Require at least one of `{0x8009, 0x8011}` in every group's `GroupContext` (`{0x8011}` without `0x8009` when the creator
+  and all initial invitees advertise and carry `0x8011`), check `marmot-push-v2` readiness or warn before requiring
+  `0x8011` in push-enabled groups, enforce `0x8011` anti-downgrade across epochs and `ReInit`, and update `kind 30443`
+  `app_components` tag guidance for `0x8011`.
+- Enforce pre-compromise peer pinning (`account_identity -> pq_pubkey`) at KeyPackage selection and across every leaf in
+  incoming external Welcome ratchet trees (rejecting or holding both mismatched PQ keys and `0x8009`-only downgrades
+  for out-of-band confirmation) while keeping MLS Commit validation deterministic over MLS bytes and surfacing
+  high-severity key-substitution / PQ-downgrade alerts on conflicting leaves, newly added `0x8009`-only leaves for a
+  pinned account, or replacements dropping `0x8011`.
+
 ## 2026-12-09: Push Notifications v2 (marmot-push-v2) with hybrid KEM, MLS leaf proofs, and leaf-instance binding (draft)
 
 Pull request: [marmot#555](https://github.com/marmot-protocol/marmot/pull/555)

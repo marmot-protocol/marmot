@@ -81,14 +81,18 @@ sending a `kind 463` offer authenticated at the current epoch (`>= E_join`), aga
 remaining-lifetime floor:
 
 - If the member already holds an unconsumed local `ReInit` `KeyPackage` for `G_old` (`target_ciphersuite`) whose
-  `LeafNode[0x8010]` (`ReInitLeafProofV1`) still matches `(old_leaf_index, current_pk_old)` and whose
-  `Lifetime.not_after >= now + 604_800`, it **MUST** re-advertise that exact retained `KeyPackage` inside a fresh
-  `kind 463` message carrying the current `sending_epoch` rather than generating an extra keypair (preventing newly
-  joined admins at `E_join` from stalling while keeping retained keypairs O(1) across repeated requests);
-- Otherwise (no matching local `KeyPackage` exists yet, leaf self-update rotated `pk_old`, or the prior offer's
-  remaining lifetime fell below `604_800` seconds), it creates one fresh single-use non-last-resort `C_new` `KeyPackage`
-  (never published to `kind 30443` relays), embeds `LeafNode[0x8010]` (`ReInitLeafProofV1`), sets `Lifetime` with
-  `not_before <= now` and `not_after >= now + 604_800` (RECOMMENDED default `7,261,200` seconds per
+  `LeafNode[0x8010]` (`ReInitLeafProofV1`) still matches `(old_leaf_index, current_pk_old)`, whose `LeafNode` still
+  satisfies every currently required extension, proposal, and `GroupContext` `app_components` entry of `G_old` AND
+  carries a valid `LeafNode[0x8011]` whenever `G_old` requires `0x8011` or the member's own current `G_old` leaf
+  advertises `0x8011`, and whose `Lifetime.not_after >= now + 604_800`, it **MUST** re-advertise that exact retained
+  `KeyPackage` inside a fresh `kind 463` message carrying the current `sending_epoch` rather than generating an extra
+  keypair (preventing newly joined admins at `E_join` from stalling while keeping retained keypairs O(1) across
+  repeated requests);
+- Otherwise (no matching local `KeyPackage` exists yet, leaf self-update rotated `pk_old`, `G_old`'s required
+  capabilities/components or the member's advertised account proof components outgrew the retained offer, or the prior
+  offer's remaining lifetime fell below `604_800` seconds), it creates one fresh single-use non-last-resort `C_new`
+  `KeyPackage` (never published to `kind 30443` relays), embeds `LeafNode[0x8010]` (`ReInitLeafProofV1`), sets
+  `Lifetime` with `not_before <= now` and `not_after >= now + 604_800` (RECOMMENDED default `7,261,200` seconds per
   [../foundation/key-packages.md](../foundation/key-packages.md)), retains any prior unexpired `ReInit` offer until
   `G_new` install, local removal, or abandonment, and broadcasts `kind 463` inside `G_old`.
 
@@ -127,18 +131,28 @@ Validation and retention rules for every member/admin processing a `kind 463` of
    - `LeafNode.BasicCredential.identity` equals leaf `S`'s `BasicCredential.identity` in `G_old`;
    - `LeafNode.capabilities.extensions` includes `0x0006` (`app_data_dictionary`) and all carried required MLS extensions,
      `LeafNode.capabilities.proposals` includes `0x0008` (`app_data_update`) and all carried required MLS proposals, and
-     `LeafNode`'s `app_components` (`0x0001`) support list includes `0x0001`, `0x0002`, `0x8009`, `0x800c`, `0x8010`,
-     and all carried required component ids from `G_old`, passing `0x8009`
-     ([../app-components/account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md));
+     `LeafNode`'s `app_components` (`0x0001`) support list includes `0x0001`, `0x0002`, `0x800c`, `0x8010`, and all
+     carried required component ids from `G_old` (including `0x8009` when required and `0x8011` whenever `G_old` required
+     `0x8011`), passing every required account identity proof component
+     ([../app-components/account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md),
+     [../app-components/account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md));
    - `LeafNode.app_data_dictionary[0x8010]` decodes as `ReInitLeafProofV1` (`record_type = leaf_proof(2)`) with
      `old_leaf_index == S` verified under leaf `S`'s **current** `G_old` `LeafNode.signature_key` (`current_pk_old[S]`);
      and
    - `KeyPackage` `Lifetime` satisfies `not_before <= now` and valid `not_after` (requiring `not_after >= now + 604,800`
      at `ReInit` Commit construction per [../protocol-core/reinit.md](../protocol-core/reinit.md)).
+
+   Before staging offers and committing `ReInit`, `primary_creator` MUST ALSO verify that every surviving non-creator
+   leaf's selected offer `KeyPackage` advertises and satisfies every extension, proposal, and required `GroupContext`
+   `app_components` entry declared in `ReInit.extensions` (for example, carrying a valid `LeafNode[0x8011]` whenever
+   `ReInit.extensions` requires `0x8011`, even when `G_old` itself only required `0x8009`). If any selected offer fails
+   that check, `primary_creator` MUST NOT commit `ReInit` with those extensions until a compliant offer is collected
+   (such as after re-requesting offers via `kind 462` or enabling `0x8011` in `G_old` first).
 4. **Canonical latest selection and eviction:** When multiple valid `kind 463` offers exist for `(S, current_pk_old[S])`,
    retain ONLY the latest canonical valid offer ordered by `(sending_epoch, created_at, KeyPackageRef)` and evict stale
-   cached offers immediately on leaf removal, self-update, or convergence rollback recomputation. Admins MUST NEVER
-   publish or forward a `kind 463` `KeyPackage` on public relays (`kind 30443`).
+   cached offers immediately on leaf removal, self-update, convergence rollback recomputation, or when a cached offer's
+   `LeafNode` no longer satisfies `G_old`'s current required components (such as after `G_old` activates `0x8011`). Admins
+   MUST NEVER publish or forward a `kind 463` `KeyPackage` on public relays (`kind 30443`).
 5. **Strict consumption guard:** Receivers MUST enforce the `G_old`-`ReInit`-only consumption guard in
    [../protocol-core/reinit.md#receiver-validation-of-reinit-welcomes](../protocol-core/reinit.md#receiver-validation-of-reinit-welcomes).
 

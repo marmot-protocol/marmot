@@ -45,9 +45,11 @@ upgrade by creating and moving to a fresh replacement device group
   Standalone or external `ReInit` proposals MUST be rejected (`authorization_failed`).
 - **Target identity & extensions:** `ReInit.group_id` (`new_group_id`) MUST be freshly generated cryptographic random
   bytes (`1..255` bytes, matching [../foundation/mls-protocol.md](../foundation/mls-protocol.md)) distinct from
-  `old_group_id`. `ReInit.extensions` MUST preserve carried group components from `G_old` (except replacing any prior
-  `0x8010` `GroupReInitOriginV1` on a subsequent `ReInit` of a previously reinitialized group with the new predecessor
-  origin, updating any routing handle per its component rules, and never adding `0x800e`), MUST list `0x8010` in
+  `old_group_id`. `ReInit.extensions` MUST preserve carried group components from `G_old` (retaining `0x8011` whenever
+  `G_old` required `0x8011`, while `0x8009` MAY be omitted from `ReInit.extensions` only when `0x8011` is required in
+  `ReInit.extensions` and every staged leaf carries a valid `LeafNode[0x8011]`; replacing any prior `0x8010`
+  `GroupReInitOriginV1` on a subsequent `ReInit` of a previously reinitialized group with the new predecessor origin,
+  updating any routing handle per its component rules, and never adding `0x800e`), MUST list `0x8010` in
   `GroupContext`'s required `app_components` (`0x0001`) list (keeping required MLS extensions and proposal types in
   `ReInit.extensions.required_capabilities`), and MUST contain `GroupContext` `app_data_dictionary[0x8010]` decoding as
   `GroupReInitOriginV1` (`record_type = reinit_origin(1)`) whose:
@@ -60,7 +62,10 @@ upgrade by creating and moving to a fresh replacement device group
   (`ReInitLeafProofV1`) to `(old_group_id, i, current_pk_old[i], kp.leaf_node.signature_key)` and leaf `i`'s current
   `(leaf_index, incarnation_start_epoch)` incarnation in `G_old` (when joining `G_old` via `Welcome` at epoch
   `E_join`, clients initialize `incarnation_start_epoch = E_join` for every already-occupied leaf slot, protecting
-  against key reuse on a last-resort `KeyPackage` re-Add after removal and offer erasure), and satisfying
+  against key reuse on a last-resort `KeyPackage` re-Add after removal and offer erasure), advertising and satisfying
+  every extension, proposal, and required `GroupContext` `app_components` entry declared in `ReInit.extensions`
+  (including carrying valid required `LeafNode` components such as `LeafNode[0x8009]` and/or `LeafNode[0x8011]`
+  whenever `ReInit.extensions` requires them, not merely `G_old`'s current requirements), and satisfying
   `Lifetime.not_before <= now` and **`Lifetime.not_after >= now + 604,800`** (at least 7 days remaining at `ReInit`
   Commit construction; recommended full offer lifetime up to `7,261,200` seconds per
   [../foundation/key-packages.md](../foundation/key-packages.md)).

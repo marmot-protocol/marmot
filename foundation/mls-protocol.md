@@ -64,9 +64,10 @@ Marmot builds on:
 - the Marmot account identity proof LeafNode component;
 - MLS capability advertisement and required capabilities.
 
-The Marmot account identity carried in credentials is defined in [identity.md](./identity.md). The LeafNode component
-that binds that identity to the MLS leaf signature key is defined in
-[../app-components/account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md).
+The Marmot account identity carried in credentials is defined in [identity.md](./identity.md). The LeafNode components
+that bind that identity to the MLS leaf signature key are defined in
+[../app-components/account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md) and
+[../app-components/account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md).
 
 ## Handshake wire format
 

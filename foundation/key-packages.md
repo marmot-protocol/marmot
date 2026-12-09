@@ -31,9 +31,13 @@ identity in the credential.
 A KeyPackage belongs to the account named by its credential identity and to the device that generated it
 ([identity.md](./identity.md), "Devices").
 
-Every Marmot KeyPackage MUST carry `marmot.member.account-identity-proof.v2` in the
-`app_data_dictionary` of its embedded LeafNode. The proof binds the credential identity to that LeafNode's MLS
-signature public key. A KeyPackage without a valid proof is malformed.
+Every Marmot KeyPackage MUST carry a valid `marmot.member.account-identity-proof.v2` (`0x8009`,
+[../app-components/account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md)) proof in the
+`app_data_dictionary` of its embedded LeafNode, and `v3`-capable clients ALSO carry
+`marmot.member.account-identity-proof.v3` (`0x8011`,
+[../app-components/account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md)). The proof binds the
+credential identity to that LeafNode's MLS signature public key. A KeyPackage without a valid required proof is
+malformed.
 
 When a KeyPackage is published through a transport object, the transport binding defines how the outer author or sender
 is checked against the credential identity.
@@ -51,9 +55,8 @@ bytes for `SHA-384` suites).
 KeyPackages advertise what that client/device can support. Group creation and member addition use these capabilities to
 avoid creating a group that some member cannot process.
 
-Every Marmot KeyPackage MUST carry `marmot.member.account-identity-proof.v2` in its embedded LeafNode and advertise
-component id `0x8009` in that LeafNode's `app_components` support list as required by
-[../app-components/account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md). Under
+Every Marmot KeyPackage MUST carry and advertise component id `0x8009` in its embedded LeafNode's `app_components`
+support list, and `v3`-capable clients also carry and advertise `0x8011`. Under
 [mls-protocol.md](./mls-protocol.md#capability-advertisement), the embedded LeafNode's `capabilities.ciphersuites`
 advertises all locally supported registered ciphersuites. The remaining
 current-profile capabilities are listed by namespace in [registries.md](./registries.md): the LeafNode advertises the

@@ -28,9 +28,13 @@ Marmot app components use MLS private-use component ids.
 | `0x800e`     | `marmot.account.device-roster.v1`               | [doc](../app-components/device-roster-v1.md)                        |
 | `0x800f`     | `marmot.member.device-tag.v1`                   | [doc](../app-components/device-tag-v1.md)                           |
 | `0x8010`     | `marmot.group.reinit.v1`                        | [doc](../app-components/group-reinit-v1.md)                         |
+| `0x8011`     | `marmot.member.account-identity-proof.v3`       | [doc](../app-components/account-identity-proof-v3.md)               |
 | `0x8013`     | `marmot.member.leaf-instance.v1`                | [doc](../app-components/leaf-instance-v1.md)                        |
 
-`0x8013` is a draft optional, never-required `LeafNode` component carrying a per-membership random instance identifier
+`0x8011` is a draft required-capable `LeafNode` component binding the account's `secp256k1` Nostr identity and an
+account-level `ML-DSA-44` key to the leaf signature key
+([../app-components/account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md)). `0x8013` is a draft
+optional, never-required `LeafNode` component carrying a per-membership random instance identifier
 ([../app-components/leaf-instance-v1.md](../app-components/leaf-instance-v1.md)).
 
 `0x8006` is retired, still supported for existing groups. Clients no longer add it to new groups, but many existing
@@ -169,6 +173,7 @@ defined in [../transports/nostr.md](../transports/nostr.md).
 | `475`   | Small-state update                  | Marmot app payload                  | [account-sync.md](../features/account-sync.md)          |
 | `476`   | Small-state broadcast request       | Marmot app payload                  | [account-sync.md](../features/account-sync.md)          |
 | `477`   | Post-link chat inventory            | Marmot app payload                  | [device-group.md](../features/device-group.md#post-link-chat-inventory-kind-477) |
+| `490`   | Account identity proof v3 hybrid event | Local signing template, not relayed | [account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md) |
 | `1009`  | Message edit                        | Marmot app payload                  | [application-messages.md](application-messages.md)      |
 | `1018`  | Poll response (NIP-88)              | Marmot app payload                  | [application-messages.md](application-messages.md)      |
 | `1068`  | Poll (NIP-88)                       | Marmot app payload                  | [application-messages.md](application-messages.md)      |
@@ -199,9 +204,11 @@ distinct `d` tags and are defined by [push-notifications.md](../features/push-no
 carrier is feature-specific and does not use `MarmotAuthorizationProof`. `marmot-push-v2` (draft) signs push records
 with the owning device's MLS leaf signature key via `SignWithLabel` and requires no local Nostr signing event kind.
 
-Kinds `450` and `451` are local signing templates, not transport objects. Clients MUST NOT publish them to
-relays. Legacy-group verification of push signatures created with kind `450` does not change the current allocation:
-clients MUST NOT produce a new push owner proof with kind `450`.
+Kinds `450`, `451`, and `490` are local signing templates, not transport objects. Clients MUST NOT publish them to relays.
+Legacy-group verification of push signatures created with kind `450` does not change the current allocation: clients
+MUST NOT produce a new push owner proof with kind `450`. Kind `490` uses the 104-byte `MarmotAuthorizationProof`
+envelope and validation rules in [authorization-proofs.md](./authorization-proofs.md) for the classical `secp256k1`
+counter-signature of [account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md) (`0x8011`).
 
 The `d` tag strings in these local signing events are fixed proof-domain labels, not component names. Implementations
 MUST use the exact `d` value in each owning proof document and MUST NOT derive it from the component name.
