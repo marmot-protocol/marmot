@@ -132,7 +132,11 @@ Validation and retention rules for every member/admin processing a `kind 463` of
      ([../app-components/account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md));
    - `LeafNode.app_data_dictionary[0x8010]` decodes as `ReInitLeafProofV1` (`record_type = leaf_proof(2)`) with
      `old_leaf_index == S` verified under leaf `S`'s **current** `G_old` `LeafNode.signature_key` (`current_pk_old[S]`);
-     and
+   - if `LeafNode` advertises `0x8014` (`marmot.transport.nostr.welcome-wrap-key.v1`) or `KeyPackage.extensions`
+     carries `0x8014`, validate `NostrWelcomeWrapKeyV1` fail-closed under
+     [../app-components/nostr-welcome-wrap-key-v1.md#validation](../app-components/nostr-welcome-wrap-key-v1.md#validation)
+     (without omitting surviving leaves from `ReInit`; hold or abort Phase-1 `ReInit` until a valid offer exists or an
+     active admin removes that leaf in a separate prior `Remove` Commit on `G_old`); and
    - `KeyPackage` `Lifetime` satisfies `not_before <= now` and valid `not_after` (requiring `not_after >= now + 604,800`
      at `ReInit` Commit construction per [../protocol-core/reinit.md](../protocol-core/reinit.md)).
 4. **Canonical latest selection and eviction:** When multiple valid `kind 463` offers exist for `(S, current_pk_old[S])`,
@@ -150,13 +154,11 @@ Validation and retention rules for every member/admin processing a `kind 463` of
   rumor addressed to that leaf's `BasicCredential.identity` carrying an `i` tag (`lowercase-hex(KeyPackageRef)` — never an
   `e` tag), adding a `ratchet_tree` tag when required by the 64 KiB threshold in
   [../transports/nostr.md#welcome-delivery](../transports/nostr.md#welcome-delivery). When a leaf's `kind 463`
-  `KeyPackage` advertises capability marker `0xf2e2`, `primary_creator` follows
-  `[../transports/nostr.md#post-quantum-welcome-outer-envelope](../transports/nostr.md#post-quantum-welcome-outer-envelope)`,
-  pre-fetching and validating the recipient's `kind 10203` PQ encryption keys before committing Phase-1 `ReInit`: if any
-  surviving leaf's `kind 463` `KeyPackage` advertises `0xf2e2` and lacks a valid compatible `kind 10203`, `primary_creator`
-  MUST NOT omit that leaf from `ReInit` and MUST hold or abort `ReInit` until `kind 10203` is available (or until an
-  active admin removes that leaf in a separate prior `Remove` Commit on `G_old`, or the leaf issues a valid replacement
-  `kind 463` offer without `0xf2e2`), and in Phase 2 MUST hold/retry rather than silently downgrading to classical `0x02`.
+  `KeyPackage` carries `0x8014` (`marmot.transport.nostr.welcome-wrap-key.v1`), `primary_creator` wraps that Welcome
+  with `MarmotPqWelcomeWrapV1` and SHOULD omit `relays` per
+  [../transports/nostr.md#post-quantum-welcome-outer-envelope](../transports/nostr.md#post-quantum-welcome-outer-envelope)
+  (with zero external key-discovery fetch needed); receivers delete `0x8014` `wrap_sk` alongside `init_key` and unused
+  `G_old` offer private keys on `G_new` install, removal, or abandonment.
 - `ReInit` and non-`ReInit` `Welcome` deferral and successor-id guard rules, `accepted_reinit_welcomes` deduplication,
   transferring consumed `LeafNode` private keys into active `G_new` state while deleting `init_key`, unused `G_old`
   offer private keys, and `resumption_psk_secret`, and the predecessor abandonment deadline (including user-dismissed

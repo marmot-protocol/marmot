@@ -369,6 +369,18 @@ which of the account's leaves belongs to which device:
 
 - [marmot.member.device-tag.v1](./device-tag-v1.md)
 
+The following LeafNode component is a draft. Active member leaves carry it so optional features such as
+[push notifications v2](../features/push-notifications.md) can bind records to a specific device membership lifetime
+across leaf index reuse:
+
+- [marmot.member.leaf-instance.v1](./leaf-instance-v1.md)
+
+The following KeyPackage component is a draft. Nostr KeyPackages and unpublished `ReInit` offers carry it so inviters
+can protect `kind 1059` Welcome outer envelopes against harvest-now-decrypt-later metadata disclosure without external
+key-discovery events:
+
+- [marmot.transport.nostr.welcome-wrap-key.v1](./nostr-welcome-wrap-key-v1.md)
+
 The frozen [marmot.group.encrypted-media.v1](./group-encrypted-media-v1.md) component remains documented for legacy
 bytes but is not part of the current profile.
 

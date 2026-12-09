@@ -272,11 +272,11 @@ An inviter cannot observe a joiner's fetch, as it cannot observe Welcome process
   delivery and later breaks classical outer gift-wrap encryption recovers the reference metadata (`blob_sha256`,
   `blob_size`, `available_until`, and `locators`) and can correlate the invitation with the Blossom fetch target, but
   cannot derive `tree_key` or decrypt the stored ratchet tree without breaking the MLS Welcome's post-quantum KEM. When
-  the Nostr delivery uses `MarmotPqWelcomeWrapV1` (`0xf2e2`,
+  the Nostr delivery uses `MarmotPqWelcomeWrapV1` (`0x8014`,
   [../transports/nostr.md#post-quantum-welcome-outer-envelope](../transports/nostr.md#post-quantum-welcome-outer-envelope)),
   the `ratchet_tree` reference metadata (`blob_sha256`, `blob_size`, `available_until`, `locators`) is also protected
-  against passive harvest-now-decrypt-later observers, while `MLS-Exporter` `tree_key` remains the MLS-layer boundary
-  under classical `0x02` delivery or static-KEM compromise.
+  against passive harvest-now-decrypt-later observers with per-KeyPackage forward secrecy matching `init_key`, while
+  `MLS-Exporter` `tree_key` remains the MLS-layer boundary for classical `0x02` Welcome deliveries.
 - A reference Welcome does not grow with the tree, so its delivery targets do not learn the group's size from it.
 - The blob host is a party an invitee contacts before joining. It learns the blob's padded size, which tracks the
   group's size closely, the upload's time and network origin, and each fetch's time and network origin. For a founding

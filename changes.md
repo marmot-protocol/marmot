@@ -13,12 +13,13 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
-## 2026-12-09: Post-quantum Welcome outer envelopes in Nostr transport
+## 2026-12-09: Self-contained post-quantum Welcome outer envelopes (`0x8014`, no `kind 10203`)
 
 Pull request: [marmot#553](https://github.com/marmot-protocol/marmot/pull/553) ([#539](https://github.com/marmot-protocol/marmot/issues/539), part of
-[#413](https://github.com/marmot-protocol/marmot/issues/413)). Changes
+[#413](https://github.com/marmot-protocol/marmot/issues/413)). Adds
+[app-components/nostr-welcome-wrap-key-v1.md](./app-components/nostr-welcome-wrap-key-v1.md). Changes
 [transports/nostr.md](./transports/nostr.md#post-quantum-welcome-outer-envelope),
-[foundation/registries.md](./foundation/registries.md#marmot-custom-mls-extension-types),
+[foundation/registries.md](./foundation/registries.md#app-component-ids),
 [foundation/key-packages.md](./foundation/key-packages.md#capability-advertising),
 [features/ratchet-tree-reference.md](./features/ratchet-tree-reference.md#privacy),
 [features/group-reinit.md](./features/group-reinit.md#delivery-and-post-join-continuity), and
@@ -26,26 +27,64 @@ Pull request: [marmot#553](https://github.com/marmot-protocol/marmot/pull/553) (
 
 Do:
 
-- Register per-KeyPackage capability marker `0xf2e2` (`marmot.transport.nostr.pq_welcome_envelope.v1`, never emitted as
-  an extension body and never a group requirement) and reuse provisional upstream Nostr replaceable `kind 10203` for
-  account PQ KEM discovery (`"x-wing"` / `0x647a` `MUST`, `"ml-kem-1024"` / `0x0042` `SHOULD`), requiring `nsec`-independent
-  seed derivation (`>= 256`-bit sibling or independent CSPRNG) and FIPS 203 / X25519 / `origin` / `pop` / `rootsig` /
-  conflict validation.
-- Specify `MarmotPqWelcomeWrapV1` on `kind 1059` (`0xf0 || 0x01 || u16_be(kem_id) || kem_key_id[8] || enc || HPKE_Seal`
-  over raw NIP-44 v2 bytes using RFC 9180 HPKE Base Mode with `HKDF-SHA384` / `ChaCha20Poly1305`), preserving NIP-44 v2
-  extended lengths, unmodified NIP-46/NIP-55/NIP-07 decryption, and `0x03..0xef` for future NIP-44 versions, with
-  `+1,528`–`+1,532 B` (`0x647a`) / `+2,128 B` (`0x0042`) outer overhead (~15.4 KB / ~16.0 KB total for `0x0020` external-tree
-  Welcomes).
-- Omit the `kind 444` `relays` tag when targeting a `0xf2e2` KeyPackage (reading canonical group relays solely from
+- Register optional never-required `KeyPackage` component `0x8014` (`marmot.transport.nostr.welcome-wrap-key.v1`, valid
+  only in `KeyPackage.extensions[app_data_dictionary]`, listed in `LeafNode.app_components` on `kind 30443` and
+  `kind 463` KeyPackages, omitted from `kind 460` private sibling KeyPackages) carrying a fresh per-KeyPackage CSPRNG
+  `X-Wing` (`0x647a`, `1,216`-byte) wrap public key (`1,220` bytes canonical, adding `~+1,632`–`+1,640` bytes base64 on
+  `kind 30443` KeyPackages) with zero external Nostr key discovery (`kind 10203` not used) and deletion bounds for
+  `wrap_sk` matching `init_key` (including FIPS 203 `< 3329` and non-all-zero X25519 validation).
+- Specify `MarmotPqWelcomeWrapV1` on `kind 1059` (`0xf0 || 0x01 || u16_be(kem_id) || enc || HPKE_Seal` over raw NIP-44
+  v2 bytes using RFC 9180 HPKE Base Mode with `HKDF-SHA384` / `ChaCha20Poly1305`), omitting any `KeyPackage` identifier
+  header so relays cannot correlate wraps to `kind 30443` slots, binding `SHA-256(wrap_pk)` and `SHA-256(key_package_ref)`
+  in `hpke_info`, checking `e`/`i` tag correspondence to the opening KeyPackage, preserving NIP-44 v2 extended lengths
+  and unmodified NIP-46/NIP-55/NIP-07 decryption, and adding exact `+1,520 B` outer overhead (`~15.3 KB` total for
+  `0x0020` external-tree Welcomes).
+- Omit the `kind 444` `relays` tag when targeting a `0x8014` KeyPackage (reading canonical group relays solely from
   MLS-encrypted `GroupInfo` `0x8004`, while keeping `e`/`i`, `ratchet_tree`, and `kind 13` seal inside
-  `MarmotPqWelcomeWrapV1`), and accept omitted `relays` as a `0xf2e2` receiver.
-- Enforce fail-closed anti-downgrade: senders MUST NOT silently fall back to classical `0x02` when a `0xf2e2`
-  KeyPackage lacks a valid compatible `kind 10203` or has a `(root_epoch, seq)` fork conflict (holding or aborting
-  Phase-1 `ReInit` rather than omitting any surviving leaf); senders SHOULD query `>= 2` independent `kind 10002` write
-  relays for `kind 30443` when available and MUST reject stale non-`0xf2e2` KeyPackage replays older than observed
-  `0xf2e2` publications in the same slot; coordinate routine `kind 10203` KEM rotation across all `0xf2e2`-advertising
-  devices (with immediate `0xf2e2` withdrawal on mismatch and separate emergency compromise handling); and support
-  transitional mixed-device `0x02` acceptance alongside an opt-in strict PQ-only receiver policy.
+  `MarmotPqWelcomeWrapV1`), and accept omitted `relays` as a `0x8014` receiver.
+- Enforce fail-closed anti-downgrade: senders MUST NOT silently fall back to classical `0x02` when a KeyPackage carries
+  malformed/unsupported `0x8014` data or advertises `0x8014` without an entry (rejecting `kind 30443` candidates, and
+  holding or aborting Phase-1 `ReInit` rather than omitting any surviving leaf); senders SHOULD query `>= 2` independent
+  `kind 10002` write relays for `kind 30443` when available and MUST reject stale non-`0x8014` KeyPackage replays older
+  than observed `0x8014` publications in the same slot; support transitional mixed-device `0x02` acceptance alongside an
+  opt-in strict PQ-only receiver policy.
+
+## 2026-12-09: Push Notifications v2 (marmot-push-v2) with hybrid KEM, MLS leaf proofs, and leaf-instance binding (draft)
+
+Pull request: [marmot#555](https://github.com/marmot-protocol/marmot/pull/555)
+([#540](https://github.com/marmot-protocol/marmot/issues/540), related
+[#460](https://github.com/marmot-protocol/marmot/issues/460), part of
+[#413](https://github.com/marmot-protocol/marmot/issues/413)). Adds
+[app-components/leaf-instance-v1.md](./app-components/leaf-instance-v1.md). Changes
+[features/push-notifications.md](./features/push-notifications.md),
+[foundation/registries.md](./foundation/registries.md), and
+[security-considerations.md](./security-considerations.md#sc-085).
+
+Do:
+
+- Register optional never-required `LeafNode` component `0x8013` (`marmot.member.leaf-instance.v1`) and capability
+  extension marker `0xf2e3` (`marmot.feature.push_notifications.v2`), advertising `0xf2e3` in
+  `LeafNode.capabilities.extensions` and `0x8013` in `LeafNode` `app_components` support lists without requiring either
+  in `GroupContext`.
+- Generate a fresh non-zero 32-byte `instance_id` in `LeafNode[0x8013]` on group founding (or post-join self-update
+  after `Welcome` / existing-leaf upgrade), omit `0x8013` from all `KeyPackage`s, preserve `instance_id` across
+  ordinary `Update`/`UpdatePath` commits, and never reuse it across groups, `ReInit`, or removal/re-addition.
+- Upgrade inner token encryption in `marmot-push-v2` to `2,170`-byte `EncryptedTokenV2` using RFC 9180 HPKE Base Mode
+  with `MLKEM768-X25519` (`0x647a`) / `HKDF-SHA384` (`0x0002`) / `ChaCha20Poly1305` (`0x0003`) to an authenticated
+  server KEM key (`server_key_id[8]`, 62-byte `info`), and process `["v", "marmot-push-v2"]` kind `446` triggers in
+  `1..32` `2,170`-byte chunks (`2,170..69,440` decoded bytes, at least one CSPRNG padding chunk, `(v, SHA-256)` dedup).
+- Replace classical `kind 451` owner proofs in `marmot-push-v2` with RFC 9420 `SignWithLabel` (`"MarmotPushRecordV2"`)
+  under the current leaf's MLS `signature_key` over canonical `PushSignedRecordV2` (binding `leaf_instance_id` and
+  allowing 32-byte PQ account identities under `0x8011` `#538` without a secp256k1 point check), key v2 state by
+  `(member_id_hex, leaf_index, leaf_instance_id_hex, leaf_sig_key_hash_hex, platform, server_pubkey_hex)`, verify entries
+  against the current canonical ratchet tree (including `L.signature_key` and `LeafNode[0x8013]`), retain departed v2
+  bindings inactive within the rollback horizon before deletion, and revalidate canonical eligibility before trigger
+  selection.
+- Enforce strict v2-only anti-downgrade (reject `marmot-push-v1` and emit only v2 in `0x8011` or PQ-only groups), apply
+  uniform coexistence in other groups (fall back to v1 when a leaf lacks `0xf2e3`, lacks `LeafNode[0x8013]`, or uses a
+  v1-only server; retire own v1 via `kind 449` once all leaves advertise `0xf2e3` and own v2 is published for that server),
+  prefer eligible v2 over v1 per `(member_id, leaf_index, platform, server_pubkey)` without mixing v1 and v2 chunks in one
+  kind `446` trigger, and keep `marmot-push-v1` current-leaf validation hardened where v1 remains active.
 
 ## 2026-12-06: Existing group ciphersuite upgrades via ReInit and resumption PSK
 
