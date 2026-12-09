@@ -13,6 +13,37 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2026-12-09: Post-quantum Welcome outer envelopes in Nostr transport
+
+Pull request: pending ([#539](https://github.com/marmot-protocol/marmot/issues/539), part of
+[#413](https://github.com/marmot-protocol/marmot/issues/413)). Changes
+[transports/nostr.md](./transports/nostr.md#post-quantum-welcome-outer-envelope),
+[foundation/registries.md](./foundation/registries.md#marmot-custom-mls-extension-types),
+[foundation/key-packages.md](./foundation/key-packages.md#capability-advertising),
+[features/ratchet-tree-reference.md](./features/ratchet-tree-reference.md#privacy),
+[features/group-reinit.md](./features/group-reinit.md#delivery-and-post-join-continuity), and
+[security-considerations.md](./security-considerations.md#sc-047).
+
+Do:
+
+- Register per-KeyPackage capability marker `0xf2e2` (`marmot.transport.nostr.pq_welcome_envelope.v1`, never emitted as
+  an extension body and never a group requirement) and reuse provisional upstream Nostr replaceable `kind 10203` for
+  account PQ KEM discovery (`"x-wing"` / `0x647a` `MUST`, `"ml-kem-1024"` / `0x0042` `SHOULD`), requiring `nsec`-independent
+  seed derivation (`>= 256`-bit sibling or independent CSPRNG) and FIPS 203 / X25519 / `origin` / `pop` / `rootsig` /
+  conflict validation.
+- Specify `MarmotPqWelcomeWrapV1` on `kind 1059` (`0xf0 || 0x01 || u16_be(kem_id) || kem_key_id[8] || enc || HPKE_Seal`
+  over raw NIP-44 v2 bytes using RFC 9180 HPKE Base Mode with `HKDF-SHA384` / `ChaCha20Poly1305`), preserving NIP-44 v2
+  extended lengths, unmodified NIP-46/NIP-55/NIP-07 decryption, and `0x03..0xef` for future NIP-44 versions, with
+  `+1,528`–`+1,532 B` (`0x647a`) / `+2,128 B` (`0x0042`) outer overhead (~15.4 KB / ~16.0 KB total for `0x0020` external-tree
+  Welcomes).
+- Omit the `kind 444` `relays` tag when targeting a `0xf2e2` KeyPackage (reading canonical group relays solely from
+  MLS-encrypted `GroupInfo` `0x8004`, while keeping `e`/`i`, `ratchet_tree`, and `kind 13` seal inside
+  `MarmotPqWelcomeWrapV1`), and accept omitted `relays` as a `0xf2e2` receiver.
+- Enforce fail-closed anti-downgrade: never silently fall back to classical `0x02` when a `0xf2e2` KeyPackage lacks a
+  valid compatible `kind 10203` or has a `(root_epoch, seq)` fork conflict; query `>= 2` `kind 10002` write relays and
+  reject stale non-`0xf2e2` KeyPackage replays older than observed `0xf2e2` publications in the same slot; support
+  transitional mixed-device `0x02` acceptance alongside an opt-in strict PQ-only receiver policy.
+
 ## 2026-12-06: Existing group ciphersuite upgrades via ReInit and resumption PSK
 
 Pull request: [marmot#546](https://github.com/marmot-protocol/marmot/pull/546) ([#537](https://github.com/marmot-protocol/marmot/issues/537), part of

@@ -70,11 +70,13 @@ first matching tag and ignore later duplicates.
 | Event shape | Tag | Cardinality and value rule |
 | --- | --- | --- |
 | kind `445` group message | `h` | exactly one tag, exactly one value: lowercase hex `nostr_group_id` |
-| kind `1059` welcome or pairing gift wrap | `p` | exactly one tag, exactly one value: lowercase hex account identity of the recipient |
+| kind `1059` welcome or pairing gift wrap | `p` | exactly one tag, exactly one value: lowercase hex account identity of the recipient (both classical NIP-44 v2 `0x02` and `MarmotPqWelcomeWrapV1` `0xf0 0x01` Welcome envelopes) |
 | kind `444` welcome rumor | `e` | zero or one tag; when present, one value: lowercase hex Nostr event id of the claimed published KeyPackage event (mutually exclusive with `i`) |
 | kind `444` welcome rumor | `i` | zero or one tag; when present, one value: lowercase hex `KeyPackageRef` of an unpublished in-group `ReInit` KeyPackage offer ([../features/group-reinit.md#reinit-keypackage-offer-kind-463](../features/group-reinit.md#reinit-keypackage-offer-kind-463); mutually exclusive with `e`) |
-| kind `444` welcome rumor | `relays` | exactly one tag, one or more relay URL values using the relay URL profile |
+| kind `444` welcome rumor | `relays` | zero or one tag (REQUIRED when delivering to a KeyPackage without `0xf2e2`; SHOULD be omitted when delivering to a `0xf2e2` KeyPackage); when present, one or more unique relay URL values using the relay URL profile (authoritative group relays live in MLS-encrypted `GroupInfo` `0x8004`) |
 | kind `444` welcome rumor | `ratchet_tree` | zero or one tag; when present, five to eight values as defined in "Welcome delivery" |
+| kind `10203` PQ key state | `kem` or `alg` | zero or more tags; for recognized KEM algorithms (`"x-wing"`, `"ml-kem-1024"`), Marmot publishers emit `["kem", <alg>, <base64_pk>]` (or `"alg"` for `nips#2434` interop), and consumers reject conflicting duplicate entries for the same recognized KEM ("Post-quantum Welcome outer envelope") |
+| kind `10203` PQ key state | `origin`, `seed_strength`, `pop`, `rootsig`, `root_epoch`, `seq` | optional profile/attestation tags; validated when present under "Post-quantum Welcome outer envelope" |
 | kind `30443` KeyPackage | `d` | exactly one tag, exactly one 64-character lowercase hex value decoding to 32 bytes |
 | kind `30443` KeyPackage | `mls_protocol_version` | exactly one tag, exactly one value: `1.0` |
 | kind `30443` KeyPackage | `i` | exactly one tag, exactly one value: lowercase hex KeyPackageRef |
@@ -230,10 +232,16 @@ relays it has for the recipient, and nothing tells it where the recipient listen
 
 Nostr Welcomes use NIP-59 gift wraps.
 
-The outer relay event is kind `1059`. It contains a kind `13` NIP-59 seal. The seal contains an unsigned kind `444`
-Marmot welcome rumor.
+The outer relay event is kind `1059`. Its `content` carries either:
 
-The gift-wrap recipient is the invitee's Nostr public key.
+- a classical NIP-44 version 2 (`bytes[0] == 0x02`) ciphertext wrapping the kind `13` NIP-59 seal; or
+- for a target KeyPackage advertising capability marker `0xf2e2` (`marmot.transport.nostr.pq_welcome_envelope.v1`),
+  the hybrid post-quantum `MarmotPqWelcomeWrapV1` (`bytes[0] == 0xf0`, `bytes[1] == 0x01`) outer envelope defined in
+  "[Post-quantum Welcome outer envelope](#post-quantum-welcome-outer-envelope)" below, which seals raw NIP-44 v2 bytes
+  inside HPKE Base Mode encryption to the recipient's published `kind 10203` PQ encryption key.
+
+In both formats, the `kind 13` NIP-59 seal contains an unsigned `kind 444` Marmot welcome rumor, and the gift-wrap
+recipient (`p` tag) is the invitee's Nostr account public key.
 
 An inviter sends one gift-wrapped kind `444` rumor for each published KeyPackage or unpublished in-group `ReInit`
 KeyPackage offer its Commit added, naming that KeyPackage by its `e` tag (for a published `kind 30443` event) or `i`
@@ -256,8 +264,19 @@ The inner kind `444` rumor MUST include:
 - `content`: serialized MLSMessage bytes whose wire format is `mls_welcome`, encoded as base64;
 - either an `e` tag (the Nostr event id of the published KeyPackage event used for the invite) OR an `i` tag (the
   lowercase-hex `KeyPackageRef` of an unpublished in-group `kind 463` `ReInit` KeyPackage offer), never both and never
-  neither;
-- `relays` tag: relay URLs, using the relay URL profile above, where the new member SHOULD fetch group messages.
+  neither.
+
+The inner kind `444` rumor `relays` tag handling depends on whether the target KeyPackage advertises `0xf2e2`
+(`marmot.transport.nostr.pq_welcome_envelope.v1`):
+
+- **Target KeyPackage lacks `0xf2e2`:** the sender MUST include exactly one `relays` tag listing one or more unique
+  relay URLs, using the relay URL profile above, where the new member SHOULD fetch group messages.
+- **Target KeyPackage advertises `0xf2e2`:** the sender SHOULD omit the `relays` tag, because canonical group relays
+  are already authenticated and post-quantum encrypted inside MLS `GroupInfo` via `marmot.transport.nostr.routing.v1`
+  (`0x8004`). A `0xf2e2`-capable receiver MUST accept a `kind 444` rumor with zero `relays` tags and use the canonical
+  `0x8004` relay list recovered from `GroupInfo` to fetch group messages. When a `relays` tag is present on a `kind 444`
+  rumor, every receiver MUST validate its cardinality and relay URL profile, and MUST treat it as a non-authoritative
+  hint superseded by `0x8004`.
 
 The inner kind `444` rumor MAY include one `ratchet_tree` tag, the delivery's ratchet tree reference
 ([../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md), "Reference"). It carries the
@@ -288,10 +307,14 @@ For choosing the tree source ([../features/ratchet-tree-reference.md](../feature
 "Choosing the tree source"), the binding's inline event-size threshold is 64 KiB (`65,536` bytes of serialized event —
 covering the gift-wrapped kind `1059` event for a Welcome targeting a published KeyPackage or `ReInit` offer, or the kind
 `445` event carrying a kind `461` sibling Welcome in [../features/device-group.md](../features/device-group.md#sibling-welcomes))
-or any smaller known event-size limit of a target relay.
+or any smaller known event-size limit of a target relay. When evaluating this threshold for a `kind 1059` Welcome
+targeting a `0xf2e2` KeyPackage, the sender MUST measure the serialized event size including the `MarmotPqWelcomeWrapV1`
+overhead (up to `+1,532` bytes for `0x647a` / `+2,128` bytes for `0x0042`; see
+"[Wire size accounting](#wire-size-accounting)" below).
 
 The inner kind `444` rumor MUST NOT have a `sig` field. The kind `13` seal and kind `1059` gift wrap are signed by
-NIP-59.
+NIP-59. Receivers MUST verify the `kind 13` seal's NIP-01 `id` and `sig`, verify `kind == 13` with empty `tags`, verify
+`kind 444` carries no `sig` field, and verify `kind 444.pubkey == kind 13.pubkey` before processing the Welcome.
 
 A receiver MUST reject a Welcome that is not addressed to its own account identity.
 
@@ -303,9 +326,305 @@ handles it under [../protocol-core/joining.md](../protocol-core/joining.md) ("De
 [ReInit-only consumption guard](../features/group-reinit.md#reinit-keypackage-offer-kind-463), or else be rejected leaving
 the offer and its private keys intact.
 
-A receiver MUST reject a kind `444` rumor that carries both `e` and `i` or neither, fails its `e`, `i`, `relays`, or
-`ratchet_tree` rows in "Event identity and tag cardinality", or whose content is not valid base64-encoded `MLSMessage`
-bytes with the `mls_welcome` wire format.
+A receiver MUST reject a kind `444` rumor that carries both `e` and `i` or neither, fails its `e`, `i`, `relays` (zero
+or one tag; a pre-`0xf2e2` receiver requires one), or `ratchet_tree` rows in "Event identity and tag cardinality", or
+whose content is not valid base64-encoded `MLSMessage` bytes with the `mls_welcome` wire format.
+
+### Rumor metadata minimization
+
+Before extending the outer envelope, each `kind 444` rumor field and NIP-59 metadata element is evaluated against whether
+it belongs inside MLS-encrypted `GroupInfo` or must stay in the outer Welcome delivery:
+
+- **`relays` tag — moved into MLS-encrypted `GroupInfo` via `0x8004` (`marmot.transport.nostr.routing.v1`):** Every
+  Nostr-routed group already carries its canonical signed `relays` list inside `GroupInfo`
+  (`GroupContext` `app_data_dictionary` entry `0x8004`,
+  [../app-components/nostr-routing-v1.md](../app-components/nostr-routing-v1.md)), encrypted under the invitee's
+  KeyPackage `init_key`. A joiner cannot fetch group messages before decrypting `GroupInfo` because `nostr_group_id` lives
+  exclusively inside `0x8004`, and external ratchet-tree blobs fetch from `ratchet_tree` Blossom locators rather than
+  Nostr group relays. Omitting `relays` on `kind 444` for `0xf2e2` KeyPackages eliminates redundant metadata exposure
+  with no new `GroupInfo` extension, and ensures group relay lists benefit from per-KeyPackage forward secrecy (surviving
+  even a later compromise of the account's static `kind 10203` PQ KEM key).
+- **`e` / `i` tag — remains in `kind 444`:** On a multi-device account, a device needs the consumed `kind 30443` event
+  id (`e`) or `kind 463` `KeyPackageRef` (`i`) before attempting full Welcome consumption so non-target sibling devices skip
+  the delivery without touching KeyPackage state; `GroupInfo` is shared across every invitee of a Commit and stays
+  transport-independent.
+- **`ratchet_tree` tag — remains in `kind 444`:** As specified in
+  [../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md#reference), `available_until` is fixed
+  at post-Commit delivery release time after `GroupInfo` is signed, `tree_key` is already derived inside MLS via
+  `MLS-Exporter("marmot", "ratchet-tree-v1", 32)`, and `MarmotPqWelcomeWrapV1` now protects the reference metadata
+  (`blob_sha256`, `blob_size`, `available_until`, `locators`) against harvest-now-decrypt-later correlation.
+- **`kind 13` seal `pubkey` — remains at the NIP-59 seal layer:** `kind 13` authenticates the transport delivery wrapper
+  (including its `e`/`i` and `ratchet_tree` tags), while `GroupInfo.signer` authenticates group-level inviter authority.
+  `MarmotPqWelcomeWrapV1` encrypts the entire `kind 13` seal inside `kind 1059` so `kind 13.pubkey` is hidden from
+  harvest-now-decrypt-later observers.
+
+### Post-quantum Welcome outer envelope
+
+When an MLS group runs a post-quantum ciphersuite (`0x0020`), the inner `MLSMessage(mls_welcome)` is already
+hybrid-PQ-confidential under the consumed KeyPackage's `X-Wing` `init_key`, and `kind 445` group traffic is protected by
+`MLS-Exporter`. Under classical NIP-59 wrapping (`0x02`) alone, however, an adversary that records a `kind 1059`
+Welcome and later breaks `secp256k1` strips both NIP-44 layers and recovers the `kind 13` seal author (`pubkey`), the
+consumed KeyPackage `e` / `i` tag, any `relays` tag, and any `ratchet_tree` reference metadata. `MarmotPqWelcomeWrapV1`
+closes this harvest-now-decrypt-later metadata exposure by wrapping the outer NIP-44 v2 layer in RFC 9180 HPKE Base
+Mode encryption to the recipient's published post-quantum KEM key.
+
+#### Capability marker (`0xf2e2`)
+
+A Nostr client that supports hybrid post-quantum Welcome outer envelopes advertises extension type `0xf2e2`
+(`marmot.transport.nostr.pq_welcome_envelope.v1`, registered in
+[../foundation/registries.md#marmot-custom-mls-extension-types](../foundation/registries.md#marmot-custom-mls-extension-types))
+in `KeyPackage.leaf_node.capabilities.extensions` on its published `kind 30443` KeyPackages (mirrored in the
+`mls_extensions` tag as `"0xf2e2"`) and on its unpublished `kind 463` `ReInit` KeyPackage offers. `0xf2e2` is a
+capability marker only: it carries no extension data, MUST NEVER be emitted as a LeafNode, GroupContext, KeyPackage, or
+GroupInfo extension body, and is never a group requirement.
+
+An inviter MUST read `0xf2e2` support from the decoded, validated KeyPackage (`LeafNode.capabilities.extensions`), never
+from untrusted transport tags alone. Advertising `0xf2e2` is orthogonal to the KeyPackage's MLS ciphersuite: a device
+supporting `0xf2e2` includes `0xf2e2` in its `d_primary` (`0x0001`) KeyPackage as well as its derived secondary
+ciphersuite slots (`derive_suite_slot(d_primary, cs)`) and `kind 463` `ReInit` offers.
+
+A device MUST NOT advertise `0xf2e2` in a KeyPackage unless all three preconditions hold:
+
+1. the client implements `MarmotPqWelcomeWrapV1` with at least `0x647a` (`MLKEM768-X25519` / `X-Wing`) and accepts
+   `kind 444` Welcome rumors with an omitted `relays` tag (reading group relays from `GroupInfo` `0x8004`);
+2. the device locally holds, or can invoke decapsulation with, the private PQ KEM key(s) matching the account's
+   published `kind 10203` encryption key(s);
+3. the account's signed `kind 10203` event declaring those KEM key(s) has already been published and acknowledged by at
+   least one relay in the account's `kind 10002` write-capable relay set.
+
+A legacy device or remote-signer-only device on the same account that lacks access to the account's PQ KEM private key
+MUST omit `0xf2e2` from its KeyPackages, allowing multi-device accounts to migrate incrementally. Unlike `0xf2e1`
+(`ratchet_tree_reference`), one Add Commit MAY mix `0xf2e2` and non-`0xf2e2` KeyPackages under the default transitional
+policy because outer Welcome wrapping is per-delivery rather than Commit-wide.
+
+#### Account PQ encryption key discovery and validation (`kind 10203`)
+
+Recipient post-quantum encryption keys are published in Nostr replaceable **`kind 10203`** events (docking with
+`nostr-protocol/nips#2434` and `nostr-protocol/nips#2566`), authored and signed by the recipient's 32-byte account
+identity (`event.pubkey`).
+
+**CRITICAL KEY-INDEPENDENCE RULE:** The post-quantum KEM private key(s) declared in `kind 10203` MUST NOT be derived from
+the account's `secp256k1` private key (`nsec`): an attacker who recovers `nsec` from `npub` could run the same KDF and
+decrypt every recorded envelope. Implementations MUST either derive the PQ KEM seed as a one-way cryptographic sibling
+from a >= 256-bit master seed (e.g., a 24-word BIP-39 mnemonic, never a 12-word mnemonic) or generate independent CSPRNG
+keypairs with explicit user backup.
+
+Recognized `kind 10203` KEM algorithms for `MarmotPqWelcomeWrapV1`:
+
+| `kind 10203` `<alg>` | IANA HPKE `kem_id` | Primitive and reference | `pk` bytes | `enc` bytes | Support & sender preference |
+| --- | --- | --- | ---: | ---: | --- |
+| `"x-wing"` | `0x647a` | `MLKEM768-X25519` (`draft-ietf-hpke-pq`, wire-compatible with `draft-connolly-cfrg-xwing-kem` `pk`/`enc`) | `1,216` | `1,120` | `MUST` for `0xf2e2` clients; 1st preference |
+| `"ml-kem-1024"` | `0x0042` | `ML-KEM-1024` (FIPS 203, `draft-ietf-hpke-pq`) | `1,568` | `1,568` | `SHOULD` for `nips#2434` / Category 5 interop; 2nd preference |
+
+- **Tag encoding:** Marmot publishers emit `["kem", "x-wing", <base64_pk>]` (matching `nostr-protocol/nips#2566`) and MAY
+  additionally emit `["alg", "ml-kem-1024", <base64_pk>]` (matching `nostr-protocol/nips#2434`) or interoperate with an
+  existing `kind 10203` event. Consumers MUST accept both `["kem", <alg>, <base64_pk>]` and `["alg", <alg>, <base64_pk>]`
+  tag forms. Unrecognized tag names and unrecognized `<alg>` values (including signature keys such as `"ml-dsa-87"` or
+  future KEMs) MUST be ignored unless covered by a validation rule below, never treated as errors.
+- **Validation rules:** Before using a `kind 10203` event for Welcome wrapping, a sender MUST verify:
+  1. `event.kind == 10203`, `event.pubkey` equals the recipient's 32-byte lowercase hex account identity, and the NIP-01
+     event `id` and `sig` verify under `event.pubkey`;
+  2. if an `["origin", "derived"]` tag is present, `["seed_strength", "256"]` is also present, and no other
+     `seed_strength` value is accepted;
+  3. if `["v", "nip-pqc/v1"]` and an `["alg", "ml-dsa-87", <dsa_b64>]` tag are present alongside `["alg", "ml-kem-1024", <kem_b64>]`, a `["pop", "ml-dsa-87", <sig_b64>]` tag MUST be present, and verifiers implementing `ML-DSA-87` MUST verify that `pop` signature over the UTF-8 message `"nip-pqc/v1/pop:" || event.pubkey || ":" || kem_b64 || ":" || dsa_b64`; if a `["rootsig", <root_alg>, <root_sig_b64>]` tag (`nostr-pq/v1` profile) is present and the verifier implements `<root_alg>`, it SHOULD verify it and MUST reject the event on verification failure;
+  4. for every recognized KEM tag (`"x-wing"`, `"ml-kem-1024"`), the tag has at least three elements, the third element
+     decodes as standard RFC 4648 base64 with padding to exact key length (`1,216` bytes for `"x-wing"`, `1,568` bytes for
+     `"ml-kem-1024"`), every 12-bit coefficient of the ML-KEM encapsulation key component satisfies the FIPS 203 §7.2
+     modulus check (`< 3329`), and for `"x-wing"` the 32-byte X25519 key component is not all-zero (`0x00 * 32`);
+  5. if the same recognized KEM `<alg>` appears in multiple `kem` or `alg` tags within one `kind 10203` event with
+     conflicting decoded key bytes, the event is malformed and MUST be rejected.
+- **No `kind 0` authority:** A client MUST NEVER trust or use PQ encryption keys mirrored inside `kind 0` profile JSON;
+  only a validated `kind 10203` event is authoritative.
+- **Publish, fetch, replaceable ordering, and rotation:**
+  - An account publishes its signed `kind 10203` event to its `kind 10002` write-capable relay set ("Publish targets and
+    acknowledgements"), confirming acceptance at least one relay before advertising `0xf2e2`, and SHOULD mirror it to its
+    `kind 10050` inbox relays and configured metadata lookup relays.
+  - An inviter fetches `{kinds: [10203], authors: [<recipient_hex>]}` from the recipient's `kind 10002` write-capable
+    relays (and SHOULD query at least two independent relays when available; MAY additionally query metadata lookup
+    relays and the recipient's `kind 10050` relays).
+  - Among valid `kind 10203` events for the recipient: if candidate events carry well-formed unsigned decimal `root_epoch`
+    and `seq` tags (`nostr-pq/v1`; canonical non-negative integers with no sign or leading zeros except `"0"`), the
+    candidate with the numerically highest `(root_epoch, seq)` tuple (`root_epoch` primary, `seq` secondary) wins, and if
+    two distinct valid events share equal `(root_epoch, seq)` with differing tags/content (a key-state fork signal), the
+    sender MUST reject both and treat `kind 10203` lookup as failed without downgrading. Otherwise, NIP-01 replaceable
+    ordering applies (highest `created_at`, with lowest `id` tie-breaking).
+  - On routine KEM rotation (`KEM_k -> KEM_{k+1}`), devices SHOULD retain superseded KEM private keys for a grace window
+    of at least 24 hours (or re-derive prior keys from the master seed) so in-flight Welcomes encrypted to a prior
+    `kem_key_id` still decrypt. On suspected KEM key compromise, devices SHOULD publish a rotated `kind 10203` event
+    immediately and MAY discard the compromised private key without keeping a grace window.
+
+#### Envelope format (`MarmotPqWelcomeWrapV1`)
+
+`MarmotPqWelcomeWrapV1` reuses the outer `kind 1059` NIP-59 event shape unchanged:
+
+- `pubkey`: fresh per-event ephemeral `secp256k1` public key (never reused across events and never the sender's account
+  identity);
+- `created_at`: NIP-59 randomized timestamp;
+- `kind`: `1059`;
+- `tags`: exactly one `["p", <lowercase_hex_recipient_account_pubkey>]` tag and no other tags;
+- `sig`: valid BIP-340 Schnorr signature under the ephemeral `pubkey` over the NIP-01 `id`;
+- `content`: standard RFC 4648 base64 encoding (with padding) of the raw binary `MarmotPqWelcomeWrapV1` structure below.
+
+`MarmotPqWelcomeWrapV1` binary layout (fixed big-endian integers and raw byte slices, no redundant outer length prefix):
+
+```text
+discriminant     uint8          // MUST be 0xf0 (private-use; leaves 0x03..0xef reserved for upstream NIP-44)
+version          uint8          // MUST be 0x01 (MarmotPqWelcomeWrapV1)
+kem_id           uint16         // big-endian IANA HPKE KEM id: 0x647a (X-Wing) or 0x0042 (ML-KEM-1024)
+kem_key_id       opaque[8]      // SHA-256("marmot-pq-kem-id-v1" || u16_be(kem_id) || recipient_kem_pk)[0..8]
+enc              opaque[N_enc]  // fixed HPKE encapsulated key: 1,120 B for 0x647a; 1,568 B for 0x0042
+hpke_ciphertext  opaque[...]    // remaining bytes (>= 115 B): HPKE Base Mode Seal(hpke_aad, raw_nip44)
+```
+
+Minimum decoded binary length of `MarmotPqWelcomeWrapV1` is `12 + N_enc + 99 + 16`: **`1,247` bytes** for `0x647a`
+and **`1,695` bytes** for `0x0042` (because the minimum valid raw NIP-44 v2 payload is `99` bytes and the
+`ChaCha20Poly1305` HPKE AEAD tag is `16` bytes).
+
+Sender encryption steps:
+
+1. Construct the inner `kind 13` seal signed by the sender's account identity (`tags: []`, `content` = NIP-44 v2
+   encryption of the unsigned `kind 444` rumor JSON, omitting `relays` when the target KeyPackage advertises `0xf2e2`).
+2. Encrypt the serialized `kind 13` seal JSON using standard NIP-44 version 2 (including extended length format for
+   plaintexts `>= 65,536` bytes) under `(ephemeral_sk, recipient_secp_pk)` and decode its standard base64 output into
+   the raw binary bytes `raw_nip44` (`raw_nip44[0] == 0x02`, `len(raw_nip44) >= 99`).
+   *(Wrapping `raw_nip44` directly saves ~33% overhead on the Welcome payload compared to double-base64 encoding and keeps
+   the `kind 13` unsealing path compatible with unmodified NIP-46, NIP-55, and NIP-07 signers on receipt.)*
+3. Using RFC 9180 HPKE Base Mode (`draft-ietf-hpke-pq`) with `(kem_id, kdf_id = 0x0002 [HKDF-SHA384], aead_id = 0x0003 [ChaCha20Poly1305])`:
+   - `pk_sha256 = SHA-256(recipient_kem_pk)` (`32` bytes)
+   - `kem_key_id = SHA-256("marmot-pq-kem-id-v1" || u16_be(kem_id) || recipient_kem_pk)[0..8]` (`8` bytes;
+     `"marmot-pq-kem-id-v1"` is 19 ASCII bytes with no null terminator)
+   - `hpke_info` (`125` bytes fixed):
+     `"marmot-pq-welcome-wrap-v1" || 0xf0 || 0x01 || u16_be(kem_id) || ephemeral_pk[32] || recipient_secp_pk[32] || pk_sha256[32]`
+     (`"marmot-pq-welcome-wrap-v1"` is 25 ASCII bytes with no null terminator; `ephemeral_pk` and `recipient_secp_pk` are
+     raw 32-byte x-only `secp256k1` keys)
+   - `(enc, ctx) = SetupBaseS(recipient_kem_pk, hpke_info)` (for `0x647a`, `SetupBaseS` MUST also reject an all-zero
+     X25519 shared secret per RFC 9180 §7.1.1)
+   - `enc_sha256 = SHA-256(enc)` (`32` bytes)
+   - `hpke_aad` (`108` bytes fixed):
+     `0xf0 || 0x01 || u16_be(kem_id) || kem_key_id[8] || ephemeral_pk[32] || recipient_secp_pk[32] || enc_sha256[32]`
+   - `hpke_ciphertext = ctx.Seal(hpke_aad, raw_nip44)`
+4. Set `kind 1059.content` to standard RFC 4648 base64 with padding of
+   `0xf0 || 0x01 || u16_be(kem_id) || kem_key_id || enc || hpke_ciphertext`.
+
+Receiver unwrapping steps:
+
+1. Verify `kind 1059` NIP-01 `id`, `sig`, and exact single `["p", <local_account_hex>]` tag with no extra tags.
+2. Standard-base64-decode `kind 1059.content`. Reject leading `#` legacy payloads. Dispatch on `bytes[0]`:
+   - `0x02`: classical NIP-44 v2 envelope (processed under "[Selection, downgrade resistance, and fallback](#selection-downgrade-resistance-and-fallback)" receiver policy);
+   - `0xf0`: `MarmotPqWelcomeWrapV1` envelope (continue below);
+   - any other byte: drop as an unsupported envelope version.
+3. Verify `bytes[1] == 0x01`, `kem_id` is a locally supported registered KEM (`0x647a` or `0x0042`), and
+   `len(bytes) >= 12 + N_enc + 115`; slice `kem_key_id` (`bytes[4..12]`), `enc` (`bytes[12..12+N_enc]`), and
+   `hpke_ciphertext` (`bytes[12+N_enc..]`).
+4. Locate candidate local KEM keypair(s) matching `(kem_id, kem_key_id)` (checking the current key and any retained
+   grace-period prior keys; `kem_key_id` is a lookup hint only, and `hpke_info` cryptographically binds the full
+   `recipient_kem_pk`).
+5. Compute `hpke_info` and `hpke_aad` from `event.pubkey` (`ephemeral_pk`), local `recipient_secp_pk`, candidate
+   `recipient_kem_pk`, and `enc`, then run `SetupBaseR(enc, skR, hpke_info)` and `ctx.Open(hpke_aad, hpke_ciphertext)`
+   to recover `raw_nip44`.
+6. Verify `len(raw_nip44) >= 99` and `raw_nip44[0] == 0x02` (rejects nested `0xf0` wraps or non-NIP-44 payloads).
+7. Decrypt `raw_nip44` via standard NIP-44 v2 (either locally or by passing `base64(raw_nip44)` and `event.pubkey` to an
+   unmodified NIP-46, NIP-55, or NIP-07 signer) to obtain the `kind 13` seal JSON.
+8. Verify `kind 13` (`kind == 13`, `tags == []`, valid NIP-01 `id` and `sig`), unseal `kind 444`, verify `kind == 444`,
+   absent `sig`, `kind 444.pubkey == kind 13.pubkey`, and tag rules. A `MarmotPqWelcomeWrapV1` payload whose unwrapped
+   rumor has any kind other than `444` MUST be rejected without applying application effects.
+
+**Single generic failure (oracle resistance):** Every failure during steps 2–7 (invalid base64, unsupported header,
+missing `kem_key_id`, KEM decapsulation error, HPKE AEAD mismatch, invalid `raw_nip44[0]`, or NIP-44 MAC/padding
+error) MUST surface one generic transport unwrapping failure without distinguishing sub-causes, and MUST leave all
+KeyPackage state untouched.
+
+**Fixed framing and derivation test vectors** (synthetic deterministic inputs for checking `kem_key_id`, `hpke_info`, and
+`hpke_aad` preimages and hashes independently of KEM encapsulation):
+
+- **Vector 1 (`kem_id = 0x647a`):**
+  - `ephemeral_pk = 11` repeated 32 times (`32` bytes)
+  - `recipient_secp_pk = 22` repeated 32 times (`32` bytes)
+  - `recipient_kem_pk = 01` repeated 1,216 times (`1,216` bytes; synthetic value whose 12-bit coefficients pass `< 3329` and X25519 key is non-zero)
+  - `enc = 02` repeated 1,120 times (`1,120` bytes; synthetic ciphertext fixture)
+  - `SHA-256(recipient_kem_pk) = 5190abd8de618d6e6a84b1b94fb9db5119e3d5e78a3a9aff47f0b6c420809933`
+  - `SHA-256(enc) = 3e98b2a8f4137b1e2bd006a99e6fc4bbd49f52ffebd2da3bbde36adace472270`
+  - `kem_key_id = ff2789ac201cae3d` (`8` bytes)
+  - `12`-byte header = `f001647aff2789ac201cae3d`
+  - `hpke_info` (`125` bytes) `SHA-256 = 0e1e8fa4012b87a06708647838843e044d08678f813212aa365ed482780b9219`
+  - `hpke_aad` (`108` bytes) `SHA-256 = 8f0015a501d231251a7017da9428d2b8c87830c0d2bfe7de9e38bff66651b31e`
+- **Vector 2 (`kem_id = 0x0042`):**
+  - `recipient_kem_pk = 33` repeated 1,568 times (`1,568` bytes; synthetic value whose 12-bit coefficients pass `< 3329`)
+  - `SHA-256(recipient_kem_pk) = 38b99794427d36e84221168f1c734ded34e684bb1ac6b3089a7e64ddf5508277`
+  - `kem_key_id = 63105f10617da500` (`8` bytes)
+
+**Future NIP-44 v3 compatibility:** Discriminant `0xf0` sits in the private-use range, leaving NIP-44 version bytes
+`0x03..0xef` untouched for future upstream NIP-44 standardization (e.g., a native hybrid PQ NIP-44 v3 under
+`nostr-protocol/nips#1971`). Marmot can adopt an upstream NIP-44 v3 format in the future via a new capability marker or
+envelope version without wire collision.
+
+#### Selection, downgrade resistance, and fallback
+
+Before creating an Add Commit (or committing Phase-1 `ReInit` for `kind 463` offers), an inviter checks every selected
+KeyPackage's decoded `LeafNode.capabilities.extensions` for `0xf2e2` and resolves and validates the recipient account's
+`kind 10203` PQ encryption keys:
+
+1. **`0xf2e2` present in KeyPackage AND valid `kind 10203` with a mutually supported KEM (`0x647a` preferred over `0x0042`):**
+   - The inviter MUST wrap the Welcome using `MarmotPqWelcomeWrapV1` and SHOULD omit the `kind 444` `relays` tag.
+   - The inviter MUST NOT downgrade that delivery to classical NIP-44 v2 (`0x02`).
+2. **`0xf2e2` present in KeyPackage AND NO valid compatible `kind 10203` found (missing, withheld, malformed, conflicted fork, or unsupported KEM):**
+   - **Fail closed — NO silent downgrade:** The inviter MUST NOT silently fall back to classical `0x02`.
+   - Before committing, the inviter omits that KeyPackage from the Commit (or aborts the invitation if no eligible
+     KeyPackage remains) and reports an explicit discovery/transport error (`transport_rejected`).
+   - For an already-committed Welcome obligation (or `ReInit` Phase 2), the inviter retains the obligation and retries
+     `kind 10203` resolution across relays rather than sending a downgraded classical `0x02` wrap. A client MAY allow an
+     explicit, non-default user-confirmed classical override only if it clearly warns that Welcome metadata will be exposed
+     to harvest-now-decrypt-later attacks.
+3. **`0xf2e2` absent in KeyPackage AND NO valid `kind 10203`:**
+   - Legacy recipient. Under default transitional policy, the inviter MAY deliver classical NIP-44 v2 (`0x02`, including
+     the `relays` tag). Under a strict PQ-Welcome-required local policy, the inviter MUST exclude the candidate.
+4. **`0xf2e2` absent in KeyPackage AND valid `kind 10203` present:**
+   - Transitional mixed-device account (an upgraded device published `kind 10203`, while an older device's KeyPackage lacks
+     `0xf2e2`), OR a relay is replaying a stale pre-`0xf2e2` KeyPackage in a slot that already upgraded.
+   - To prevent stale-slot downgrade attacks, inviters SHOULD query at least two independent `kind 10002` write-capable
+     relays for `kind 30443` and MUST reject any candidate in slot `(author, kind 30443, d)` whose `created_at` is older
+     than a valid `0xf2e2` candidate observed in the same slot.
+   - If the slot's current valid KeyPackage still genuinely omits `0xf2e2`, under default transitional policy the inviter
+     MAY deliver classical `0x02` (with `relays`) for that non-`0xf2e2` KeyPackage only (never downgrading sibling
+     `0xf2e2` deliveries of the same Commit). Note that any classical `0x02` gift wrap in the account's shared inbox
+     exposes that invitation's metadata (`kind 13.pubkey`, `e`/`i`, `relays`, `ratchet_tree`) to HNDL observers. Under a
+     strict PQ-Welcome-required local policy, the inviter MUST exclude non-`0xf2e2` KeyPackages before committing.
+
+When retrying or repairing a `MarmotPqWelcomeWrapV1` delivery after `kind 10203` rotation, the sender constructs a fresh
+`MarmotPqWelcomeWrapV1` envelope (fresh ephemeral `secp256k1` key, fresh HPKE `enc`, fresh NIP-44 nonce) under the
+recipient's current valid `kind 10203` KEM key while keeping the inner `MLSMessage(mls_welcome)` and any `ratchet_tree`
+`available_until` unchanged.
+
+**Receiver transitional policy:** By default, a `0xf2e2`-capable receiver MUST accept both `MarmotPqWelcomeWrapV1`
+(`0xf0 0x01`) and classical NIP-44 v2 (`0x02`) `kind 444` Welcome deliveries so pre-`0xf2e2` inviters can still invite it.
+Clients MAY offer an opt-in strict PQ-Welcome-only receiver policy that rejects classical `0x02` `kind 444` Welcome
+deliveries; any such refusal applies solely to that delivery per
+[../protocol-core/joining.md#failure-behavior](../protocol-core/joining.md#failure-behavior) (leaving KeyPackages
+untouched so a valid `MarmotPqWelcomeWrapV1` delivery of the same Welcome can still succeed, and never rejecting
+`kinds 452..456` device-pairing gift wraps).
+
+#### Wire size accounting
+
+Wrapping raw NIP-44 v2 bytes in `MarmotPqWelcomeWrapV1` adds exactly `12 + N_enc + 16` raw bytes (`1,148` bytes for
+`0x647a`; `1,596` bytes for `0x0042`), which increases the base64 `kind 1059.content` by **`+1,528` to `+1,532` bytes**
+(`~1.5 KiB`) for `0x647a` (`X-Wing`) or exactly **`+2,128` bytes** (`~2.1 KiB`) for `0x0042` (`ML-KEM-1024`), slightly
+offset by ~`40`–`300` inner bytes saved when omitting `relays`.
+
+Approximate serialized `kind 1059` event sizes for a single-invitee external-ratchet-tree (`0xf2e1`) Welcome across any
+group size:
+
+| Group MLS ciphersuite | Classical `0x02` wrap | `MarmotPqWelcomeWrapV1` (`0x647a` X-Wing) | `MarmotPqWelcomeWrapV1` (`0x0042` ML-KEM-1024) |
+| --- | ---: | ---: | ---: |
+| `0x0001` (classical MLS) | ~4.4 KB | **~6.0 KB** | **~6.6 KB** |
+| `0x0020` (`X-Wing` + `ML-DSA-44`) | ~13.8 KB | **~15.4 KB** | **~16.0 KB** |
+| Future `0x0021` (`ML-DSA-65`) | ~16.4 KB | **~18.0 KB** | **~18.6 KB** |
+| Future `0x0022` (`ML-DSA-87`) | ~19.1 KB | **~20.7 KB** | **~21.3 KB** |
+
+Every single-invitee external-tree `MarmotPqWelcomeWrapV1` Welcome sits well below the `64 KiB` (`65,536`-byte)
+conservative relay threshold. By contrast, published `kind 10203` events vary by profile from ~`2 KB` (`x-wing` only),
+to ~`12.2 KB` (`nips#2434` `ml-kem-1024` + `ml-dsa-87` + `pop`), to ~`42`–`50 KB` (`nips#2566` `slh-dsa-sha2-256s`
+`rootsig` + `x-wing` + hot keys), all comfortably within Marmot's `2 MiB` relay recommendation while still warranting
+multi-relay publication in case restrictive public relays apply smaller per-event limits.
 
 ## Push notification delivery
 
@@ -366,6 +685,11 @@ A Welcome carries the group's ratchet tree, and gift wrapping makes its event ab
 Welcome. Without the extended format, a Welcome for one invitee stops at about 81 members even on a relay that accepts
 the larger event, and a relay that stops at 64 KiB stops it at about 56. With both rules, it fits up to roughly 1,900
 members (measured with blank parent nodes; a populated tree is about 20% larger per member).
+
+`MarmotPqWelcomeWrapV1` wraps raw NIP-44 v2 bytes directly inside HPKE Base Mode encryption (preserving NIP-44 extended
+length prefixes as well as unmodified NIP-46, NIP-55, and NIP-07 signer compatibility on receipt) at an outer size
+overhead of `+1,528` to `+1,532` bytes (`0x647a`) or `+2,128` bytes (`0x0042`). Published `kind 10203` PQ key-state events
+(~`2`–`50` KB depending on attestation profile) also fit comfortably within the `2 MiB` relay size recommendation.
 
 ## KeyPackage publication
 
@@ -526,8 +850,11 @@ kind `10050` list remains the source of its advertised inbox destinations.
 The existing publisher rules give the following preparation sequence:
 
 1. publish a current signed kind `10002` record through metadata lookup paths where intended inviters can retrieve it;
-2. publish each kind `30443` KeyPackage to the resulting write-capable set; and
-3. publish a current signed kind `10050` record through retrievable metadata lookup paths and listen on its advertised
+2. if advertising `0xf2e2` (`MarmotPqWelcomeWrapV1`), publish a valid signed `kind 10203` PQ key-state event to the
+   resulting write-capable set (and mirror to inbox/metadata lookup relays) and confirm acceptance at least one relay
+   before advertising `0xf2e2`;
+3. publish each kind `30443` KeyPackage to the resulting write-capable set; and
+4. publish a current signed kind `10050` record through retrievable metadata lookup paths and listen on its advertised
    inbox set before expecting reliable Welcome delivery.
 
 The corresponding inviter sequence is:
@@ -536,8 +863,12 @@ The corresponding inviter sequence is:
 2. fetch that account's kind `30443` events and its kind `5` deletion requests for kind `30443` from that set, validate
    candidates under [KeyPackages](../foundation/key-packages.md) and "KeyPackage publication" above, drop candidates
    covered by "Slot deletion" above, and select the KeyPackages to add under
-   [KeyPackages](../foundation/key-packages.md) ("Selection and lifecycle"); and
-3. separately retrieve and verify the invitee's kind `10050` metadata, resolve its inbox set, and publish the Welcome
+   [KeyPackages](../foundation/key-packages.md) ("Selection and lifecycle");
+3. for any selected KeyPackage advertising `0xf2e2` (or to verify mixed-device / stale-slot policy), retrieve and
+   validate the invitee's `kind 10203` PQ key-state event from its write-capable set (and optionally metadata lookup or
+   inbox relays) under "[Post-quantum Welcome outer envelope](#post-quantum-welcome-outer-envelope)", failing closed
+   without silent classical downgrade if a `0xf2e2` candidate lacks a valid compatible KEM key; and
+4. separately retrieve and verify the invitee's kind `10050` metadata, resolve its inbox set, and publish the Welcome
    under "Account inbox relays" and "Welcome delivery" above.
 
 The relays from which kind `10002` or kind `10050` metadata is retrieved are metadata lookup locations, not implied
@@ -604,6 +935,9 @@ A Nostr transport client subscribes to:
   inbox relay set;
 - NIP-65 relay lists: kind `10002`, author equal to the account being queried, to discover where that account
   publishes its KeyPackages;
+- PQ key-state events: kind `10203`, author equal to the account being invited, fetched from the account's kind `10002`
+  write-capable relay set (and optionally metadata lookup or kind `10050` inbox relays) to discover and validate its PQ
+  KEM encryption keys;
 - KeyPackage events: kind `30443`, using the account lookup rules defined by
   [../foundation/key-packages.md](../foundation/key-packages.md);
 - KeyPackage slot deletion requests: kind `5`, author equal to the account being queried, fetched from the same
@@ -639,8 +973,9 @@ recorded that no event was ever sent is complete. A rejecting `OK` is not such a
 
 Welcome messages are published to the recipient's inbox relay set ("Account inbox relays" above).
 
-KeyPackage events, KeyPackage slot deletion requests and the backup pointer are published to the account's NIP-65
-(kind `10002`) write-capable relay set defined above.
+KeyPackage events, KeyPackage slot deletion requests, `kind 10203` PQ key-state events, and the backup pointer are
+published to the account's NIP-65 (kind `10002`) write-capable relay set defined above (`kind 10203` SHOULD also be
+mirrored to the account's kind `10050` inbox relays and metadata lookup relays).
 
 Push-notification gift wraps carrying a kind `446` rumor are published to the `relay_hint` values in the selected
 token records for that notification server. If none of those records carries a relay hint, they are published to the
@@ -668,7 +1003,10 @@ set:
 - kind `445` group messages MUST satisfy every envelope, tag, content, and signature rule in "Group message delivery"
   before outer decryption;
 - kind `1059` Welcomes and their kind `444` rumors MUST satisfy every recipient, envelope, tag, content, and signature
-  rule in "Welcome delivery" as each NIP-59 layer is unwrapped;
+  rule in "Welcome delivery" (including "[Post-quantum Welcome outer envelope](#post-quantum-welcome-outer-envelope)"
+  for `0xf0 0x01` wraps and classical NIP-44 v2 `0x02` rules) as each layer is unwrapped;
+- kind `10203` PQ key-state events carry no MLS bytes and are not peeler input; senders and inviters validate them
+  under "[Account PQ encryption key discovery and validation (`kind 10203`)](#account-pq-encryption-key-discovery-and-validation-kind-10203)";
 - kind `30443` KeyPackage events MUST satisfy every outer envelope, tag, content-encoding, and signature rule in
   "KeyPackage publication";
 - kind `1059` gift wraps whose rumors have kinds `452` to `456` MUST satisfy every rule in "Pairing delivery". They
@@ -708,9 +1046,17 @@ Relays see only transport-envelope metadata, never plaintext or MLS secrets:
   message, because commits and proposals never carry it. Tag absence is not conclusive: the tag is a `SHOULD`, and an
   application message omits it when the exact expiry is unrepresentable. The MLS message is encrypted under the
   per-epoch group-event key.
-- Welcomes are NIP-59 gift wraps addressed to the invitee's account public key; the inbox address is the deliberate
-  account-addressing exception ([../foundation/identity.md](../foundation/identity.md)). The gift wrap and seal hide the
-  sender and the inner `kind 444` rumor.
+- Welcomes are `kind 1059` gift wraps addressed to the invitee's account public key; the inbox address is the deliberate
+  account-addressing exception ([../foundation/identity.md](../foundation/identity.md)). Relays always observe the
+  recipient `p` tag, ephemeral wrap `pubkey`, randomized `created_at`, and padded event size. Under classical NIP-44 v2
+  (`0x02`) wrapping, the inner `kind 13` seal pubkey, consumed KeyPackage `e` / `i` tag, `relays` tag, and `ratchet_tree`
+  reference remain exposed to a future quantum adversary that records the wrap and breaks `secp256k1`. Under
+  `MarmotPqWelcomeWrapV1` (`0xf0 0x01`, `0xf2e2`), the `kind 13` seal pubkey, `e` / `i` tag, and `ratchet_tree` tag stay
+  protected against harvest-now-decrypt-later observers, and omitting `relays` keeps group relay lists solely inside
+  MLS-encrypted `GroupInfo` (`0x8004`); relays still see the `0xf0` leading byte, 2-byte `kem_id`, 8-byte `kem_key_id`,
+  and constant `+1,528`–`+1,532 B` (`0x647a`) / `+2,128 B` (`0x0042`) outer size overhead, while public `kind 10203` events
+  expose the account's PQ KEM key(s) and migration posture (`0xf2e2` in `kind 30443` also exposes client support). On a
+  mixed-device account, any classical `0x02` wrap sent to an unupgraded device still exposes that invitation's metadata.
 - Pairing messages are NIP-59 gift wraps addressed to the account that sent them. Relays see a burst of gift wraps to
   the account while a pairing session runs, as they would for Welcomes, and the size of each. NIP-44 padding rounds
   the sizes up, but they may still reveal which kind of pairing message each one carries.

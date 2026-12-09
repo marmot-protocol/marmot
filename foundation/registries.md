@@ -92,6 +92,7 @@ added to this table before emission on the wire.
 | `0xf2d2`       | `marmot.feature.agent_text_stream_quic.send.v1`    | [doc](../app-components/agent-text-stream-quic-v1.md)    |
 | `0xf2d4`       | `marmot.feature.agent_text_stream_quic.fanout.v1`  | [doc](../app-components/agent-text-stream-quic-v1.md)    |
 | `0xf2e1`       | `marmot.feature.ratchet_tree_reference.v1`      | [doc](../features/ratchet-tree-reference.md)                |
+| `0xf2e2`       | `marmot.transport.nostr.pq_welcome_envelope.v1` | [doc](../transports/nostr.md#post-quantum-welcome-outer-envelope) |
 | `0xf2f1`       | `marmot.account-identity-proof.v1`              | [doc](./account-identity-proof-v1.md)                       |
 
 `0xf2d3` is intentionally unassigned and has no reserved meaning. A future use MUST claim it in this registry before
@@ -114,6 +115,13 @@ extension bodies.
 can join from a ratchet tree reference ([../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md));
 it is never emitted as an extension body.
 
+`0xf2e2` is a per-KeyPackage capability marker only; it defines no extension body and MUST NEVER be emitted as a
+LeafNode, GroupContext, KeyPackage, or GroupInfo extension body. A Nostr client lists it in
+`KeyPackage.leaf_node.capabilities.extensions` when the device can unwrap hybrid post-quantum Welcome outer envelopes
+(`MarmotPqWelcomeWrapV1`), holds or can invoke decapsulation with the private PQ encryption key matching the account's
+published `kind 10203` event, and accepts `kind 444` Welcome rumors with an omitted `relays` tag (reading canonical
+group relays from MLS-encrypted `GroupInfo` `0x8004`). It is never a group requirement.
+
 `0xf2f1` is the superseded v1 account-identity-proof extension. It is not required or emitted by the current profile;
 component id `0x8009` replaces it. It remains registered so the legacy wire value is never reassigned.
 
@@ -129,8 +137,10 @@ this table only names the value and points at the owner.
 The table includes Marmot-allocated kinds and standard app-event kinds to which Marmot assigns an inner payload meaning.
 Standard transport kinds that the Nostr binding reuses unchanged — kind `1059` (NIP-59 gift wrap), kind `13` (NIP-59
 seal), kind `5` (NIP-09 deletion request, for KeyPackage slot deletion), kind `10002` (NIP-65 relay list), kind
-`10050` (NIP-17 DM inbox relay list), and kind `30078` (NIP-78 application data, for the backup pointer) — remain
-defined in [../transports/nostr.md](../transports/nostr.md).
+`10050` (NIP-17 DM inbox relay list), kind `30078` (NIP-78 application data, for the backup pointer), and provisional
+upstream kind `10203` (Nostr post-quantum key-state / PQ identity keys event, per `nostr-protocol/nips#2434` and
+`nostr-protocol/nips#2566`, used for Welcome outer-envelope KEM key discovery) — remain defined in
+[../transports/nostr.md](../transports/nostr.md).
 
 | Kind    | Name                                | Layer                               | Document                                                |
 | ------- | ----------------------------------- | ----------------------------------- | ------------------------------------------------------- |

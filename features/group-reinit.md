@@ -149,7 +149,11 @@ Validation and retention rules for every member/admin processing a `kind 463` of
 - `primary_creator` delivers each non-creator leaf's Epoch-1 `G_new` `Welcome` via a NIP-59 gift-wrapped `kind 444`
   rumor addressed to that leaf's `BasicCredential.identity` carrying an `i` tag (`lowercase-hex(KeyPackageRef)` — never an
   `e` tag), adding a `ratchet_tree` tag when required by the 64 KiB threshold in
-  [../transports/nostr.md#welcome-delivery](../transports/nostr.md#welcome-delivery).
+  [../transports/nostr.md#welcome-delivery](../transports/nostr.md#welcome-delivery). When a leaf's `kind 463`
+  `KeyPackage` advertises capability marker `0xf2e2`, `primary_creator` follows
+  [../transports/nostr.md#post-quantum-welcome-outer-envelope](../transports/nostr.md#post-quantum-welcome-outer-envelope),
+  pre-fetching and validating the recipient's `kind 10203` PQ encryption keys before committing Phase-1 `ReInit` and
+  holding/retrying rather than silently downgrading to classical `0x02` if `kind 10203` is transiently unavailable.
 - `ReInit` and non-`ReInit` `Welcome` deferral and successor-id guard rules, `accepted_reinit_welcomes` deduplication,
   transferring consumed `LeafNode` private keys into active `G_new` state while deleting `init_key`, unused `G_old`
   offer private keys, and `resumption_psk_secret`, and the predecessor abandonment deadline (including user-dismissed

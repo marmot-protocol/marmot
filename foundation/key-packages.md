@@ -76,6 +76,11 @@ reads the marker from the decoded KeyPackage, not from a transport tag, and send
 lists it ([../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md)). The marker is not a group
 requirement.
 
+A transport binding MAY similarly define a per-KeyPackage capability marker in `LeafNode.capabilities.extensions`
+(never emitted as an extension body and not a group requirement) to negotiate transport-specific Welcome delivery
+capabilities, read from the decoded KeyPackage rather than from untrusted transport tags
+([registries.md](./registries.md#marmot-custom-mls-extension-types)).
+
 A member can join only if its KeyPackage advertises support for every MLS primitive, app component, and component-owned
 role capability the group requires. For example, many existing groups require the retired agent text stream component
 and its `receive` role, which clients keep advertising for that reason
