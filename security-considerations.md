@@ -88,15 +88,7 @@ leaf `SignWithLabel` (`ML-DSA-44` under `0x0020`, coordinating with `0x8011` in
 [#538](https://github.com/marmot-protocol/marmot/issues/538)) with `0x8013` leaf-instance binding, while draft
 `marmot.member.account-identity-proof.v3` (`0x8011`, [account proof v3](app-components/account-identity-proof-v3.md))
 hardens account-to-leaf binding by adding a Pure FIPS 204 `ML-DSA-44` signature alongside the `secp256k1` `kind 490`
-signature:
-
-- `0x8011` protects existing `npub1...` accounts against live `secp256k1` leaf forgery ONLY when peers locally pin each
-  account's `ML-DSA-44` public key (`account_identity -> pq_pubkey`) upon pre-compromise contact.
-- Pre-compromise pinning blocks both mismatched `0x8011` keys and `0x8009`-only classical downgrades on `KeyPackage`s
-  and any leaf in an external `Welcome`'s ratchet tree at admission (or holds them for explicit out-of-band
-  confirmation), while deterministic MLS `Commit` validation avoids relay or local-pin dependencies (preserving G4
-  convergence) and surfaces a high-severity key-substitution / PQ-downgrade alert when an `Add`, `Update`, or
-  `UpdatePath` changes or drops `pq_pubkey` ([SC-088](#sc-088)).
+signature under pre-compromise peer pinning ([SC-088](#sc-088)).
 
 Outer NIP-59 Welcome and push-trigger envelopes ([#539](https://github.com/marmot-protocol/marmot/issues/539)),
 `marmot-push-v1` coexistence, `0x8009` classical account proofs, and the MLS ciphersuite layer of `0x0001` groups (a
@@ -2257,14 +2249,17 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   (`account_identity -> pq_pubkey`) at KeyPackage selection and across all leaves in external Welcome ratchet trees
   (rejecting or holding both mismatched PQ keys and `0x8009`-only downgrades pending out-of-band confirmation), and keep
   MLS Commit validation purely deterministic over MLS bytes while surfacing a high-severity key-substitution /
-  PQ-downgrade alert on conflicting or `0x8011`-omitting `Add`, `Update`, or `UpdatePath` leaves so an active admin can
-  remove the suspect leaf.
+  PQ-downgrade alert on conflicting `Add` / `Update` / `UpdatePath` leaves, newly added `0x8009`-only leaves for a
+  pinned account, or replacements dropping `0x8011` from a leaf that carried it, so an active admin can remove the suspect
+  leaf.
 - **Residual risk:** A peer with no prior pre-compromise pin for an `npub1...` account cannot distinguish a genuine
-  first-contact `ML-DSA-44` key from one forged after `secp256k1` falls; total account device loss without an exported
-  key or 256-bit seed causes a legitimate PQ key change that requires out-of-band confirmation before updating peer pins;
-  and an in-group Commit introducing a mismatched `pq_pubkey` or `0x8009`-only leaf relies on high-severity alerting
-  and active-admin removal rather than automatic MLS rejection. Deriving the `ML-DSA-44` key from raw `nsec` instead of
-  the independent key-derivation rule in
+  first-contact `ML-DSA-44` key from one forged after `secp256k1` falls; during migration from `0x8009` to `0x8011`,
+  external Welcomes for legacy `{0x8009}` groups containing an un-upgraded leaf of an already-pinned contact trigger
+  expected out-of-band confirmation prompts until those leaves carry `0x8011`; total account device loss without an
+  exported key or 256-bit seed causes a legitimate PQ key change that requires out-of-band confirmation before updating
+  peer pins; and an in-group Commit introducing a mismatched `pq_pubkey` or `0x8009`-only downgrade relies on
+  high-severity alerting and active-admin removal rather than automatic MLS rejection. Deriving the `ML-DSA-44` key from
+  raw `nsec` instead of the independent key-derivation rule in
   [Account proof v3](app-components/account-identity-proof-v3.md#key-management-production-and-reuse) provides zero
   post-quantum security.
 - **Normative owners:** [Identity](foundation/identity.md#account-identity-proof),
@@ -2275,8 +2270,9 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 - **Verification status:** Unverified — candidate check: test rejection of `3,836`-byte length mismatches,
   `signer_pubkey` / `created_at` mismatches, invalid Pure `ML-DSA-44` `sigDecode` encodings, `0x8011` removal or
   `ReInit` downgrade refusal, pre-compromise pin conflict AND `0x8009`-only downgrade blocking at KeyPackage and
-  Welcome ratchet-tree selection, and deterministic Commit convergence with alert surfacing on conflicting or
-  `0x8011`-omitting `Add` and `Update` / `UpdatePath` leaves.
+  Welcome ratchet-tree selection, and deterministic Commit convergence with alert surfacing on conflicting `Add` /
+  `Update` / `UpdatePath` leaves, newly added `0x8009`-only leaves, and replacements dropping `0x8011` (without
+  false alerts on routine updates of un-upgraded legacy leaves).
 
 ## Questions for maintainer review
 

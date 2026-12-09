@@ -34,18 +34,18 @@ Do:
 - Register draft LeafNode component `0x8011` (`marmot.member.account-identity-proof.v3`) and local-only signing event
   kind `490` using a fixed `3,836`-byte payload (`104`-byte `MarmotAuthorizationProof` + `1,312`-byte FIPS 204
   `ML-DSA-44` public key + `2,420`-byte Pure `ML-DSA-44` signature over `AccountIdentityProofV3TBS`).
-- Support `0x8011` alongside `0x8009` on KeyPackages and pre-activation group leaves (`v3`-only groups MAY omit
-  `0x8009` once upgraded), scope `v2` / `ReInit` `0x8009` leaf checks cleanly so `{0x8011}`-only groups do not fail
-  `0x8009` validation, forbid deriving `ML-DSA-44` keys from raw `nsec`, and encourage linked devices to share one
-  account-level `ML-DSA-44` keypair.
+- Keep `0x8009` on every KeyPackage with `v3`-capable clients adding `0x8011`, allow replacement leaves in `{0x8011}`-only
+  groups to omit `0x8009` data while continuing to advertise `0x8009` support, scope `v2` / `ReInit` `0x8009` leaf
+  checks cleanly so `{0x8011}`-only groups do not fail `0x8009` validation, forbid deriving `ML-DSA-44` keys from raw
+  `nsec`, and encourage linked devices to share one account-level `ML-DSA-44` keypair.
 - Require at least one of `{0x8009, 0x8011}` in every group's `GroupContext` (`{0x8011}` without `0x8009` when the creator
   and all initial invitees advertise and carry `0x8011`), enforce `0x8011` anti-downgrade across epochs and `ReInit`,
   and update `kind 30443` `app_components` tag guidance for `0x8011`.
 - Enforce pre-compromise peer pinning (`account_identity -> pq_pubkey`) at KeyPackage selection and across every leaf in
   incoming external Welcome ratchet trees (rejecting or holding both mismatched PQ keys and `0x8009`-only downgrades
   for out-of-band confirmation) while keeping MLS Commit validation deterministic over MLS bytes and surfacing
-  high-severity key-substitution / PQ-downgrade alerts on conflicting or `0x8011`-omitting `Add` and
-  `Update`/`UpdatePath` leaves.
+  high-severity key-substitution / PQ-downgrade alerts on conflicting leaves, newly added `0x8009`-only leaves for a
+  pinned account, or replacements dropping `0x8011`.
 
 ## 2026-12-09: Push Notifications v2 (marmot-push-v2) with hybrid KEM, MLS leaf proofs, and leaf-instance binding (draft)
 

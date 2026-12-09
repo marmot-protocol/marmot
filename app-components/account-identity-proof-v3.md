@@ -108,10 +108,11 @@ hedged (randomized) signing per FIPS 204 by default; verifiers MUST NOT require 
 - **Timestamps:** A producer sets `classical_proof.created_at` to its local current Unix time in whole seconds
   (`1..2^53 - 1`). Proofs have no receiver-side wall-clock expiration.
 - **Coexistence and `{0x8011}`-only leaves:** A `v3`-capable client emits BOTH `LeafNode[0x8009]` and
-  `LeafNode[0x8011]` (and advertises both ids in `app_components`) on its published KeyPackages and pre-activation leaves
-  so it remains compatible with `0x8009`-only groups while signaling readiness for `0x8011` activation. Once a group
-  requires `{0x8011}` without `0x8009`, newly added or replacement member leaves inside that group MAY omit `0x8009`
-  (if a leaf in that group still carries `0x8009`, such as an added KeyPackage, its `0x8009` entry MUST still validate).
+  `LeafNode[0x8011]` (and advertises both ids in `app_components`) on all KeyPackages and on leaves in
+  `0x8009`-required groups so it remains compatible with `0x8009`-only groups while signaling readiness for `0x8011`
+  activation. Once a group requires `{0x8011}` without `0x8009`, replacement member leaves (`Update` / `UpdatePath`)
+  MAY omit the `0x8009` component data entry while continuing to advertise `0x8009` in `app_components` (and if any leaf
+  in that group still carries a `0x8009` data entry, such as an added KeyPackage, that entry MUST still validate).
 - **Proof reuse:** The same `AccountIdentityProofV3` bytes MAY be reused across KeyPackages or leaves only while every
   signed input (`signer_pubkey`, `created_at`, `ciphersuite`, `signature_scheme`, `mls_signature_key`, and `pq_pubkey`)
   remains byte-for-byte identical. A new leaf key, ciphersuite, or post-quantum key requires a new proof.
@@ -204,11 +205,14 @@ pre-compromise contact (for example, an existing group leaf or previously verifi
   (a) carries a `0x8011` proof whose `pq_pubkey` differs from the local pin, OR (b) **omits `0x8011` (`0x8009`-only
   classical downgrade)**, the client MUST reject it or hold it pending explicit out-of-band user confirmation (such as
   after total device loss without a backup or key export) before accepting it or updating the pin.
-- **Intra-group Commit conflict handling:** If a deterministically valid MLS `Commit` adds (`Add`) or replaces (`Update`
-  or Commit `UpdatePath`) a leaf for a pinned account whose `LeafNode[0x8011]` carries a `pq_pubkey` conflicting with
-  the local pin OR omits `0x8011` (inside a `{0x8009}` group not yet requiring `0x8011`), the member still applies the
-  `Commit` (preserving G4 convergence) and MUST surface a high-severity key-substitution / PQ-downgrade alert naming the
-  conflicting leaf and account so an active admin can remove the suspect leaf.
+- **Intra-group Commit conflict handling:** If a deterministically valid MLS `Commit` (a) adds (`Add`) or replaces
+  (`Update` or Commit `UpdatePath`) a leaf for a pinned account carrying a `LeafNode[0x8011]` whose `pq_pubkey` differs
+  from the local pin, or (b) inside a `{0x8009}` group not yet requiring `0x8011`, adds (`Add`) a `0x8009`-only leaf
+  for a pinned account or replaces (`Update` or `UpdatePath`) a leaf that previously carried `LeafNode[0x8011]` with one
+  omitting `0x8011`, the member still applies the `Commit` (preserving G4 convergence) and MUST surface a high-severity
+  key-substitution / PQ-downgrade alert naming the conflicting leaf and account so an active admin can remove the suspect
+  leaf. Routine updates by a pre-existing un-upgraded leaf that never carried `0x8011` in a `{0x8009}` group do not
+  raise a new downgrade alert.
 
 ## Test vectors
 
