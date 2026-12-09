@@ -92,19 +92,6 @@ suites (such as `MLS_192_MLKEM768_AES256GCM_SHA384_MLDSA65` / `0x0021` and
 `MLS_256_MLKEM1024_AES256GCM_SHA384_MLDSA87` / `0x0022`) are not registered as active Marmot suites yet and MUST be
 added to this table before emission on the wire.
 
-## Post-quantum account signature algorithms
-
-Registered `uint16 PqSignatureAlgorithm` identifiers for post-quantum account authorization proofs
-([authorization-proofs.md](./authorization-proofs.md#post-quantum-authorization-proofs) and
-[account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md)):
-
-| Algorithm id | Name | Standard | Public key bytes | Signature bytes | Mode & context | Status |
-| --- | --- | --- | ---: | ---: | --- | --- |
-| `0x0001` | `ml-dsa-44` | FIPS 204 (Pure ML-DSA-44) | `1,312` | `2,420` | Pure, required non-empty `ctx` (`1..255` B) | `REQUIRED` (draft under `0x8011`) |
-
-Algorithm id `0x0000` is reserved and invalid, and `0x0002`–`0xffff` are unassigned for future registration. Future
-algorithm ids MUST NOT be emitted under `0x8011` without explicit capability negotiation or a new component id.
-
 ## Marmot custom MLS extension types
 
 | Extension type | Name                                            | Document                                                    |

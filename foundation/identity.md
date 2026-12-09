@@ -50,14 +50,16 @@ says which Marmot account that leaf belongs to.
 
 ## Account identity proof
 
-Every Marmot member LeafNode MUST carry `marmot.member.account-identity-proof.v2`, a LeafNode application component
-that proves the account named by the `BasicCredential` authorized the leaf's MLS signature public key.
+Every Marmot member LeafNode MUST carry the group's required account identity proof component(s) —
+`marmot.member.account-identity-proof.v2` (`0x8009`), draft `marmot.member.account-identity-proof.v3` (`0x8011`), or
+both — proving that the account named by the `BasicCredential` authorized the leaf's MLS signature public key.
 
-Clients MUST reject a member leaf or KeyPackage if the proof is missing, malformed, does not match the credential
-identity, does not match the MLS leaf signature key, or does not verify under the account identity.
+Clients MUST reject a member leaf or KeyPackage if a required proof is missing, malformed, does not match the
+credential identity, does not match the MLS leaf signature key, or does not verify under the account keys.
 
 The component bytes, local Nostr signing event, capability rules, and validation requirements are defined in
-[../app-components/account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md).
+[../app-components/account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md) and
+[../app-components/account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md).
 
 ## KeyPackages
 

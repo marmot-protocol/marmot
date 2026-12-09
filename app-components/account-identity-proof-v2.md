@@ -90,7 +90,8 @@ authority.
 
 ## Negotiation and presence
 
-Every Marmot KeyPackage and every current Marmot member LeafNode MUST:
+Every Marmot KeyPackage targeting `0x8009`-compatible groups, and every current Marmot member LeafNode in a group whose
+`GroupContext` requires `0x8009`, MUST:
 
 - advertise component id `0x8009` in its LeafNode `app_components` support list; and
 - contain exactly one `0x8009` component data entry in that LeafNode's `app_data_dictionary`.
@@ -98,7 +99,8 @@ Every Marmot KeyPackage and every current Marmot member LeafNode MUST:
 Every Marmot GroupContext MUST require component id `0x8009` in its `app_components` required-component list unless the
 group instead requires `marmot.member.account-identity-proof.v3` (`0x8011`,
 [account-identity-proof-v3.md](./account-identity-proof-v3.md)) without `0x8009`. A support list entry does not
-substitute for the required proof data entry.
+substitute for the required proof data entry. In a group requiring `0x8011` without `0x8009`, newly added or replacement
+member leaves MAY omit `0x8009`.
 
 ## Lifecycle, authorization, and removal
 
@@ -111,18 +113,23 @@ leaf still requires the membership authorization defined by the applicable join 
 
 An existing member may replace this component only as part of an MLS-authenticated replacement of its own LeafNode.
 The replacement leaf's `BasicCredential.identity` MUST equal the member's prior account identity. It MUST contain a
-valid proof for the replacement leaf signature key and other signed inputs. A change of account identity is not a
-self-update; it requires removing the old membership and separately authorizing a new membership.
+valid proof for the replacement leaf signature key and other signed inputs whenever `0x8009` is carried or required. A
+change of account identity is not a self-update; it requires removing the old membership and separately authorizing a
+new membership.
 
-Component id `0x8009` and its data MUST NOT be removed from a non-blank Marmot member leaf. The data disappears only
-when the member leaf itself is removed from the tree.
+While the group requires `0x8009`, component id `0x8009` and its data MUST NOT be removed from a non-blank Marmot member
+leaf; the data disappears only when the member leaf itself is removed from the tree (or on a replacement leaf once `0x8009`
+has been replaced by `0x8011` in `GroupContext`).
 
 ## Validation
 
-A client MUST reject a KeyPackage, proposed LeafNode, resulting group state, or received group member leaf if:
+When `0x8009` is required by the group (or when validating a KeyPackage for a `0x8009`-compatible group), and whenever a
+`0x8009` entry or support-list advertisement appears on any LeafNode, a client MUST reject the KeyPackage, proposed
+LeafNode, resulting group state, or received group member leaf if:
 
-- component id `0x8009` is absent from the LeafNode's support list;
-- the LeafNode has no `0x8009` component data entry or has more than one such dictionary entry;
+- component id `0x8009` is required and absent from the LeafNode's support list, or `0x8009` appears in one of the
+  LeafNode's support list / `app_data_dictionary` without the other;
+- the LeafNode has more than one `0x8009` dictionary entry, or is missing `0x8009` while `0x8009` is required;
 - the component appears at an invalid location;
 - the component data is not exactly one valid `MarmotAuthorizationProof`;
 - `proof.signer_pubkey` is not exactly equal to the 32-byte `BasicCredential.identity`;

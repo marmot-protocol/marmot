@@ -16,7 +16,8 @@ speculative fields inside `0x8011`.
 - Component id: `0x8011`
 - Name: `marmot.member.account-identity-proof.v3`
 - Local classical signing event kind: `490` (signing template only; MUST NOT be published to relays)
-- Post-quantum signing context: `"marmot.account-identity-proof.v3"` (32 ASCII bytes)
+- Post-quantum signature algorithm: FIPS 204 Pure `ML-DSA-44` (`1,312`-byte public key, `2,420`-byte signature) with
+  context string `ctx = "marmot.account-identity-proof.v3"` (32 ASCII bytes)
 - Valid component location: the `app_data_dictionary` in an MLS `LeafNode`, including the `LeafNode` embedded in a
   `KeyPackage`
 
@@ -26,25 +27,17 @@ The component is invalid in a `GroupContext`, KeyPackage-level dictionary, `Grou
 ## Component data
 
 Using the Marmot binary profile in [../foundation/canonical-encoding.md](../foundation/canonical-encoding.md), the
-`0x8011` component payload is exactly one `AccountIdentityProofV3`:
+`0x8011` component payload is fixed-width (exactly `3,836` bytes) with one `AccountIdentityProofV3`:
 
 ```text
 struct {
   MarmotAuthorizationProof classical_proof;   // 104 bytes, local kind 490 (secp256k1 BIP-340)
-  MarmotPqAuthorizationProof pq_proof;        // Pure FIPS 204 signature over AccountIdentityProofV3TBS
+  opaque pq_pubkey[1312];                     // FIPS 204 ML-DSA-44 verification key
+  opaque pq_signature[2420];                  // Pure FIPS 204 ML-DSA-44 signature
 } AccountIdentityProofV3;
 ```
 
-Define the post-quantum key fingerprint helper:
-
-```text
-pq_key_fingerprint(pq_sig_alg, pq_pubkey) =
-  SHA-256(
-    ASCII("marmot.pq-key-fingerprint.v1") || 0x00 ||
-    u16_be(pq_sig_alg) ||
-    quic_varint(byte_length(pq_pubkey)) || pq_pubkey
-  )
-```
+Define the shorthand digest `pq_pubkey_hash = SHA-256(pq_pubkey)` (`32` bytes).
 
 ## Signing inputs
 
@@ -52,8 +45,8 @@ pq_key_fingerprint(pq_sig_alg, pq_pubkey) =
 
 `classical_proof` uses the 104-byte `MarmotAuthorizationProof` envelope and validation rules in
 [../foundation/authorization-proofs.md](../foundation/authorization-proofs.md#common-proof-envelope).
-`classical_proof.signer_pubkey` MUST equal `pq_proof.signer_pubkey` and the leaf's 32-byte `BasicCredential.identity`
-(a valid x-only `secp256k1` public key), and `classical_proof.created_at` MUST equal `pq_proof.created_at`.
+`classical_proof.signer_pubkey` MUST equal the leaf's 32-byte `BasicCredential.identity` (a valid x-only `secp256k1`
+public key).
 
 To create or validate `classical_proof`, construct this exact local-only Nostr event:
 
@@ -67,20 +60,17 @@ tags       = [
   ["ciphersuite", ciphersuite_hex],
   ["signature_scheme", signature_scheme_hex],
   ["mls_signature_key", mls_signature_key_hex],
-  ["pq_sig_alg", pq_sig_alg_hex],
-  ["pq_key_fingerprint", pq_key_fingerprint_hex]
+  ["pq_pubkey_hash", pq_pubkey_hash_hex]
 ]
 content    = "Authorize this MLS leaf key and post-quantum key for my Marmot account"
 ```
 
 Where:
 
-- `ciphersuite_hex`, `signature_scheme_hex`, and `pq_sig_alg_hex` are `0x` followed by exactly four lowercase
-  hexadecimal digits;
+- `ciphersuite_hex` and `signature_scheme_hex` are `0x` followed by exactly four lowercase hexadecimal digits;
 - `mls_signature_key_hex` is the exact contents of the LeafNode `signature_key` vector (excluding its TLS length prefix)
   encoded as lowercase hexadecimal with no prefix;
-- `pq_key_fingerprint_hex` is the 64 lowercase hexadecimal characters of
-  `pq_key_fingerprint(pq_proof.pq_sig_alg, pq_proof.pq_pubkey)`.
+- `pq_pubkey_hash_hex` is the 64 lowercase hexadecimal characters of `SHA-256(pq_pubkey)`.
 
 The applicable ciphersuite is the `KeyPackage` ciphersuite when validating a `KeyPackage` and the group's ciphersuite
 when validating a group member `LeafNode`. The tags MUST appear exactly once and in the exact order shown, with no
@@ -88,53 +78,43 @@ additional tags. Kind `490` is a signing template only and MUST NOT be published
 
 ### Post-quantum TBS (`AccountIdentityProofV3TBS`)
 
-`pq_proof` uses `MarmotPqAuthorizationProof`
-([../foundation/authorization-proofs.md#post-quantum-authorization-proofs](../foundation/authorization-proofs.md#post-quantum-authorization-proofs)).
-`pq_proof.pq_signature` MUST verify as a **Pure** FIPS 204 signature under `(pq_proof.pq_sig_alg, pq_proof.pq_pubkey)`
-with context string `ctx = "marmot.account-identity-proof.v3"` over the canonical binary serialization of:
+`pq_signature` MUST verify as a **Pure** FIPS 204 `ML-DSA-44` signature (NEVER pre-hash `HashML-DSA`, enforcing full
+FIPS 204 canonical `sigDecode` including `HintBitUnpack` ordering and zero padding) under `pq_pubkey` with context
+string `ctx = "marmot.account-identity-proof.v3"` over the canonical binary serialization of:
 
 ```text
 struct {
-  opaque signer_pubkey[32];
-  uint64 created_at;
-  uint16 ciphersuite;
-  uint16 signature_scheme;
-  opaque mls_signature_key<1..8192>;
-  PqSignatureAlgorithm pq_sig_alg;
-  opaque pq_key_fingerprint[32];
+  opaque signer_pubkey[32];                 // MUST equal classical_proof.signer_pubkey and BasicCredential.identity
+  uint64 created_at;                        // MUST equal classical_proof.created_at (1..2^53 - 1)
+  uint16 ciphersuite;                       // 16-bit MLS ciphersuite of the validated KeyPackage or group
+  uint16 signature_scheme;                  // that ciphersuite's 16-bit MLS signature scheme
+  opaque mls_signature_key<1..8192>;        // exact LeafNode.signature_key bytes (no TLS length prefix)
+  opaque pq_pubkey_hash[32];                // SHA-256(pq_pubkey)
 } AccountIdentityProofV3TBS;
 ```
 
-Field rules:
-
-- `signer_pubkey`: MUST equal `pq_proof.signer_pubkey`, `classical_proof.signer_pubkey`, and `BasicCredential.identity`.
-- `created_at`: MUST equal `pq_proof.created_at` and `classical_proof.created_at` (`1..2^53 - 1`).
-- `ciphersuite`: the 16-bit MLS ciphersuite of the validated `KeyPackage` or group.
-- `signature_scheme`: that ciphersuite's 16-bit MLS signature scheme.
-- `mls_signature_key`: the exact `LeafNode.signature_key` byte vector (excluding its MLS TLS length prefix), verified to
-  be valid for `ciphersuite` before constructing `AccountIdentityProofV3TBS`.
-- `pq_sig_alg`: MUST equal `pq_proof.pq_sig_alg` and be registered in
-  [../foundation/registries.md#post-quantum-account-signature-algorithms](../foundation/registries.md#post-quantum-account-signature-algorithms)
-  (currently `0x0001` `ml-dsa-44`).
-- `pq_key_fingerprint`: MUST equal `pq_key_fingerprint(pq_sig_alg, pq_proof.pq_pubkey)`.
+`mls_signature_key` MUST be valid for `ciphersuite` before constructing `AccountIdentityProofV3TBS`. Signers SHOULD use
+hedged (randomized) signing per FIPS 204 by default; verifiers MUST NOT require deterministic signatures.
 
 ## Key management, production, and reuse
 
-- **Key-derivation independence:** A client MUST NOT derive an account's post-quantum signing key (`pq_proof`) from a
-  classical `secp256k1` private key (`nsec`). An adversary who recovers `nsec` from `npub` could run the same derivation
-  and forge post-quantum proofs. Keys MUST be derived either as independent one-way siblings from a seed with at least
-  256 bits of entropy (such as a 24-word mnemonic) or from a 256-bit or larger CSPRNG.
-- **Multi-device consistency:** Linked devices of the same account SHOULD share one account-level post-quantum signing
+- **Key-derivation independence:** A client MUST NOT derive an account's `ML-DSA-44` signing key from a classical
+  `secp256k1` private key (`nsec`). An adversary who recovers `nsec` from `npub` could run the same derivation and forge
+  post-quantum proofs. Keys MUST be derived either as independent one-way siblings from a seed with at least 256 bits of
+  entropy (such as a 24-word mnemonic) or generated from a 256-bit or larger CSPRNG.
+- **Multi-device consistency:** Linked devices of the same account SHOULD share one account-level `ML-DSA-44` signing
   keypair (derived independently from a shared 256-bit seed or transferred over a post-quantum-authenticated device-linking
   or device-group channel) so peers observe one stable post-quantum public key per `npub`.
-- **Timestamps:** A producer MUST set both `classical_proof.created_at` and `pq_proof.created_at` to the same local
-  current Unix time in whole seconds (`1..2^53 - 1`). Proofs have no receiver-side wall-clock expiration.
-- **Coexistence on KeyPackages and pre-activation leaves:** A `v3`-capable client emits BOTH `LeafNode[0x8009]` and
-  `LeafNode[0x8011]` (and advertises both ids in `app_components`) on its KeyPackages and pre-activation group leaves so
-  it stays compatible with `0x8009`-only groups while signaling readiness for `0x8011` activation.
+- **Timestamps:** A producer sets `classical_proof.created_at` to its local current Unix time in whole seconds
+  (`1..2^53 - 1`). Proofs have no receiver-side wall-clock expiration.
+- **Coexistence and `{0x8011}`-only leaves:** A `v3`-capable client emits BOTH `LeafNode[0x8009]` and
+  `LeafNode[0x8011]` (and advertises both ids in `app_components`) on its published KeyPackages and pre-activation leaves
+  so it remains compatible with `0x8009`-only groups while signaling readiness for `0x8011` activation. Once a group
+  requires `{0x8011}` without `0x8009`, newly added or replacement member leaves inside that group MAY omit `0x8009`
+  (if a leaf in that group still carries `0x8009`, such as an added KeyPackage, its `0x8009` entry MUST still validate).
 - **Proof reuse:** The same `AccountIdentityProofV3` bytes MAY be reused across KeyPackages or leaves only while every
-  signed input (`signer_pubkey`, `created_at`, `ciphersuite`, `signature_scheme`, `mls_signature_key`, `pq_sig_alg`,
-  `pq_pubkey`) remains byte-for-byte identical. A new leaf key, ciphersuite, or post-quantum key requires a new proof.
+  signed input (`signer_pubkey`, `created_at`, `ciphersuite`, `signature_scheme`, `mls_signature_key`, and `pq_pubkey`)
+  remains byte-for-byte identical. A new leaf key, ciphersuite, or post-quantum key requires a new proof.
 
 ## Negotiation, activation, and anti-downgrade
 
@@ -146,7 +126,7 @@ list:
 - **v2-only (`{0x8009}`):** Every member leaf carries a valid `0x8009` proof; `0x8011` leaves are optional.
 - **Dual transition (`{0x8009, 0x8011}`):** Every member leaf carries both a valid `0x8009` proof and a valid `0x8011`
   proof.
-- **v3-only (`{0x8011}`):** Every member leaf carries a valid `0x8011` proof without requiring `0x8009`.
+- **v3-only (`{0x8011}`):** Every member leaf carries a valid `0x8011` proof; `0x8009` is not required on member leaves.
 
 ### New group creation
 
@@ -199,91 +179,218 @@ A client MUST reject a `KeyPackage`, proposed `LeafNode`, resulting group state,
    `SafeAAD`) -> `invalid_encoding`.
 2. The `LeafNode` advertises `0x8011` in `app_components` without carrying exactly one `0x8011` dictionary entry, or
    carries a `0x8011` entry without advertising `0x8011`, or carries more than one `0x8011` entry -> `invalid_encoding`.
-3. `ComponentData.data` fails canonical decoding as one `AccountIdentityProofV3` with zero trailing bytes, contains any
-   out-of-range `created_at` (`0` or `> 2^53 - 1`), or specifies an unregistered `pq_sig_alg` -> `invalid_encoding`.
-4. `BasicCredential.identity` is not a valid 32-byte x-only `secp256k1` public key -> `invalid_encoding`.
-5. `classical_proof.signer_pubkey != BasicCredential.identity`, `pq_proof.signer_pubkey != BasicCredential.identity`, or
-   `classical_proof.created_at != pq_proof.created_at` -> `invalid_encoding`.
-6. The reconstructed `kind 490` NIP-01 event id or BIP-340 signature fails verification under
+3. `ComponentData.data` is not exactly `3,836` bytes or contains an out-of-range `created_at` (`0` or `> 2^53 - 1`) ->
+   `invalid_encoding`.
+4. `BasicCredential.identity` is not a valid 32-byte x-only `secp256k1` public key, or
+   `classical_proof.signer_pubkey != BasicCredential.identity` -> `invalid_encoding`.
+5. The reconstructed `kind 490` NIP-01 event id or BIP-340 signature fails verification under
    `classical_proof.signer_pubkey` -> `invalid_signature`.
-7. `pq_proof.pq_signature` fails Pure FIPS 204 verification under `(pq_proof.pq_sig_alg, pq_proof.pq_pubkey)` with
+6. `pq_signature` fails Pure FIPS 204 `ML-DSA-44` verification (including canonical `sigDecode`) under `pq_pubkey` with
    `ctx = "marmot.account-identity-proof.v3"` over `canonical_encode(AccountIdentityProofV3TBS)` -> `invalid_signature`.
-8. On a `Commit` or `Welcome`:
+7. On a `Commit` or `Welcome`:
    - the resulting `GroupContext` requires neither `0x8009` nor `0x8011` -> `invalid_encoding`;
    - the `Commit` drops `0x8011` from a parent `GroupContext` that required it -> `authorization_failed`;
    - any non-blank resulting member leaf lacks a valid `0x8011` entry when `0x8011` is required -> `invalid_encoding`.
 
 ## Pre-compromise peer pinning (outside MLS validation)
 
-Because a live `secp256k1` adversary who breaks ECC live can forge both `kind 490` and `kind 30443`, `0x8011` protects
-existing `npub1...` accounts against live `secp256k1` impersonation ONLY when peers locally pin each account's
-post-quantum signing key `(account_identity -> pq_sig_alg, pq_pubkey)` upon first verified pre-compromise contact (for
-example, an existing group leaf or previously verified `0x8011` KeyPackage):
+Because a live `secp256k1` adversary who breaks ECC live can forge both `kind 490` and `kind 30443` (or fall back to
+forging a `0x8009`-only proof), `0x8011` protects existing `npub1...` accounts against live `secp256k1` impersonation
+ONLY when peers locally pin each account's `ML-DSA-44` public key `(account_identity -> pq_pubkey)` upon first verified
+pre-compromise contact (for example, an existing group leaf or previously verified `0x8011` KeyPackage):
 
-- **KeyPackage selection and Welcome acceptance:** While a local pin exists for `account_identity`, if an incoming
-  `KeyPackage` or external `Welcome` carries a valid `0x8011` proof whose `(pq_sig_alg, pq_pubkey)` differs from the
-  local pin, the client MUST reject it or hold it pending explicit out-of-band user confirmation of the security-key
-  change (such as after total device loss without a backup) before updating its local pin.
+- **KeyPackage selection and external Welcome acceptance:** While a local pin exists for `account_identity`, if an
+  incoming `KeyPackage` OR **any leaf for `account_identity` in an incoming external `Welcome`'s ratchet tree** either
+  (a) carries a `0x8011` proof whose `pq_pubkey` differs from the local pin, OR (b) **omits `0x8011` (`0x8009`-only
+  classical downgrade)**, the client MUST reject it or hold it pending explicit out-of-band user confirmation (such as
+  after total device loss without a backup or key export) before accepting it or updating the pin.
 - **Intra-group Commit conflict handling:** If a deterministically valid MLS `Commit` adds (`Add`) or replaces (`Update`
-  or Commit `UpdatePath`) a leaf whose `LeafNode[0x8011]` carries a `(pq_sig_alg, pq_pubkey)` conflicting with the
-  member's local pin for that account, the member still applies the `Commit` (preserving G4 convergence) and MUST surface
-  a high-severity key-substitution alert naming the conflicting leaf and account so an active admin can remove the suspect
-  leaf.
+  or Commit `UpdatePath`) a leaf for a pinned account whose `LeafNode[0x8011]` carries a `pq_pubkey` conflicting with
+  the local pin OR omits `0x8011` (inside a `{0x8009}` group not yet requiring `0x8011`), the member still applies the
+  `Commit` (preserving G4 convergence) and MUST surface a high-severity key-substitution / PQ-downgrade alert naming the
+  conflicting leaf and account so an active admin can remove the suspect leaf.
 
 ## Test vectors
 
 BIP-340 fixtures below use test secret key `3` (`signer_pubkey =
-f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9`) and all-zero 32-byte auxiliary randomness. Secret
-key `3` is test material only. Both fixtures share `created_at = 1796000000`, `pq_sig_alg = 0x0001` (`ml-dsa-44`), and
-`pq_pubkey = 0x42` repeated `1,312` times:
+f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9`), all-zero 32-byte auxiliary randomness, and
+`created_at = 1796000000`. The FIPS 204 `ML-DSA-44` fixture keypair uses deterministic 32-byte seed `0x00 * 31 || 0x01`
+and deterministic FIPS 204 signing (`ctx = "marmot.account-identity-proof.v3"`). All secret values are test material
+only.
 
 ```text
-pq_key_fingerprint = b27bf85a107066bf667711a1ac4f018c0f80ca17fe7bfc41e04cfba78a03b731
+pq_seed = 0000000000000000000000000000000000000000000000000000000000000001
+pq_pubkey_hash = 40e1dc0c5dabf496225cf8d8883d1862c899d15c4956c4805d52ec028fca5eee
+
+pq_pubkey (1,312 bytes) =
+2d28da01cec6d10754dbbfefd1edfdfbdec86323322ec8758374b97a928be376
+30b0b26695498fc91cc136a7d6ce54231669f323025cb9c1b5c854e22a605bd5
+c6a4269bea4da787abe376e458a43713563c9beb5bb03b0107819e9e1e3e54e1
+cbce1aaed51f1b89cd72f8904fd88dee86c0f9ea0cb666ec852e999264df1c48
+b8698b83118f37eeb550f49524d6c026173ff8a4ec66130ddac47e1a795befb9
+bc2f309e6620061986dc3fce195e9607388a571c25825d60697fa4a4c95b25dc
+1a1a7f5bef64dc8f025205f6800837867290f2951a840b2d9b766d1062845186
+2ddd9fe599aaf4e19aaa7a9d9c1d4f1271b2b49ea94d0bdb453ac01172b6629a
+1d5f824640c3734ade3571764a0f038372856fcede8ebe28659e3279ed2446d5
+60f455e3f00c79708c054fdf7c295c98ab1f07e3461a1376e5bd1463f1872720
+7dfbf0e821789d0de8739f6584c1b308ffc375d374f6f64742b2092309b33643
+e5a6b54058aa46cbd9aa1317b8fd3df7341d6bc1898b041c8ed67260844b6e3a
+865c44461967a61ec4ae26066be269f582c122c82e65e7180a26ecd083aa44ac
+b5f88a4c68c345eaa35fad4c348e05f1a80d1e867172876b08352924c1a88e5d
+7f4509cdb66c70c29581059e7029445225a2708a8cc990fd2d94ff79deaacbe0
+41d3c2c0b9802a14ffe80add0f9df2834c84fefb78d17b173575c38632fe40f7
+c9a4815b2897af7b23bc1da7e04e3886bc9028d6b50a7739a82440ec8ac789f9
+be5c0def786c47bf0a1c80155631f8e04fae1bd60fe6baee598815919b98a3b0
+5c10eba2af20744794dd7d997b6fd2a0563bffaa2fe7d5fed40ffcc9af0f0cb4
+1057d4450ef9b78a24fdaa7ae5fa7c9f1ac1ed978cc0c338115d1dcd89460a98
+43bad3bbe9ba74bbc9d424cb2242d868d0390682270598cbc161c1b13f84d9f4
+e820f4dce5996573da9718d8503f4142f0a25233183c77dd63538b6bd4e7b75f
+bab7f24024aa48b92fa95bdfc8e27f6f2c117e0a5d54bae917cc847cccb9ff20
+86bc3825b18717ac02f52e07fe6d0f64c64bd04950ebec4dd8ce0a9140703a7d
+5211d8a33e428a433f6eb20ac4f77d96d2c1b4014524230dbb9dd9cd54d00fcc
+bcd037513d13155abec007ed642e6e41bd7c715e85c3c8eb79bb072d8fa44fdd
+46eed9db5088c1a305b8f2096979663ff829571428e5e6b2726c1b81e7dcb49f
+f69841f417a12626d670a233df42d2cc53dd8f5b6858cb3d19b3040351f7ad55
+61f416ab597dc70647fcffb2727c8a449fbb65a054fbc892e6cf090e2522c482
+8282a8bb2a5bdab539dd5ee879a13f7ed182348ce567cc7163b33681ee23d246
+2213b9177e18d184847ea36f5f35a0992555dcfe95c14e89b040027e418286f6
+5aeb037bb7ab02dfe4bd83a5afdb77ae42c4d5efde0a6a99d365ef251bff17f6
+27868e3e36a943fe5508e8008640c9f218f60be9679c633008af6978ea9ceb68
+c9b6fcd1b25a6ebcf1fbe07b41149bf9f59dc1af3e903014fdb7751cc6ea7b41
+a4a431d09adba5c21e8ad736604720e1e922a6c94fea39133eedf6a9ec4db431
+fe9a52e6259d83a0950848f5ff6e276de98e8d32bd01deb87c53745c5bba638d
+c58700b9f4a8bc34563080ccf3eb04edc6936a9ecccf91dbc458eb687685999d
+fa3ee9262192a8ef1dbba0f9eb33913828720eefeb72a18f82a856c56f3d92af
+82269b23bbc7ab422441a0f9b4f10367602e05348c4c5132dc8c88c565a4a60c
+c3425aeba04b3700689dec33f2580c7f0bb8892d7b9d90a8028b124fb77623f8
+5d26f4a68770279b90d9ca1c28b85a08e71e7e3667f5eaed2ec9900ea25a64d7
 ```
 
 ### Fixture 1: `0x0001` / `Ed25519` leaf (`mls_signature_key = 000102...1f`)
 
 ```text
-kind_490_json = [0,"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",1796000000,490,[["d","marmot.account-identity-proof.v3"],["component","0x8011"],["ciphersuite","0x0001"],["signature_scheme","0x0807"],["mls_signature_key","000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"],["pq_sig_alg","0x0001"],["pq_key_fingerprint","b27bf85a107066bf667711a1ac4f018c0f80ca17fe7bfc41e04cfba78a03b731"]],"Authorize this MLS leaf key and post-quantum key for my Marmot account"]
+kind_490_json = [0,"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",1796000000,490,[["d","marmot.account-identity-proof.v3"],["component","0x8011"],["ciphersuite","0x0001"],["signature_scheme","0x0807"],["mls_signature_key","000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"],["pq_pubkey_hash","40e1dc0c5dabf496225cf8d8883d1862c899d15c4956c4805d52ec028fca5eee"]],"Authorize this MLS leaf key and post-quantum key for my Marmot account"]
+event_id = 209e3a3219fe0bf441f32e636a8abe454c06f92e62c28807fd51243d31c66861
+signature = 1b95e1561b54e222fd765bfea5ee18857f817d073a0562b8de0aca13acb60c1fa6939b5cac14016148e894e9c7cebdb7cef8968544464296f1eb336dcaee5314
+classical_proof = f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9000000006b0cc9001b95e1561b54e222fd765bfea5ee18857f817d073a0562b8de0aca13acb60c1fa6939b5cac14016148e894e9c7cebdb7cef8968544464296f1eb336dcaee5314
+tbs_len = 109
+tbs_hex =
+f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9
+000000006b0cc9000001080720000102030405060708090a0b0c0d0e0f101112
+131415161718191a1b1c1d1e1f40e1dc0c5dabf496225cf8d8883d1862c899d1
+5c4956c4805d52ec028fca5eee
+tbs_sha256 = db7c622f615d13fd350c01e50261750206d97e88a6b163c9046f8f048b5efa2b
+pq_signature_sha256 = b9ddd130f2fba496aa518c4ee4cefe46938537d7941a36cddbed0d1d279c17bf
+payload_sha256 = b2f23227816a8118687809f4d66e4568bdd3427f160f2ba20b0e90bf27c6bfd7
 
-event_id  = ebafb7117098fd62d973618a3b5cbdaed0f76249d276d9478aefca95b17e1c00
-signature = 318cbe5a3f9020d7c476dbbdc92177f54285db8e60e856d7c338cc0600ca99a0816a516c2652d3c6e6f0d0bb229a574dc280f99078a395a4fa4a91e7200106a0
-
-classical_proof (104 bytes) =
-f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9000000006b0cc900318cbe5a3f9020d7c476dbbdc92177f54285db8e60e856d7c338cc0600ca99a0816a516c2652d3c6e6f0d0bb229a574dc280f99078a395a4fa4a91e7200106a0
-
-AccountIdentityProofV3TBS (111 bytes) =
-f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9000000006b0cc9000001080720000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f0001b27bf85a107066bf667711a1ac4f018c0f80ca17fe7bfc41e04cfba78a03b731
-
-SHA-256(AccountIdentityProofV3TBS) =
-f8acd4565463e2b1b31131b93d67056bf50a9b9a680eb9d5d180e6bd1ae236f8
+pq_signature (2,420 bytes) =
+7900347fcf0060ce831b03acec01a43ae4fbf1dd6b49ff5d8af172f175b7c00c
+7155bdfc7fe60c470409a5e8d7602abc795d5b96ac6baeff83e08e570002d8fd
+249e9f5c01937d2cdb74204ca542804cc6542ea90dd9ab7068b0113daf2156bb
+dbc15617dc84bb039148cdddb90b0725639255629c31c163147b5c75a311a959
+2d3124414023d5d4a2ad08c3343c22af217e6136db5d6d98fd216611ce2fd4b3
+611c745b428d6758e4fe84fad2df32c9190f5700030f852b57d5e6b0fe07451d
+2863933a4d9af17c62b53228568aa3162198977a1191404e4db816f0bed51456
+ddfddbf25f3861acc51025d57f0e8a0d70904aa93c24c1515df04b90356062f0
+37168565959bc5cdd939c87008f9a37f4cb6f1bc491aca4b9d07d2870102e524
+b875308f7dc0fc35651188cd412d467bdce5b6cacf51edb0b0429311b21e88d7
+52f551b575b40f1b7eef566380d5d0f4cc96440669fee2e52f2b2949031943a7
+0841eb071f0d76940ace4135cffa4b4e5ad88b06d0b220ed362b8780d2099887
+5b3bb0b2df48692d5050cac09c111fe82e7b35548ff0bc0c2a151de2ca816d06
+d886c3eda2aa7eb9a5e36e7cb40f1630cc3a11cdf715a4dcae7b6f59f2939d74
+4bf8137c7f3e4e1d2e4119d942fcfc49d1cadee9d894b422eb938ddd6b78c91c
+3a515c6c821814fafe916600a08c2d1b938b816623ec79e4686dcc39ae58c9c2
+0e38a2936c22475d12f0e8c16278c91a3420357c862e3a01e63081cc266c09b4
+c933571457aa03944392c476bb7a6461d174fc6480e746289403e6982d55c558
+35255a22f231b0402ba082e2676b1cb9989397a8fd8c51863b35db314c7df477
+5e2646feaaf130e819e46e7aa555daa013aba994eb517172d2b37584b740db32
+45a113723a24d4344735ff3d45e388cb3124a0a1d3fe318dd818d36cadcba225
+1abbae280319af039fe81b8cd4f2da41d579ce47d6d6cdf1ebc2bc33ef181762
+1248f9a8ed35682841889de514f2f69a5c2c9ac045ca6802df83ac6bb09f4b29
+184af2c452d8d39fe33dedadc26d79a855ecb9e6821a423b43bf639a852610e9
+b33bebdd103ff1cee01b58e11d5d53bc8157a0ac6fb571f8d4111fde250391e4
+d8176c23c53f35e14cc011a226fe7dfea479cef7b834fa34a8e52a3a46efbdcf
+2383d00bd81727710836620cf36fe76afdcf06727ecefb6f8226c6aa90656982
+cdc439d2337b48169b25da7083857b5c18c932459d63efff5d214bdeb39dbe76
+a7ee7a9d01222609f52d133e5ce3d825b0318e93759758eaf2d4286ea7693536
+061154edd2edef60f127014dbbd8bf0f41385f0b267344acce0261c16b62cbd2
+09d0968aac16d3818709d4f0b806a320826026bd0fb63bb5b7d1c86b96cbb3a9
+f35e9d7de9bf34f1ba6550838cfa97cd1aadaffe3ba594a7aafb538134f9ce78
+9efa516ab40514c0482c58e0ed19816c6ef5fdc7c7005824443d9ada1c36281f
+f23b7b54c794a79563892f004003e71aedf227d3784b282af9a523b478a7d392
+ae85c10847f9465a29d920411aea8fcb89196a1800a63927dce11731a221b619
+e89e9f4da654be5092a9721cce76c2a69c672fe5de03dc8310735ff569e60366
+83fc322c26acf565907d3aa0c807c1f823ed6fcbd5d656315be4b510e58c2d6c
+f23c6c5fbb294f853d03f290a6cb148f48b09945818199068e1f2646c7a0e3f6
+85aed5c6ccb6ef36172bfbc560df2a898f7d20bba9c10f71c124084239e0e884
+f3f746d2262ba1df368f7452e675de726605c658e7ee695be2d75b267ee68d11
+93ab8c296e88bc289819400b0f65b0f5d5c2cdccc5177d482ee40133e9d47fc5
+dadbbb2271ad4a08cf284a17377f8cfb88ff53753588875bfd74fad2b193ec75
+7352b110158f47f5847f9cdd9953c58a9bd9cf8f77f4b7e60a094d4f0ac794a3
+a818509cc48cd46bbd440a0ef3bb4e04526fc7bd4ed88646a25aadbbb202cd07
+907f41e2f85317e8ce16df33372caff497d951c1f7c01529556518385707e9a4
+405a570e8cf87e2aec5eaa135a4d501dca4eb5022cbe978d70e26fa9e6871f25
+420e1b23db6407f385a63f5a5cebb7e1b281e4d784d54808f660df894f79242a
+03f989951c424e8505586664a01a8ab2f214f8072f2609358e509d589b96b5a2
+52c20bc26e9a4f50e1cadf9cf5f1b8b5987c0f1661c7e00515f496f1dd630b85
+d64a743c5d91af0cc09e82ee121827d22d15a64a55d1f54c4740564eb7c532ce
+de5b23634bdd2e845261054056b6220bebe8e17ecdffa55a087dff18fc80016e
+0a050a733070b0989087784c6b4e6baeee03a1d862f86e7872308a084dab2a62
+33bac7168e71dd63af69c9ac99ab4376d864a53e04e06dcb63fc87c107501552
+aef97a12326e3dfd174966dca9d9140d49631bec7579da28e2d733639e3cc707
+da31c9c1533be9cbde46a88f43cc653d5c521a447cd1aff7aeb995af936746bb
+14f1041795313527898af7e6f85f7bbf418edcfe98a72fd5e4d3cd031494840c
+45a9976b742b2a6e6c05b67de07b12d6daa200e91b0895e55f7e59bdd6ac1f6e
+99b76a06d7cf5da250dec29b8f0b6af323d971afcbd151d1c8435053d861e7c9
+6855944cd14cdb86be3170ad476e2c9d6993050aa4ec9696c01d0f5c52d62e0d
+37ee1dc6dee0940f2dad04623a8bf4ba55e3a20b76bcbaac40c6066bcc3d36a9
+6abadff693c80af0bc8667d5445c06d0be646bc5011439b5bbaa36bc7490847b
+780dd1260eb91fa5630292f511a443bb1d347fb97cb9f88b6a3208097129f8d2
+54068792665610e3a8dcaf052ef2f4a2d0636ac89dcaf6d5b82bf578e01efaa5
+13181c00c747898853225d6012f1e91bf173bd03ccbd4c5dd41008f0b41b396a
+7d595cdbc4923b76c882d4fa3b245507361306aaf475f1b244d33e101b6040b6
+04e306a6331d22653de8e14417ded940e3bcc2651a19f59c5b9ae8b383044c37
+3313247c30e638e5c3d0e328607685fc925767382e1c892a3e353a5ea14577e1
+b5713af4edf44edcf9e2ee895a18098891857bf5bf45c6ea2e6f0bf2909a7453
+c282737afb1e98e18a563a11038a7a0f77ceb55f12deb2d344a6826501b0ef1a
+3af040d6fc01edb5a2535f536d214e2c65de29191b7b4d3ff6f445ed97a80da6
+249b3945b0d58fd515034858a6337e8c89a53daa47e4a4a037de05f397fc6902
+f02c6ec0e3908d57df145979e94402b5b357a009f9597e0d7d15d5901788ec20
+c4f9202438cf905a87aab007bdd8ecf96b716bd735e32c933dc5ee7e32c59fc2
+0409131e1f2944474a737c8897b0bac0c2c9f7021d4c506573798b8e9da3a9cf
+dffc001b1d6777919ca2a9c8cfdce2e8fe0207090c3a5b6571748099b4b6babb
+bcc0d9dae0eafcfeff0000000000000013223149
 ```
 
-### Fixture 2: `0x0020` / `ML-DSA-44` leaf (`mls_signature_key = 0x11` repeated 1,312 times)
+### Fixture 2: `0x0020` / `ML-DSA-44` leaf (`mls_signature_key = 0x11` repeated `1,312` times)
 
 ```text
-event_id  = e4a1e2160192f69195f2f1511bb1d3a68b54439850b73566a41bb9d4275b6080
-signature = 9768929263f15586f34bad819744b78e7ae5accbf6cd0d0676f9f87bf50c7a42a760e37179e92a6a3b2ca2b0774dda5fd42b3a987c1009cb9348bfd5badc9edb
+kind_490_json = [0,"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",1796000000,490,[["d","marmot.account-identity-proof.v3"],["component","0x8011"],["ciphersuite","0x0020"],["signature_scheme","0x0904"],["mls_signature_key","11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"],["pq_pubkey_hash","40e1dc0c5dabf496225cf8d8883d1862c899d15c4956c4805d52ec028fca5eee"]],"Authorize this MLS leaf key and post-quantum key for my Marmot account"]
 
-classical_proof (104 bytes) =
-f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9000000006b0cc9009768929263f15586f34bad819744b78e7ae5accbf6cd0d0676f9f87bf50c7a42a760e37179e92a6a3b2ca2b0774dda5fd42b3a987c1009cb9348bfd5badc9edb
-
-SHA-256(AccountIdentityProofV3TBS) =
-573f57769d2de0d3b20bb0894177f98d7f1a408d731ab5d6bc674a237d2e0e4a  // 1,392-byte TBS
+event_id = 623f172070a38aafcf6ffaa16437d1902e978f9fdb8fe1e01434c37d3ffae4a6
+signature = 2e2f2c462b4095b5722caa941cc76127760611030cb61353e301f096c3737ff4849bbe45043398ebd917a784fcafe294038d262685997b33021a867e083f9849
+classical_proof = f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9000000006b0cc9002e2f2c462b4095b5722caa941cc76127760611030cb61353e301f096c3737ff4849bbe45043398ebd917a784fcafe294038d262685997b33021a867e083f9849
+tbs_len = 1390
+tbs_sha256 = 4903951ca6ffb495ac5b7c6f664f74fd8f31dc0c677fb5f668fcd7e4af2f5e6f
+pq_signature_sha256 = 4c3b37545e87f7ecb0c744e65118f5c74d61199697d61ce07f53f5eb33711dca
+payload_sha256 = 94ea46c6d0471333af40e98eb49c072117e8423ea2e3b2d645b1e662bb873b99
 ```
 
 ### Required negative cases
 
-Verifiers MUST reject:
+Verifiers and policy checks MUST reject (or hold for explicit out-of-band confirmation where noted):
 
-1. `classical_proof.created_at != pq_proof.created_at` or `classical_proof.signer_pubkey != pq_proof.signer_pubkey` or
-   either differing from `BasicCredential.identity`;
-2. any `BasicCredential.identity` that is not a valid 32-byte x-only `secp256k1` point;
+1. `classical_proof.signer_pubkey != BasicCredential.identity`, or any `BasicCredential.identity` that is not a valid
+   32-byte x-only `secp256k1` point;
+2. `ComponentData.data` length `!= 3,836` bytes, out-of-range `created_at` (`0` or `> 2^53 - 1`), or `0x8011` appearing
+   in `GroupContext` / `GroupInfo` / `AppEphemeral` / `SafeAAD`;
 3. an invalid `kind 490` BIP-340 signature or an invalid Pure FIPS 204 `ML-DSA-44` signature (including non-canonical
    `sigDecode` encoding);
 4. a Commit removing `0x8011` from `GroupContext` `app_components`, or leaving neither `0x8009` nor `0x8011`;
-5. trailing bytes, non-canonical QUIC varints, unknown `pq_sig_alg` / `0x0000`, or `0x8011` appearing in
-   `GroupContext` / `GroupInfo` / `AppEphemeral` / `SafeAAD`.
+5. selecting a `0x8009`-only `KeyPackage` (omitting `0x8011`) or a `KeyPackage` with a mismatched `pq_pubkey` for a
+   pinned account without explicit out-of-band confirmation;
+6. accepting an external `Welcome` whose ratchet tree contains any leaf for a pinned account that omits `0x8011`
+   (`0x8009`-only) or carries a mismatched `pq_pubkey` without explicit out-of-band confirmation.
 
 ## Migration from v2
 

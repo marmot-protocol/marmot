@@ -127,9 +127,11 @@ Validation and retention rules for every member/admin processing a `kind 463` of
    - `LeafNode.BasicCredential.identity` equals leaf `S`'s `BasicCredential.identity` in `G_old`;
    - `LeafNode.capabilities.extensions` includes `0x0006` (`app_data_dictionary`) and all carried required MLS extensions,
      `LeafNode.capabilities.proposals` includes `0x0008` (`app_data_update`) and all carried required MLS proposals, and
-     `LeafNode`'s `app_components` (`0x0001`) support list includes `0x0001`, `0x0002`, `0x8009`, `0x800c`, `0x8010`,
-     and all carried required component ids from `G_old`, passing `0x8009`
-     ([../app-components/account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md));
+     `LeafNode`'s `app_components` (`0x0001`) support list includes `0x0001`, `0x0002`, `0x800c`, `0x8010`, and all
+     carried required component ids from `G_old` (including `0x8009` when required and `0x8011` whenever `G_old` required
+     `0x8011`), passing every required account identity proof component
+     ([../app-components/account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md),
+     [../app-components/account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md));
    - `LeafNode.app_data_dictionary[0x8010]` decodes as `ReInitLeafProofV1` (`record_type = leaf_proof(2)`) with
      `old_leaf_index == S` verified under leaf `S`'s **current** `G_old` `LeafNode.signature_key` (`current_pk_old[S]`);
      and

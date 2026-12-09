@@ -91,11 +91,12 @@ hardens account-to-leaf binding by adding a Pure FIPS 204 `ML-DSA-44` signature 
 signature:
 
 - `0x8011` protects existing `npub1...` accounts against live `secp256k1` leaf forgery ONLY when peers locally pin each
-  account's `ML-DSA-44` public key (`account_identity -> pq_sig_alg, pq_pubkey`) upon pre-compromise contact.
-- Pre-compromise pinning blocks conflicting `KeyPackage`s and external `Welcome`s at admission (or holds them for
-  explicit out-of-band confirmation), while deterministic MLS `Commit` validation avoids relay or local-pin
-  dependencies (preserving G4 convergence) and surfaces a high-severity key-substitution alert when an `Add`,
-  `Update`, or `UpdatePath` presents an unpinned PQ key change ([SC-088](#sc-088)).
+  account's `ML-DSA-44` public key (`account_identity -> pq_pubkey`) upon pre-compromise contact.
+- Pre-compromise pinning blocks both mismatched `0x8011` keys and `0x8009`-only classical downgrades on `KeyPackage`s
+  and any leaf in an external `Welcome`'s ratchet tree at admission (or holds them for explicit out-of-band
+  confirmation), while deterministic MLS `Commit` validation avoids relay or local-pin dependencies (preserving G4
+  convergence) and surfaces a high-severity key-substitution / PQ-downgrade alert when an `Add`, `Update`, or
+  `UpdatePath` changes or drops `pq_pubkey` ([SC-088](#sc-088)).
 
 Outer NIP-59 Welcome and push-trigger envelopes ([#539](https://github.com/marmot-protocol/marmot/issues/539)),
 `marmot-push-v1` coexistence, `0x8009` classical account proofs, and the MLS ciphersuite layer of `0x0001` groups (a
@@ -2239,37 +2240,43 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 ### SC-088. Post-quantum account proof downgrade or unpinned key substitution
 
 - **Attacker and prerequisites:** A live `secp256k1` adversary targeting an `npub1...` account, an insider or inviter
-  attempting to downgrade `0x8011` from a group or `ReInit`, or a peer trying to trigger divergent local pin evaluations
-  inside MLS Commit validation.
+  attempting to downgrade `0x8011` from a group or `ReInit` (or strip `0x8011` from KeyPackages/Welcomes back to
+  `0x8009`-only), or a peer trying to trigger divergent local pin evaluations inside MLS Commit validation.
 - **Attack sequence:** After `secp256k1` breaks, the attacker generates a fresh `ML-DSA-44` keypair, signs a rogue
-  `kind 490` event and `AccountIdentityProofV3TBS`, and publishes a bogus `kind 30443` KeyPackage; OR an active member or
+  `kind 490` event and `AccountIdentityProofV3TBS`, and publishes a bogus `kind 30443` KeyPackage, OR publishes a
+  `0x8009`-only `kind 30443` KeyPackage / sends an external `0x8009` Welcome omitting `0x8011`; OR an active member or
   insider attempts to strip `0x8011` from `GroupContext` `app_components` or drop it across `ReInit`; OR peers consult
   varying local pin stores inside MLS Commit validation and fork group convergence.
-- **Affected property and assumptions:** A1–A3 and G2–G4: live `secp256k1` breaks defeat unpinned `hybrid` proofs,
-  component stripping defeats PQ account binding, and local-pin checks inside MLS Commit validation would break G4
-  deterministic convergence.
-- **Mitigations:** Require both local `kind 490` `secp256k1` and Pure `ML-DSA-44` signatures over identical
-  `signer_pubkey` and `created_at` in `0x8011` with `nsec` key-derivation independence, enforce `0x8011` anti-downgrade
-  across epochs and `ReInit` ([Account proof v3](app-components/account-identity-proof-v3.md)), enforce pre-compromise
-  local pinning (`account_identity -> pq_sig_alg, pq_pubkey`) at KeyPackage selection and external Welcome acceptance,
-  and keep MLS Commit validation purely deterministic over MLS bytes while surfacing a high-severity key-substitution
-  alert on conflicting `Add`, `Update`, or `UpdatePath` leaves so an active admin can remove the suspect leaf.
+- **Affected property and assumptions:** A1–A3 and G2–G4: live `secp256k1` breaks defeat unpinned `hybrid` proofs and
+  `0x8009`-only downgrade fallbacks, component stripping defeats PQ account binding, and local-pin checks inside MLS
+  Commit validation would break G4 deterministic convergence.
+- **Mitigations:** Require both local `kind 490` `secp256k1` and Pure `ML-DSA-44` signatures over `signer_pubkey`,
+  `created_at`, and `pq_pubkey_hash` in fixed `3,836`-byte `0x8011` proofs with `nsec` key-derivation independence,
+  enforce `0x8011` anti-downgrade across epochs and `ReInit`
+  ([Account proof v3](app-components/account-identity-proof-v3.md)), enforce pre-compromise local pinning
+  (`account_identity -> pq_pubkey`) at KeyPackage selection and across all leaves in external Welcome ratchet trees
+  (rejecting or holding both mismatched PQ keys and `0x8009`-only downgrades pending out-of-band confirmation), and keep
+  MLS Commit validation purely deterministic over MLS bytes while surfacing a high-severity key-substitution /
+  PQ-downgrade alert on conflicting or `0x8011`-omitting `Add`, `Update`, or `UpdatePath` leaves so an active admin can
+  remove the suspect leaf.
 - **Residual risk:** A peer with no prior pre-compromise pin for an `npub1...` account cannot distinguish a genuine
   first-contact `ML-DSA-44` key from one forged after `secp256k1` falls; total account device loss without an exported
   key or 256-bit seed causes a legitimate PQ key change that requires out-of-band confirmation before updating peer pins;
-  and an in-group Commit introducing or updating a mismatched `pq_pubkey` relies on high-severity alerting and
-  active-admin removal rather than automatic MLS rejection. PQ keys derived from raw `nsec` instead of a 256-bit seed or
-  independent entropy offer zero post-quantum security.
-- **Normative owners:** [Identity](foundation/identity.md),
-  [Authorization proofs](foundation/authorization-proofs.md#post-quantum-authorization-proofs),
-  [Registries](foundation/registries.md#post-quantum-account-signature-algorithms),
+  and an in-group Commit introducing a mismatched `pq_pubkey` or `0x8009`-only leaf relies on high-severity alerting
+  and active-admin removal rather than automatic MLS rejection. Deriving the `ML-DSA-44` key from raw `nsec` instead of
+  the independent key-derivation rule in
+  [Account proof v3](app-components/account-identity-proof-v3.md#key-management-production-and-reuse) provides zero
+  post-quantum security.
+- **Normative owners:** [Identity](foundation/identity.md#account-identity-proof),
+  [Account proof v2](app-components/account-identity-proof-v2.md),
   [Account proof v3](app-components/account-identity-proof-v3.md),
-  [Group setup](protocol-core/group-setup.md).
-- **Verification status:** Unverified — candidate check: test rejection of `kind 490` / `AccountIdentityProofV3TBS`
-  `signer_pubkey` or `created_at` mismatches, invalid Pure `ML-DSA-44` `sigDecode` encodings, `0x8011` removal or
-  `ReInit` downgrade refusal, unknown `pq_sig_alg` / `0x0000` rejection, pre-compromise pin conflict blocking at
-  KeyPackage/Welcome selection, and deterministic Commit convergence with alert surfacing on conflicting `Add` and
-  `Update` / `UpdatePath` leaves.
+  [Group setup](protocol-core/group-setup.md),
+  [Group reinit](features/group-reinit.md).
+- **Verification status:** Unverified — candidate check: test rejection of `3,836`-byte length mismatches,
+  `signer_pubkey` / `created_at` mismatches, invalid Pure `ML-DSA-44` `sigDecode` encodings, `0x8011` removal or
+  `ReInit` downgrade refusal, pre-compromise pin conflict AND `0x8009`-only downgrade blocking at KeyPackage and
+  Welcome ratchet-tree selection, and deterministic Commit convergence with alert surfacing on conflicting or
+  `0x8011`-omitting `Add` and `Update` / `UpdatePath` leaves.
 
 ## Questions for maintainer review
 

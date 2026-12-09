@@ -375,6 +375,11 @@ across leaf index reuse:
 
 - [marmot.member.leaf-instance.v1](./leaf-instance-v1.md)
 
+The following LeafNode component is a draft. Member leaves carry it alongside or after migration from
+`marmot.member.account-identity-proof.v2` to bind an `npub` and an account-level `ML-DSA-44` key to each MLS leaf:
+
+- [marmot.member.account-identity-proof.v3](./account-identity-proof-v3.md)
+
 The frozen [marmot.group.encrypted-media.v1](./group-encrypted-media-v1.md) component remains documented for legacy
 bytes but is not part of the current profile.
 
