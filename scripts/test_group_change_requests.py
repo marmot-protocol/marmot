@@ -20,6 +20,7 @@ NONCE = bytes(range(32)).hex()
 
 
 def canonical(value):
+    # Fixture writer only; receivers accept any member order and whitespace.
     return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
@@ -98,7 +99,6 @@ def content_shape(raw):
         hex64(value["commit"])
     else:
         raise ValueError("unknown action")
-    require(raw == canonical(value))
     return value
 
 
@@ -117,6 +117,7 @@ def event_id(content, created_at=1700000000):
 def evidence(action, **changes):
     result = {"action": action, "request": "request-a", "group": "group-a", "sender": "admin-account",
               "source_admin": True, "selected_branch": True, "request_seen": True,
+              "source_after_request": True,
               "commit_matches": True, "commit_accepted": True, "receipt_causal": True}
     result.update(changes)
     return result
@@ -128,14 +129,16 @@ def project(records, target="request-a", group="group-a", requester="member-acco
         if (item["request"] != target or item["group"] != group
                 or not item["selected_branch"] or not item["request_seen"]):
             continue
+        # Rejections and withdrawals framed before the request's source state have no effect.
+        decision_in_scope = item["source_after_request"]
         action = item["action"]
         if action == "applied":
             if (item["source_admin"] and item["sender"] == committer
                     and item["commit_matches"] and item["commit_accepted"] and item["receipt_causal"]):
                 effects.add("matching_applied")
-        elif action == "rejected" and item["source_admin"]:
+        elif action == "rejected" and item["source_admin"] and decision_in_scope:
             effects.add("rejected")
-        elif action == "withdrawn" and item["sender"] == requester:
+        elif action == "withdrawn" and item["sender"] == requester and decision_in_scope:
             effects.add("withdrawn")
     for effect, status in (("matching_applied", "Applied"),
                            ("withdrawn", "Withdrawn"), ("rejected", "Rejected")):
@@ -144,8 +147,15 @@ def project(records, target="request-a", group="group-a", requester="member-acco
     return "Pending"
 
 
+def invite_commit_matches(account, parent_members, added, removed):
+    """Account-level Add match; leaves are (account, device) pairs."""
+    return (account not in parent_members and bool(added)
+            and all(owner == account for owner, _ in added)
+            and all(owner == account for owner, _ in removed))
+
+
 class Fixtures(unittest.TestCase):
-    def test_document_examples_are_canonical_shapes(self):
+    def test_document_examples_parse(self):
         doc = Path(__file__).resolve().parents[1] / "features/group-change-requests.md"
         examples = re.findall(r"```json\n(.*?)\n```", doc.read_text(), re.S)
         self.assertEqual(len(examples), 4)
@@ -167,11 +177,18 @@ class Fixtures(unittest.TestCase):
             with self.assertRaises(ValueError):
                 content_shape(canonical(value))
 
-    def test_duplicate_keys_and_noncanonical_content(self):
-        for raw in ('{"v":1,"v":1}', json.dumps(request()),
-                    canonical(request()).replace('"pubkey":', '"pubkey": ')):
+    def test_duplicate_keys_are_invalid(self):
+        for raw in ('{"v":1,"v":1}',
+                    canonical(request()).replace('"nonce":', '"v":1,"nonce":')):
             with self.assertRaises(ValueError):
                 content_shape(raw)
+
+    def test_any_member_order_and_whitespace_is_accepted(self):
+        value = request()
+        for raw in (json.dumps(value), json.dumps(value, indent=2), canonical(value)):
+            self.assertEqual(content_shape(raw), value)
+        # Different bytes are different app events; the id already binds the exact string.
+        self.assertNotEqual(event_id(json.dumps(value)), event_id(canonical(value)))
 
     def test_unicode_bounds_and_no_normalization(self):
         good = request("set_name", {"expected": "e\u0301", "value": "é" * 128})
@@ -271,8 +288,28 @@ class Fixtures(unittest.TestCase):
             self.assertEqual(project([evidence("applied", **{field: value})]), "Pending", field)
         self.assertEqual(project([evidence("rejected", source_admin=False)]), "Pending")
         self.assertEqual(project([evidence("withdrawn", sender="another-member")]), "Pending")
+        self.assertEqual(project([evidence("withdrawn", sender="member-account",
+                                           source_after_request=False)]), "Pending")
         self.assertEqual(project([evidence("rejected"),
                                   evidence("withdrawn", sender="member-account")]), "Withdrawn")
+
+    def test_demoted_admin_rejection_framed_before_request(self):
+        # Admin at the old epoch, demoted before the request; the payload is still deliverable.
+        stale = evidence("rejected", sender="demoted-admin", source_after_request=False)
+        self.assertEqual(project([stale]), "Pending")
+        self.assertEqual(project([stale, evidence("applied")]), "Applied")
+        # A rejection framed at or after the request's source state still counts.
+        self.assertEqual(project([stale, evidence("rejected")]), "Rejected")
+
+    def test_multi_device_invite_matches_account(self):
+        alice = "requested-account"
+        devices = [(alice, n) for n in range(3)]
+        self.assertTrue(invite_commit_matches(alice, {"member-account"}, devices, []))
+        self.assertTrue(invite_commit_matches(alice, {"member-account"}, devices[:1], []))
+        self.assertFalse(invite_commit_matches(alice, {"member-account"}, [], []))
+        self.assertFalse(invite_commit_matches(alice, {alice}, devices, []))
+        self.assertFalse(invite_commit_matches(alice, set(), devices + [("other-account", 0)], []))
+        self.assertFalse(invite_commit_matches(alice, set(), devices, [("member-account", 0)]))
 
     def test_two_requests_have_independent_status(self):
         records = [evidence("applied", request="request-a"),

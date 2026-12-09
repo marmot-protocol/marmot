@@ -46,9 +46,10 @@ Clients SHOULD explain that group members can see the requested account and that
 interest in that account to the queried transport services. Encryption of the request does not hide those lookups.
 
 This preflight is not verifiable from a public-key-only request. Receivers MUST NOT treat it as a security proof.
-When approving, the admin client MUST independently discover and validate a currently usable package for the exact
-requested account, including lifetime, identity proof, compatibility, publication provenance, and reuse/replacement
-rules. Selection follows the existing rules, not merely the newest timestamp or the requester's cached choice.
+When approving, the admin client MUST independently discover and validate the exact requested account's usable
+packages, including lifetime, identity proof, compatibility, publication provenance, and reuse/replacement rules. It
+selects that account's devices under [KeyPackage selection](../foundation/key-packages.md#selection-and-lifecycle),
+which normally adds one leaf for each fresh device, not merely the newest package or the requester's cached choice.
 Package rotation between the two checks needs no new request if the account identity remains the same.
 
 If no usable package can be established, the client MUST NOT create an Add or report Applied. It offers retry without
@@ -59,18 +60,14 @@ unchanged; no new Joined receipt or first-contact authenticity guarantee is defi
 ## Message format
 
 All actions use kind `495`, the ordinary six-field unsigned app-event envelope, and `tags: []`. `content` is UTF-8 JSON
-with the exact members below; unknown members, duplicate keys, unsupported actions/operations/versions, wrong types,
-noncanonical encodings, and content longer than 65,536 UTF-8 bytes have no request/decision effect. This does not reject
+with the exact members below; invalid JSON, unknown members, duplicate keys, unsupported actions/operations/versions,
+wrong types, and content longer than 65,536 UTF-8 bytes have no request/decision effect. This does not reject
 otherwise-valid MLS processing or create a group-state authorization check.
 
-Content objects, including nested objects, use lexicographically sorted ASCII member names, no whitespace between
-tokens. Content string values contain Unicode scalar values. Escape quote and backslash as `\"` and `\\`, and
-backspace, form feed, newline, carriage return, and tab with their named JSON escapes. Other characters below U+0020
-use lowercase six-character `\u00xx` escapes; all other characters, including slash and non-ASCII characters, are
-literal UTF-8. The outer app-event id still uses [canonical encoding](../foundation/canonical-encoding.md#nostr-shaped-values)
-on the complete content string, including its literal backslashes. Receivers MUST require byte equality with that
-canonical serialization. JSON object ordering therefore has one encoding; strings are never normalized or trimmed.
-The complete app-event id is calculated by the existing foundation rule over the exact content string.
+Member order and insignificant whitespace carry no meaning, and receivers MUST NOT require a particular
+serialization. Decoded string values contain Unicode scalar values and are compared as decoded, never normalized or
+trimmed. The complete app-event id is calculated by the existing foundation rule over the exact content string, so it
+already identifies the exact bytes; `nonce` separates otherwise-identical intents.
 
 ### Request
 
@@ -122,6 +119,11 @@ Withdrawal has exactly `v: 1`, `action: "withdrawn"`, and `request`.
 
 Receivers MUST verify that a rejecting sender was an active admin in the event's authenticated source-epoch branch.
 A withdrawal MUST be authored by the same account as the request, including another valid leaf of that account.
+A rejection's or withdrawal's authenticated source state MUST be the request's authenticated source-epoch state or a
+descendant on the selected branch; with several request copies, use the earliest as for receipts below. A decision
+framed at an older epoch has no effect, even when its sender was an admin there. Otherwise an admin demoted before the
+request could still reject it through the late app-payload window in
+[convergence](../protocol-core/convergence.md#convergence-policy).
 Today's admin list and author-provided timestamps MUST NOT replace these checks. A rejection dismisses a suggestion;
 it does not veto an admin's independent action or remove an already-added account.
 
@@ -140,14 +142,17 @@ success. Commit validity MUST NOT depend on possession of a request or receipt.
 
 A matching Commit MUST have been authorized under existing rules and have the requester as a current member in its
 candidate parent. That parent MUST be the request's authenticated source-epoch state or a descendant on the selected
-branch. If the same request ID has authenticated copies at several selected-branch epochs, use the earliest such
-state supported by retained evidence. A later copy cannot invalidate a receipt matched against an earlier copy. The receipt's authenticated source epoch MUST be the matching
-Commit's resulting state or a descendant on that branch. For `invite_account`, the requested account is absent in that parent and exactly one added leaf
-belongs to it; no other leaves are added or removed. For settings, the parent satisfies `expected`, the resulting
-requested value equals `value`, and any unaffected field in the owning component is preserved as specified above.
-For either operation, other component values, required capabilities, and existing membership MUST be unchanged;
-ordinary MLS epoch advancement and the committer's routine leaf/key update are allowed. Resulting-state component
-validation still applies. An unrelated or broader admin change is not fulfillment of this exact request.
+branch. If the same request ID has authenticated copies at several selected-branch epochs, use the earliest such state
+supported by retained evidence. A later copy cannot invalidate a receipt matched against an earlier copy. The receipt's
+authenticated source epoch MUST be the matching Commit's resulting state or a descendant on that branch. For
+`invite_account`, the requested account is absent in that parent, the Commit adds at least one leaf, every added leaf
+belongs to the requested account, and no leaf of another account is added or removed. The admin selects devices under
+[KeyPackage selection](../foundation/key-packages.md#selection-and-lifecycle); as there, receivers do not check which or
+how many of the account's devices were added. For settings, the parent satisfies `expected`, the resulting requested
+value equals `value`, and any unaffected field in the owning component is preserved as specified above. For either
+operation, other component values, required capabilities, and existing membership MUST be unchanged; ordinary MLS epoch
+advancement and the committer's routine leaf/key update are allowed. Resulting-state component validation still applies.
+An unrelated or broader admin change is not fulfillment of this exact request.
 
 The admin emits a receipt only after successful Commit publication and local canonical application under the existing
 publish lifecycle. Publication failure leaves the request unapplied. An Add receipt means Invited, never Joined;
@@ -200,7 +205,7 @@ not rejection. A request is not an invitation or consent from the requested acco
 
 ## Examples
 
-These are canonical `content` strings inside kind `495` events; the ordinary envelope still applies.
+These are `content` strings inside kind `495` events; the ordinary envelope still applies.
 
 ```json
 {"action":"request","data":{"pubkey":"79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"},"nonce":"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f","operation":"invite_account","v":1}
@@ -233,11 +238,12 @@ The example references are placeholders, not evidence that a Commit exists. Reje
 
 ## Conformance and migration
 
-Implementations of this feature need conformance cases for canonical content and app-event ids, no package fields in invitation requests, proposer preflight
-and independent approval discovery, expired/rotated/incompatible packages, stale field checks, preservation of other
-profile fields, exact image bytes and precedence, absent versus empty state, response-before-request delivery,
-non-admin decisions, cross-group references, two-admin races, losing Commit invalidation, restart, expiry, missing
-evidence, and unsupported clients. Successful invitation and successful Welcome processing are tested separately.
+Implementations of this feature need conformance cases for content parsing and app-event ids, no package fields in
+invitation requests, proposer preflight and independent approval discovery, expired/rotated/incompatible packages, stale
+field checks, preservation of other profile fields, exact image bytes and precedence, absent versus empty state,
+response-before-request delivery, multi-device invitations, non-admin decisions, decisions framed before the request,
+cross-group references, two-admin races, losing Commit invalidation, restart, expiry, missing evidence, and unsupported
+clients. Successful invitation and successful Welcome processing are tested separately.
 
 This is a new optional application feature, not a migration of MIP-era MLS proposal queues. The new kind and `v: 1`
 identify its wire semantics. Unsupported future versions have no v1 effect. No adoption of a separate idea, including
