@@ -91,6 +91,9 @@ admin dismissal labels (kind `1985`), and admin deletion (kind `4891`).
 The optional [agents in chats](../features/agents-in-chats.md) feature defines agent items (kind `1201`) and agent
 requests (kind `1202`), and three tags on kind `9`: `turn`, `phase` and `settles`.
 
+The optional draft [group change requests](../features/group-change-requests.md) feature defines kind `495` requests
+and authenticated decisions. Its requests are not MLS proposals and do not confer group-state authority.
+
 Polls use the standard [NIP-88](https://github.com/nostr-protocol/nips/blob/master/88.md) app-event shapes: kind `1068`
 for a poll and kind `1018` for a response. Both are ordinary Marmot app events inside MLS and remain subject to the
 encoding and receiver-authentication rules above. Their inner `relay` tags, when present, never affect delivery;
