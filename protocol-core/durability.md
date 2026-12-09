@@ -35,7 +35,15 @@ protocol without changing its result:
   [publish-lifecycle.md](./publish-lifecycle.md), whether an external publish attempt might have occurred, and whether
   the required acknowledgement is known to have succeeded;
 - local protocol gates and terminal local conditions that restrict legal actions, including `Leaving`, `Disbanding`,
-  local-leaf removal, `Unrecoverable`, and `Disbanded`; and
+  `Reinitializing`, local-leaf removal, `Unrecoverable`, `Disbanded`, and `Reinitialized`;
+- retained `ReInitInfo` (including `resumption_psk_secret` until `G_new` is constructed, installed, or past the
+  abandonment deadline in [reinit.md](./reinit.md#predecessor-psk-abandonment-deadline), `primary_creator`,
+  `0x8010.primary_creator_signature_key`, `old_leaf_keys`, `accepted_reinit_welcomes` digests, and lineage), durable
+  `(leaf_index, incarnation_start_epoch)` slot bounds for `G_old` (initialized to `E_join` on Welcome join),
+  `primary_creator`'s staged `C_new` leaf signature and HPKE encryption keypair alongside canonically delivered in-group
+  `ReInit` `KeyPackage` offers ([../features/group-reinit.md](../features/group-reinit.md)), staged `G_new` Epoch-1
+  state and pending `Welcome` publish obligations, and any deferred Epoch-1 or Epoch `>= 2` `Welcome`s awaiting
+  predecessor `G_old` settlement ([reinit.md](./reinit.md)); and
 - application-visible delivery, state-notification, withdrawal, and invalidation effects that have not yet been made
   reconstructible to the application.
 
@@ -116,9 +124,26 @@ The following multi-part changes MUST be atomic from the protocol observer's per
   canonical state unchanged;
 - selected-branch application changes canonical state, current dispositions, protocol gates or terminal conditions,
   and the effective application output to one self-consistent projection;
-- realizing local-leaf removal changes the local condition and its application effect together; and
+- realizing local-leaf removal changes the local condition and its application effect together;
 - terminal disbanding establishes `Disbanded`, its authenticated tombstone, its single effective presentation effect,
-  and the prohibition on further group processing together.
+  and the prohibition on further group processing together;
+- terminal reinitialization establishes terminal `Reinitialized` on `G_old`, stores durable `ReInitInfo` (with
+  `old_leaf_keys` and `resumption_psk_secret` until join or the abandonment deadline in
+  [reinit.md](./reinit.md#predecessor-psk-abandonment-deadline)), emits its commit-attributed state notification, stops
+  ordinary `G_old` commit progression, and re-evaluates any deferred `Welcome`s awaiting `G_old` settlement;
+- constructing `G_new` Epoch 1 on `primary_creator` fails closed if any surviving offer lapsed past `Lifetime.not_after`
+  (clearing staged keys, unused offers, and `resumption_psk_secret`), and on valid build atomically commits `G_new`
+  canonical state (transferring `primary_creator`'s staged `C_new` leaf keypair into active `G_new` state), records
+  `old_group_id -> new_group_id` lineage, persists independent pending `Welcome` delivery obligations, clears unused
+  `G_old` offers, and erases `resumption_psk_secret`;
+  and
+- installing `G_new` on a joining recipient via an authenticated Epoch-1 `ReInit` `Welcome` (or a trusted own-account
+  sibling hand-off matching active `ReInitInfo`) atomically commits `G_new` canonical state (transferring the consumed
+  `KeyPackage`'s `LeafNode` private keys into active `G_new` leaf state), records `(new_group_id, welcome_digest)` in
+  `accepted_reinit_welcomes`, deletes the consumed `init_key` and staging entry (or rotates per
+  [joining.md](./joining.md)), deletes all unused retained `ReInit` offer private keys (`init_key` and leaf keys) for
+  `G_old`, records lineage, and atomically erases `resumption_psk_secret` (and both abandonment deadline expiration and
+  explicit user dismissal erase `resumption_psk_secret` together with all unused `G_old` offer private keys).
 
 The lifecycle MAY expose `PendingPublish`, `Merging`, or `Recovering` while work is incomplete. During those states the
 last complete canonical projection remains authoritative. A client MUST NOT expose a partially applied transition.
@@ -164,7 +189,9 @@ Application callbacks and acknowledgement APIs are implementation-defined. Their
 - an invalidated app payload or superseded state change remains withdrawn, and any required invalidation remains
   observable until the application can reconstruct the selected-branch view; and
 - `group_disbanded` remains one effective presentation effect, while the leaf-scoped removal outcome remains
-  reconstructible under the suppression rule in [member-departure.md](./member-departure.md).
+  reconstructible under the suppression rule in [member-departure.md](./member-departure.md); and
+- a `ReInit` commit-attributed state notification remains one effective effect keyed by `commit_digest` and MUST NOT
+  duplicate on restart.
 
 Each effect has a stable effect identity. For a delivered or invalidated app payload, it is the effect kind plus the
 stable protocol message identity. For a state notification derived from a Commit, it is the effect kind plus that

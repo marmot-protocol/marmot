@@ -169,13 +169,20 @@ required `app_components` list in the same Commit. It is valid only when every l
 the id. Its authorization is the component's commit authorization: an active admin unless the component document says
 otherwise.
 
-Activation is an explicit decision by an authorized member. A client MUST NOT activate a component unless its user, or
+Activation is a decision by an authorized member. A client MUST NOT activate a component unless its user, or
 the component's own document, asks it to. Before committing, the client checks again that the component is not already
 required and that every leaf still advertises it, so it does not repeat an activation another admin already committed.
 If the activation Commit loses branch selection ([../protocol-core/convergence.md](../protocol-core/convergence.md)), or
 those checks fail when a queued activation is regenerated after convergence settles
 ([../protocol-core/group-state.md](../protocol-core/group-state.md), "Local actions during convergence"), the client
-does not commit it on its own. It activates only if its user asks again.
+does not commit it on its own. It activates only if its user asks again, or, for a component whose document asks
+clients to activate it, when that document's conditions hold again on the selected branch, after a new delay as below.
+
+A component document that asks clients to activate it without their user's request states when they do. Such a
+client waits, before committing, for a delay chosen uniformly at random from a window that starts when it notices that
+the group meets those conditions, so that the devices of several admins do not all commit at once. When the delay
+ends, it checks those conditions again on the current canonical state, together with the checks above, and commits only
+if they still hold. A user's request needs no delay.
 
 After activation, a member whose KeyPackage does not advertise the id cannot be added ("Negotiation" above). A client
 SHOULD tell an inviter when an invitee's KeyPackages are refused for this reason, so the invitee can update.
@@ -185,6 +192,22 @@ its activation Commit installs. A component whose required status changes how cl
 MUST forbid removing it, and MUST say which state's GroupContext decides its effect, so that branches that diverged
 across the activating Commit are resolved the same way by every client. [group-lifecycle-v1.md](./group-lifecycle-v1.md)
 and [account-devices-v1.md](./account-devices-v1.md) follow this process.
+
+### Telling users what activation waits on
+
+A client MAY tell its user whether a group can activate a component now and, if not, what it waits on. The answer
+depends on who is asking:
+
+- Any member MAY be told the reason for the group as a whole: the component is already required, a leaf does not
+  advertise it, a reason the component's own document adds, or that the group waits only on an active admin. A client
+  reports that the user's account is not an active admin only when no other reason applies.
+- A member whose own account holds activation back MAY be told so, with its reason, so that the user can update or
+  replace their own devices.
+- An active admin MAY also be told which accounts hold activation back, each with one reason for that account, so that
+  the admin knows whom to ask. A client tells only an active admin which other accounts hold activation back.
+
+No answer says which of an account's devices holds activation back, how many of its devices do, or which clients they
+run. Other members see an account as one member, whatever devices it has.
 
 ## Common Rules
 
@@ -339,22 +362,48 @@ The following persistent GroupContext component is a draft. A group that require
 
 - [marmot.account.device-roster.v1](./device-roster-v1.md)
 
+The following component is a draft. A `ReInit` upgrade requires it in `GroupContext` (`reinit_origin`) to bind the
+authorized `primary_creator` leaf key into the successor group and in unpublished `ReInit` `KeyPackage` `LeafNode`s
+(`leaf_proof`) to bind surviving non-creator leaves ([../protocol-core/reinit.md](../protocol-core/reinit.md)):
+
+- [marmot.group.reinit.v1](./group-reinit-v1.md)
+
 The following LeafNode component is a draft. An account's linked devices carry it in their leaves so that they can tell
 which of the account's leaves belongs to which device:
 
 - [marmot.member.device-tag.v1](./device-tag-v1.md)
 
+The following LeafNode component is a draft. Active member leaves carry it so optional features such as
+[push notifications v2](../features/push-notifications.md) can bind records to a specific device membership lifetime
+across leaf index reuse:
+
+- [marmot.member.leaf-instance.v1](./leaf-instance-v1.md)
+
+The following LeafNode component is a draft. Member leaves carry it alongside or after migration from
+`marmot.member.account-identity-proof.v2` to bind an `npub` and an account-level `ML-DSA-44` key to each MLS leaf:
+
+- [marmot.member.account-identity-proof.v3](./account-identity-proof-v3.md)
+
+The following KeyPackage component is a draft. Nostr KeyPackages and unpublished `ReInit` offers carry it so inviters
+can encrypt `kind 442` post-quantum Welcome rumors (`MarmotPqWelcomeV1`) inside standard NIP-59 `kind 1059` gift
+wraps against harvest-now-decrypt-later metadata disclosure without external key-discovery events or hijacking
+`kind 1059` NIP-44 framing:
+
+- [marmot.transport.nostr.welcome-wrap-key.v1](./nostr-welcome-wrap-key-v1.md)
+
 The frozen [marmot.group.encrypted-media.v1](./group-encrypted-media-v1.md) component remains documented for legacy
 bytes but is not part of the current profile.
 
 Every Marmot leaf uses the adopted
-[marmot.member.account-identity-proof.v2](./account-identity-proof-v2.md) LeafNode component.
+[marmot.member.account-identity-proof.v2](./account-identity-proof-v2.md) (`0x8009`) or the draft post-quantum
+[marmot.member.account-identity-proof.v3](./account-identity-proof-v3.md) (`0x8011`) LeafNode component.
 
 ## Resolved Direction
 
 - Marmot component ids stay in the private-use range for the foreseeable future.
 - Marmot component major versions are represented by component ids.
-- `marmot.group.admin-policy.v1` and the LeafNode component `marmot.member.account-identity-proof.v2` are required for
+- `marmot.group.admin-policy.v1` and at least one account identity proof component (`0x8009`
+  `marmot.member.account-identity-proof.v2` or `0x8011` `marmot.member.account-identity-proof.v3`) are required for
   every Marmot group. Other Marmot core components are optional unless a group profile, transport, or feature requires
   them.
 - `marmot.group.blossom.image.v1` is Blossom-specific. Other image-reference models SHOULD use separate components.

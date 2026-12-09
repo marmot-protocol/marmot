@@ -27,6 +27,21 @@ Marmot app components use MLS private-use component ids.
 | `0x800d`     | `marmot.group.account-devices.v1`               | [doc](../app-components/account-devices-v1.md)                      |
 | `0x800e`     | `marmot.account.device-roster.v1`               | [doc](../app-components/device-roster-v1.md)                        |
 | `0x800f`     | `marmot.member.device-tag.v1`                   | [doc](../app-components/device-tag-v1.md)                           |
+| `0x8010`     | `marmot.group.reinit.v1`                        | [doc](../app-components/group-reinit-v1.md)                         |
+| `0x8011`     | `marmot.member.account-identity-proof.v3`       | [doc](../app-components/account-identity-proof-v3.md)               |
+| `0x8013`     | `marmot.member.leaf-instance.v1`                | [doc](../app-components/leaf-instance-v1.md)                        |
+| `0x8014`     | `marmot.transport.nostr.welcome-wrap-key.v1`    | [doc](../app-components/nostr-welcome-wrap-key-v1.md)               |
+
+`0x8011` is a draft required-capable `LeafNode` component binding the account's `secp256k1` Nostr identity and an
+account-level `ML-DSA-44` key to the leaf signature key
+([../app-components/account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md)). `0x8013` is a draft
+optional, never-required `LeafNode` component carrying a per-membership random instance identifier
+([../app-components/leaf-instance-v1.md](../app-components/leaf-instance-v1.md)).
+
+`0x8014` is a draft optional, never-required `KeyPackage` component carrying a per-KeyPackage `MLKEM768-X25519`
+([draft-ietf-hpke-pq](https://datatracker.ietf.org/doc/html/draft-ietf-hpke-pq)) encapsulation key for `kind 442`
+post-quantum Welcome rumors (`MarmotPqWelcomeV1`) carried inside standard NIP-59 `kind 1059` gift wraps
+([../app-components/nostr-welcome-wrap-key-v1.md](../app-components/nostr-welcome-wrap-key-v1.md)).
 
 `0x8006` is retired, still supported for existing groups. Clients no longer add it to new groups, but many existing
 groups require it, so clients keep supporting it as its
@@ -63,6 +78,26 @@ KeyPackage marking is the empty-data `last_resort_key_package` application compo
 `safe_aad` instead negotiates component-separated framing for the MLS `authenticated_data` field. They are distinct
 carriers and MUST NOT be treated as interchangeable merely because both use a `ComponentID`.
 
+## Ciphersuites
+
+Registered MLS ciphersuites for Marmot's multi-ciphersuite profile ([mls-protocol.md](./mls-protocol.md#ciphersuite-profile)):
+
+| Ciphersuite id | Name                                                         | Signature scheme     | Hash length (`Nh`)   | Status                     | Source                               |
+| -------------- | ------------------------------------------------------------ | -------------------- | -------------------- | -------------------------- | ------------------------------------ |
+| `0x0001`       | `MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519`               | `0x0807` (`ed25519`) | `32` bytes (`SHA-256`) | `MUST` (adopted)           | RFC 9420                             |
+| `0x0020`       | `MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44`     | `0x0904` (`mldsa44`) | `48` bytes (`SHA-384`) | `RECOMMENDED` (provisional) | `draft-ietf-mls-pq-ciphersuites-08`  |
+
+Marmot's default preference order for new group creation over registered suites (when selecting a mutually supported
+suite across initial invitees under
+[../protocol-core/group-setup.md](../protocol-core/group-setup.md#creation-flow)) is highest-registered post-quantum
+suite first (`0x0020`), then classical `0x0001`.
+
+`0x0020` is provisional pending final IANA MLS Cipher Suites registry assignment; if IANA assigns a different codepoint,
+that codepoint will be registered explicitly here rather than silently reassigning `0x0020`. Future pure post-quantum
+suites (such as `MLS_192_MLKEM768_AES256GCM_SHA384_MLDSA65` / `0x0021` and
+`MLS_256_MLKEM1024_AES256GCM_SHA384_MLDSA87` / `0x0022`) are not registered as active Marmot suites yet and MUST be
+added to this table before emission on the wire.
+
 ## Marmot custom MLS extension types
 
 | Extension type | Name                                            | Document                                                    |
@@ -70,6 +105,8 @@ carriers and MUST NOT be treated as interchangeable merely because both use a `C
 | `0xf2d1`       | `marmot.feature.agent_text_stream_quic.receive.v1` | [doc](../app-components/agent-text-stream-quic-v1.md)    |
 | `0xf2d2`       | `marmot.feature.agent_text_stream_quic.send.v1`    | [doc](../app-components/agent-text-stream-quic-v1.md)    |
 | `0xf2d4`       | `marmot.feature.agent_text_stream_quic.fanout.v1`  | [doc](../app-components/agent-text-stream-quic-v1.md)    |
+| `0xf2e1`       | `marmot.feature.ratchet_tree_reference.v1`      | [doc](../features/ratchet-tree-reference.md)                |
+| `0xf2e3`       | `marmot.feature.push_notifications.v2`          | [doc](../features/push-notifications.md#push-v2-capability-and-version-negotiation) |
 | `0xf2f1`       | `marmot.account-identity-proof.v1`              | [doc](./account-identity-proof-v1.md)                       |
 
 `0xf2d3` is intentionally unassigned and has no reserved meaning. A future use MUST claim it in this registry before
@@ -87,6 +124,15 @@ component payload, distinct from these extension type ids.
 These three extension types are capability markers only: v1 defines no extension data for them. They appear solely in
 `LeafNode.capabilities.extensions` to advertise role support and are never emitted as LeafNode or GroupContext
 extension bodies.
+
+`0xf2e1` is a capability marker too. A KeyPackage lists it in its LeafNode `capabilities.extensions` when its client
+can join from a ratchet tree reference ([../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md));
+it is never emitted as an extension body.
+
+`0xf2e3` is a draft capability marker for `marmot-push-v2`
+([../features/push-notifications.md#push-v2-capability-and-version-negotiation](../features/push-notifications.md#push-v2-capability-and-version-negotiation)).
+A client supporting push v2 lists `0xf2e3` in `LeafNode.capabilities.extensions` on its KeyPackages and active group
+leaves; it carries no extension data and is never emitted as an extension body or required in `GroupContext`.
 
 `0xf2f1` is the superseded v1 account-identity-proof extension. It is not required or emitted by the current profile;
 component id `0x8009` replaces it. It remains registered so the legacy wire value is never reassigned.
@@ -109,6 +155,7 @@ defined in [../transports/nostr.md](../transports/nostr.md).
 | Kind    | Name                                | Layer                               | Document                                                |
 | ------- | ----------------------------------- | ----------------------------------- | ------------------------------------------------------- |
 | `9`     | Default chat message                | Marmot app payload                  | [application-messages.md](application-messages.md)      |
+| `442`   | Marmot post-quantum welcome rumor   | Nostr welcome transport             | [nostr.md](../transports/nostr.md)                      |
 | `444`   | Marmot welcome rumor                | Nostr welcome transport             | [nostr.md](../transports/nostr.md)                      |
 | `445`   | Marmot group message                | Nostr group transport               | [nostr.md](../transports/nostr.md)                      |
 | `446`   | Push notification rumor             | Push notification transport         | [nostr.md](../transports/nostr.md)                      |
@@ -116,7 +163,7 @@ defined in [../transports/nostr.md](../transports/nostr.md).
 | `448`   | Push token list response            | Marmot app payload                  | [push-notifications.md](../features/push-notifications.md) |
 | `449`   | Push token removal                  | Marmot app payload                  | [push-notifications.md](../features/push-notifications.md) |
 | `450`   | Account identity proof v2 event     | Local signing template, not relayed | [account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md) |
-| `451`   | Push owner proof event              | Local signing template, not relayed | [push-notifications.md](../features/push-notifications.md) |
+| `451`   | Push v1 owner proof event           | Local signing template, not relayed | [push-notifications.md](../features/push-notifications.md) |
 | `452`   | Device pairing request              | Rumor gift-wrapped to own account   | [device-pairing.md](../features/device-pairing.md)      |
 | `453`   | Device pairing answer               | Rumor gift-wrapped to own account   | [device-pairing.md](../features/device-pairing.md)      |
 | `454`   | Device pairing reveal               | Rumor gift-wrapped to own account   | [device-pairing.md](../features/device-pairing.md)      |
@@ -127,20 +174,30 @@ defined in [../transports/nostr.md](../transports/nostr.md).
 | `459`   | Private KeyPackage request          | Marmot app payload                  | [device-group.md](../features/device-group.md)          |
 | `460`   | Private KeyPackage hand-off         | Marmot app payload                  | [device-group.md](../features/device-group.md)          |
 | `461`   | Sibling Welcome                     | Marmot app payload                  | [device-group.md](../features/device-group.md)          |
+| `462`   | ReInit KeyPackage request           | Marmot app payload                  | [group-reinit.md](../features/group-reinit.md#reinit-keypackage-request-kind-462) |
+| `463`   | ReInit KeyPackage offer             | Marmot app payload                  | [group-reinit.md](../features/group-reinit.md#reinit-keypackage-offer-kind-463) |
 | `473`   | History delivery                    | Marmot app payload                  | [account-sync.md](../features/account-sync.md)          |
 | `475`   | Small-state update                  | Marmot app payload                  | [account-sync.md](../features/account-sync.md)          |
 | `476`   | Small-state broadcast request       | Marmot app payload                  | [account-sync.md](../features/account-sync.md)          |
 | `477`   | Post-link chat inventory            | Marmot app payload                  | [device-group.md](../features/device-group.md#post-link-chat-inventory-kind-477) |
+| `490`   | Account identity proof v3 hybrid event | Local signing template, not relayed | [account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md) |
 | `495`   | Group change request control v1     | Marmot app payload                  | [group-change-requests.md](../features/group-change-requests.md) |
 | `1009`  | Message edit                        | Marmot app payload                  | [application-messages.md](application-messages.md)      |
 | `1018`  | Poll response (NIP-88)              | Marmot app payload                  | [application-messages.md](application-messages.md)      |
 | `1068`  | Poll (NIP-88)                       | Marmot app payload                  | [application-messages.md](application-messages.md)      |
 | `1200`  | Agent text stream start (retired)   | Marmot app payload                  | [agent-text-streams-quic.md](../features/agent-text-streams-quic.md) |
+| `1201`  | Agent item                          | Marmot app payload                  | [agents-in-chats.md](../features/agents-in-chats.md#kind-1201-an-agent-item) |
+| `1202`  | Agent answer or control             | Marmot app payload                  | [agents-in-chats.md](../features/agents-in-chats.md#kind-1202-answers-and-controls) |
 | `1210`  | Group system event                  | Marmot app payload                  | [application-messages.md](application-messages.md)      |
 | `1984`  | Content report (NIP-56)             | Marmot app payload                  | [content-moderation.md](../features/content-moderation.md#reports-kind-1984) |
 | `1985`  | Report dismissal labels (NIP-32)    | Marmot app payload                  | [content-moderation.md](../features/content-moderation.md#dismissal-labels-kind-1985) |
 | `4891`  | Admin content deletion v1           | Marmot app payload                  | [content-moderation.md](../features/content-moderation.md#admin-deletion-kind-4891) |
 | `30443` | Marmot KeyPackage event             | Nostr KeyPackage publication        | [nostr.md](../transports/nostr.md)                      |
+
+Kinds `442` and `444` are unsigned rumors carried solely inside NIP-59 `kind 13` seals and `kind 1059` gift wraps (never
+published directly to relays): kind `442` carries `MarmotPqWelcomeV1` for `0x8014` KeyPackages under an ephemeral
+`kind 13` seal, while kind `444` remains the legacy classical Welcome rumor for pre-`0x8014` KeyPackages and inviters
+([../transports/nostr.md](../transports/nostr.md#welcome-delivery)).
 
 Kind `4891` is allocated by Marmot for admin deletion inside MLS app payloads.
 
@@ -151,23 +208,23 @@ Kind `1200` was the stream start of the retired agent text stream feature. Clien
 display one they receive ([Retirement](../app-components/agent-text-stream-quic-v1.md#retirement)). It remains
 registered so the value is never reassigned.
 
-Kinds `1201` and `1202` are reserved for possible experimental agent activity and operation events. Marmot currently
-defines no payload schema or conformance behavior for them; application experiments use them under the ordinary
-unknown-app-event rules. Future adoption MUST add their exact semantics to the main table before relying on them for
-interoperability. Future durable abort, media-final, or fallback preview app-event kinds likewise MUST be added before
+Future durable abort, media-final, or fallback preview app-event kinds MUST be added to the main table before
 use.
 
 Kind `450` is the local signing event for the adopted account identity proof v2. Its exact event shape is defined by its
 component document and uses the envelope and validation rules in
 [authorization-proofs.md](./authorization-proofs.md).
 
-Kind `451` is the local signing event for current push token-record and removal owner proofs. Its two templates use
+Kind `451` is the local signing event for `marmot-push-v1` token-record and removal owner proofs. Its two templates use
 distinct `d` tags and are defined by [push-notifications.md](../features/push-notifications.md). Its signature-only
-carrier is feature-specific and does not use `MarmotAuthorizationProof`.
+carrier is feature-specific and does not use `MarmotAuthorizationProof`. `marmot-push-v2` (draft) signs push records
+with the owning device's MLS leaf signature key via `SignWithLabel` and requires no local Nostr signing event kind.
 
-Kinds `450` and `451` are local signing templates, not transport objects. Clients MUST NOT publish them to
-relays. Legacy-group verification of push signatures created with kind `450` does not change the current allocation:
-clients MUST NOT produce a new push owner proof with kind `450`.
+Kinds `450`, `451`, and `490` are local signing templates, not transport objects. Clients MUST NOT publish them to relays.
+Legacy-group verification of push signatures created with kind `450` does not change the current allocation: clients
+MUST NOT produce a new push owner proof with kind `450`. Kind `490` uses the 104-byte `MarmotAuthorizationProof`
+envelope and validation rules in [authorization-proofs.md](./authorization-proofs.md) for the classical `secp256k1`
+counter-signature of [account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md) (`0x8011`).
 
 The `d` tag strings in these local signing events are fixed proof-domain labels, not component names. Implementations
 MUST use the exact `d` value in each owning proof document and MUST NOT derive it from the component name.
@@ -213,6 +270,7 @@ used below the exporter output.
 | ---------- | ------------------------------ | -------- | -------------------------------------- |
 | `"marmot"` | `"group-event"`                | `32`     | kind `445` outer encryption key        |
 | `"marmot"` | `"encrypted-media"`            | `32`     | encrypted-media per-file key schedule  |
+| `"marmot"` | `"ratchet-tree-v1"`            | `32`     | external Welcome ratchet-tree blob encryption key |
 | `"marmot"` | `"agent-text-stream-quic"`     | `32`     | retired agent text stream QUIC record crypto; never reassigned |
 | `"marmot"` | `"convergence-conformance-v1"` | `32`     | synthetic conformance state commitment |
 

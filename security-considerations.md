@@ -68,11 +68,47 @@ and [surface coverage](#surface-coverage) to follow individual risks and their o
 | A7 | A transport binding accurately exposes its specified acknowledgement to the client. That signal proves neither honest long-term retention nor recipient delivery, and cannot force a hostile service to retain bytes. | [Publish obligation](protocol-core/publish-lifecycle.md#publish-obligation), [Nostr acknowledgements](transports/nostr.md#publish-targets-and-acknowledgements). |
 | A8 | Local connection policy and host protections are enforced at the point of network access. Component validity and a valid signature alone do not establish endpoint safety. | [Relay URL policy](transports/nostr.md#relay-url-profile), [media validation](features/encrypted-media.md#validation); shared policy work remains [#74](https://github.com/marmot-protocol/marmot/issues/74). |
 
-The current required MLS suite and account proof are classical constructions. This model makes no end-to-end
-post-quantum claim. Changing only an MLS suite would not, by itself, establish a new security argument for account
-identity. The current constructions are owned by [MLS protocol](foundation/mls-protocol.md#required-ciphersuite) and
-[account proof v2](app-components/account-identity-proof-v2.md); future choices remain
-[#413](https://github.com/marmot-protocol/marmot/issues/413).
+Marmot's multi-ciphersuite profile ([MLS protocol](foundation/mls-protocol.md#ciphersuite-profile)) registers both the
+classical suite `0x0001` (`MUST`) and the provisional hybrid post-quantum suite `0x0020`
+(`MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44`, `RECOMMENDED`). For new groups and epochs running under
+`0x0020`, `X-Wing` (`ML-KEM-768 + X25519`) + 256-bit `ChaCha20-Poly1305` + `SHA-384` provides hybrid post-quantum
+confidentiality for MLS Welcome join secrets, group epoch secrets, application content, and exporter-derived 256-bit
+group-event/media keys against harvest-now-decrypt-later adversaries, and `ML-DSA-44` provides post-quantum in-group
+authenticity for Commits, Proposals, `GroupInfo`, and application messages.
+
+However, classical account identity proofs (`marmot.member.account-identity-proof.v2` `0x8009`, BIP-340 Schnorr), Nostr
+transport event signatures (`kind 30443`, `kind 5`, `kind 10002`, `kind 10050`), legacy classical NIP-59 Welcome
+deliveries (`kind 1059` / `kind 13` / `kind 444`), `marmot-push-v1` token envelopes and `kind 451` owner proofs, outer
+`kind 1059` / `kind 13` push-trigger envelopes (`kind 446`), and classical `X25519` pairing/backup exchanges (as well as
+device groups pinned to `0x0001` under [device group](features/device-group.md#creating-the-device-group)) remain
+classical `secp256k1` / `X25519` / `Ed25519` constructions. Draft `marmot-push-v2` ([push
+notifications](features/push-notifications.md)) upgrades inner token encryption (`EncryptedTokenV2`) to hybrid HPKE
+`MLKEM768-X25519` (`0x647a`) and moves push owner proofs to MLS leaf `SignWithLabel` (`ML-DSA-44` under `0x0020`,
+coordinating with `0x8011` in [#538](https://github.com/marmot-protocol/marmot/issues/538)) with `0x8013` leaf-instance
+binding, while draft `marmot.member.account-identity-proof.v3` (`0x8011`, [account proof
+v3](app-components/account-identity-proof-v3.md)) hardens account-to-leaf binding by adding a Pure FIPS 204 `ML-DSA-44`
+signature alongside the `secp256k1` `kind 490` signature under pre-compromise peer pinning ([SC-088](#sc-088)).
+
+When a Welcome delivery uses `kind 442` (`MarmotPqWelcomeV1`, encapsulating under the target KeyPackage's own ephemeral
+`0x8014` `MLKEM768-X25519` wrap key inside a standard NIP-59 `kind 1059` gift wrap with an ephemeral `kind 13` seal per
+[NostrWelcomeWrapKeyV1](app-components/nostr-welcome-wrap-key-v1.md) and
+[Nostr Welcome delivery](transports/nostr.md#post-quantum-welcome-outer-envelope)), an adversary that records the
+delivery and later breaks `secp256k1` on NIP-59 recovers only ephemeral `E1`/`E2` keys, randomized timestamps, empty
+tags (`[]`), and `kind 442` ciphertext; `mls_welcome`, `ratchet_tree` reference metadata, and inviter `GroupInfo.signer`
+stay protected against harvest-now-decrypt-later observers with per-KeyPackage forward secrecy matching `init_key`, and
+group relays live solely inside MLS-encrypted `GroupInfo` (`0x8004`, which is post-quantum encrypted under `0x0020`
+groups, and inside `MarmotPqWelcomeV1` for `0x0001` groups). By contrast, any
+legacy classical `kind 444` Welcome delivery — including pre-`0x8014` inviters sending to a `0x8014` KeyPackage
+(accepted by default under transitional receiver policy) and deliveries to unupgraded `non-0x8014` devices — remains
+exposed to a later `secp256k1` break (`kind 13.pubkey`, `e`/`i`, `relays`, `ratchet_tree`).
+
+The current constructions are owned by
+[MLS profile](foundation/mls-protocol.md#ciphersuite-profile), [Identity](foundation/identity.md),
+[account proof v2](app-components/account-identity-proof-v2.md),
+[account proof v3](app-components/account-identity-proof-v3.md),
+[Nostr transport](transports/nostr.md#post-quantum-welcome-outer-envelope),
+[Welcome wrap key](app-components/nostr-welcome-wrap-key-v1.md), and
+[push notifications](features/push-notifications.md).
 
 ## Intended properties and limits
 
@@ -101,7 +137,8 @@ remain tracked in [#411](https://github.com/marmot-protocol/marmot/issues/411).
 Observers and colluding relays target metadata even without defeating G1. TLS protects a connection under its trust
 model, but the service sees its peer and its own application-level traffic. Random routing and fresh envelope keys do
 not hide timing, message sizes, connection patterns, or all relationships between observations. Nostr also exposes
-group routing handles, recipient inbox addressing, account-authored KeyPackages, publication-slot counts and optional
+group routing handles, recipient inbox addressing, account-authored KeyPackages, primary and deterministically linked
+secondary publication slots, and optional
 client metadata; retention hints reveal additional information. G7 does not promise anonymity.
 
 Owners: [Nostr metadata](transports/nostr.md#metadata-exposed-to-the-transport),
@@ -137,9 +174,24 @@ inviter's human identity or an external group-continuity anchor. The current Wel
 root. Even another account speaking on the received branch is only an activity signal, not continuity proof.
 
 Owners: [Welcome-bootstrap trust](protocol-core/joining.md#welcome-bootstrap-trust),
-[Welcome failures](protocol-core/joining.md#failure-behavior), and
-[KeyPackage selection](foundation/key-packages.md#selection-and-lifecycle). Under A3, inviter presentation and user
-decisions matter; valid package publication does not prove user-approved device enrollment.
+[Welcome failures](protocol-core/joining.md#failure-behavior),
+[ratchet tree source](protocol-core/joining.md#ratchet-tree-source),
+[Nostr Welcome outer envelope](transports/nostr.md#post-quantum-welcome-outer-envelope),
+[Welcome wrap key](app-components/nostr-welcome-wrap-key-v1.md), and
+[KeyPackage selection](foundation/key-packages.md#selection-and-lifecycle). A ratchet tree reference is authenticated
+by its delivery's sender on legacy `kind 444` and sibling Welcomes (and sits inside `MLKEM768-X25519`-encrypted
+`MarmotPqWelcomeV1` without an outer sender signature on `kind 442`), not by the Welcome's author; anyone who holds a
+recipient's Welcome bytes can carry them under
+another reference. Deriving the blob encryption key from `MLS-Exporter` binds decryption to the Welcome's join secrets,
+MLS still binds the accepted tree to the GroupInfo, and a failed reference rejects only its delivery
+([draft reference failures](features/ratchet-tree-reference.md#failures)). Similarly, a `0x8014`-capable inviter fails
+closed rather than silently downgrading to legacy classical `kind 444` when a `KeyPackage` carries malformed/unsupported
+`0x8014` data or advertises `0x8014` without an entry, and a strict PQ-only receiver's rejection of a legacy classical
+`kind 444` delivery rejects only that delivery while leaving KeyPackage state untouched. More generally, a refusal that
+depends on anything but the Welcome message rejects only its delivery, so a party that re-carries a recipient's Welcome
+bytes cannot make
+the honest delivery of them fail ([Welcome failures](protocol-core/joining.md#failure-behavior)). Under A3, inviter
+presentation and user decisions matter; valid package publication does not prove user-approved device enrollment.
 
 ### T4. Device, account-key, and reusable KeyPackage compromise
 
@@ -230,6 +282,19 @@ Blob services can suppress or replace bytes and correlate uploads/downloads. The
 rules protect accepted content under A1–A2, independently of the locator; they do not force a service to serve it.
 Authenticated locators can still direct a client toward a tracking or unsafe endpoint (A8).
 
+A ratchet tree blob adds a pre-join contact: an invitee fetches it before accepting and before any MLS signature
+check, from a host the delivery's sender chose, and the blob's padded size tracks the group's. Because the blob
+encryption key is derived via `MLS-Exporter` rather than carried in the delivery envelope, breaking a classical outer
+delivery layer under a post-quantum MLS ciphersuite exposes the reference metadata (`blob_sha256`, padded size,
+`available_until`, and locators) and correlates the invitation with the Blossom fetch, but does not expose the ratchet
+tree plaintext; when delivered via `kind 442` (`MarmotPqWelcomeV1`, `0x8014`), the outer envelope also keeps that reference
+metadata confidential against harvest-now-decrypt-later observers with per-KeyPackage forward secrecy matching
+`init_key` (while omitting pre-Blossom outer inviter identity because `kind 13` is ephemeral). The host can still link
+the co-invitees of one Commit and withhold the blob until the reference's
+deadline, which leaves the invitee in the roster without having joined. MLS's tree hash protects the tree a joiner
+accepts; fetch rules and bounds confine fetching to deliveries the client would process
+([draft ratchet tree reference](features/ratchet-tree-reference.md#privacy)).
+
 The group-image v1 upload credential is shared with members. A former member retaining it can continue using the
 server's accepted write/delete authority; an admin gate on group-state updates cannot revoke that capability.
 Replacement under a fresh credential can restore the reference's availability but cannot erase copied content.
@@ -269,12 +334,25 @@ validation](app-components/agent-text-stream-quic-v1.md#validation).
 Push is optional and advisory. Token gossip adds group-visible metadata and encrypted server-specific token material;
 the designated notification server decrypts the platform tokens it serves and participates in dispatch with the
 platform provider. Encryption to that server does not hide those tokens from it or establish unlinkability of dispatch
-and connection patterns. A malicious member or service can generate, suppress, replay or correlate hints subject to
-the feature's validation rules. Push success or failure does not decide group state.
+and connection patterns. Under draft `marmot-push-v2` ([#540](https://github.com/marmot-protocol/marmot/issues/540),
+[#460](https://github.com/marmot-protocol/marmot/issues/460)), `EncryptedTokenV2` upgrades inner token confidentiality to
+hybrid HPKE `MLKEM768-X25519` (`0x647a`) bound to an authenticated server KEM key, and owner proofs authenticate via
+MLS-leaf `SignWithLabel` (`ML-DSA-44` under `0x0020`) bound to per-membership `LeafNode[0x8013]`
+([leaf instance](app-components/leaf-instance-v1.md)). However, authenticating `server_kem_pk` solely via a classical
+Nostr `secp256k1` `server_pubkey_hex` signature (without application-pinned KEM configuration) protects against
+harvest-now-decrypt-later decryption of tokens but not against an active quantum attacker at KEM-key publication time;
+outer `kind 446` trigger metadata carried in NIP-59 gift wraps (`kind 1059` / `kind 13`) remains under the transport
+envelope boundary ([Nostr transport](transports/nostr.md#push-notification-delivery),
+[#539](https://github.com/marmot-protocol/marmot/issues/539)), coexistence groups retain classical `marmot-push-v1`
+fallback where permitted, and server-side wake-capability revocation after token disclosure remains best-effort. A
+malicious member or service can generate, suppress, replay or correlate hints subject to the feature's validation rules.
+Push success or failure does not decide group state.
 
 Owners: [notification behavior](features/push-notifications.md#behavior),
 [token encryption](features/push-notifications.md#token-encryption),
-[owner authentication](features/push-notifications.md#owner-authentication), and
+[owner authentication](features/push-notifications.md#owner-authentication),
+[push v2 negotiation](features/push-notifications.md#push-v2-capability-and-version-negotiation),
+[leaf instance](app-components/leaf-instance-v1.md), and
 [validation](features/push-notifications.md#validation). A1–A2 protect the specified token envelope, not the server,
 platform or user's device against compromise; endpoint contacts remain subject to A8.
 
@@ -334,6 +412,8 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 | [SC-082](#sc-082)–[SC-084](#sc-084) | Moderation authority, reversible display effects and report privacy (draft). |
 | [SC-085](#sc-085) | Push record replay after a device leaf is removed. |
 | [SC-086](#sc-086) | Legacy preview data reaching a client that follows the retirement rules. |
+| [SC-087](#sc-087) | Downgrade, unauthorized creator substitution, or silent roster drift across `ReInit`. |
+| [SC-088](#sc-088) | Post-quantum account proof downgrade or unpinned key substitution. |
 
 <a id="sc-001"></a>
 
@@ -379,18 +459,28 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 
 - **Attacker and prerequisites:** An outsider knows an account inbox and submits many encrypted gift wraps; the
   recipient has no trusted sender prefilter.
-- **Attack sequence:** The client receives apparently addressed envelopes, unwraps them, and finds unusable or
-  unwanted Welcome content.
+- **Attack sequence:** The client receives apparently addressed `kind 1059` gift wraps, runs standard NIP-59 / NIP-44
+  v2 unwrapping of `kind 1059` and `kind 13`, and for `kind 442` (`MarmotPqWelcomeV1`) envelopes runs bounded HPKE trial
+  decapsulation against locally retained `0x8014` KeyPackage `wrap_sk` keys, finding unusable or unwanted Welcome
+  content.
 - **Affected property and assumptions:** G2 rejects invalid joins; G6 is conditional on A5 and does not promise
   spam resistance.
-- **Mitigations:** Apply the binding and Welcome validation rules. Relay admission and local resource budgets
+- **Mitigations:** Verify the outer `kind 1059` NIP-01 id/signature and exact `p` tag before NIP-44 v2 decryption;
+  verify `kind == 13`, `tags == []`, NIP-01 id/signature, and `rumor.pubkey == kind 13.pubkey`; on `kind 442`, verify
+  empty `tags == []`, `version == 0x01`, supported `kem_id` (`0x647a`), and minimum decoded length (`1,175` bytes)
+  before running bounded local `wrap_sk` trial decapsulation, reject invalid deliveries leaving `K` untouched, silently
+  skip unmatched wraps, and apply full binding and Welcome validation rules. Relay admission and local resource budgets
   are operational choices with their own privacy costs.
-- **Residual risk:** Wrapping hides useful admission information; proof-of-work or relay authentication is not a
-  universally effective protocol guarantee.
+- **Residual risk:** Wrapping hides useful admission information, `kind 1059` + `kind 13` still incur classical NIP-44 v2
+  decryption work (including remote-signer calls if NIP-44 keys reside off-device), and `kind 442` adds bounded local
+  PQ decapsulation work across retained `wrap_sk` keys per valid `kind 442` envelope addressed to the inbox;
+  proof-of-work or relay authentication is not a universally effective protocol guarantee.
 - **Normative owners:** [Nostr transport](transports/nostr.md#welcome-delivery),
+  [Nostr PQ Welcome wrap](transports/nostr.md#post-quantum-welcome-outer-envelope),
   [Joining](protocol-core/joining.md#receiving-flow).
-- **Verification status:** Unverified — candidate check: exercise invalid, wrong-device, and valid Welcomes in
-  the same inbox; verify safe refusal and that useful work remains distinguishable.
+- **Verification status:** Unverified — candidate check: exercise invalid, wrong-device, malformed-header, wrong-KEM-id,
+  non-empty `kind 442` tags, and valid `kind 444` / `kind 442` Welcomes in the same inbox; verify safe refusal and
+  silent non-target skip leaving all KeyPackage state untouched.
 
 <a id="sc-004"></a>
 
@@ -756,8 +846,11 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 - **Residual risk:** No SQLite setting, file deletion, or removal event guarantees erasure from snapshots,
   storage hardware or hostile recipients. Account backups keep each chat's history on Blossom servers, sealed to the
   recovery words, until a writer deletes them or the servers expire them; deletes are best effort, backups under
-  replaced words are never deleted, and anyone holding the recovery key's public half, a removed device included,
-  reads which chats and stretches each backup holds.
+  replaced words are never deleted, and anyone holding the recovery key's public encoding, a removed device included,
+  reads which chats and stretches each backup holds. Legacy Recovery Key v1 (12 words, X25519) remains vulnerable to
+  quantum/HNDL decryption of archived history while an account retains an unreplaced v1 key; Recovery Key v2 (24 words,
+  256-bit entropy, hybrid PQ KEM + HKDF-SHA384) addresses HNDL archive confidentiality once words are enabled or rotated
+  under v2.
 - **Normative owners:** [Retained history](protocol-core/retained-history.md#retained-cryptographic-material),
   [Durability](protocol-core/durability.md#recoverable-protocol-facts), [Message
   retention](app-components/message-retention-v1.md#validation), [Backups](features/account-sync.md#backups).
@@ -853,12 +946,18 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   package was reused, before that private material was deleted.
 - **Affected property and assumptions:** G1 depends on A1–A2 and the package's lifecycle; public KeyPackage
   bytes alone are not the private init_key.
-- **Mitigations:** Delete consumed non-last-resort private material and enforce last-resort replacement/lifetime
-  deletion bounds; failed Welcome processing preserves the prior package state.
-- **Residual risk:** Obtaining MLS Welcome bytes through Nostr may require outer-unwrapping material, but that
-  is not an extra universal secrecy premise for every transport or attacker.
+- **Mitigations:** Delete consumed non-last-resort private material (`init_key`, and for `0x8014` KeyPackages, `wrap_sk`
+  under identical rules) and enforce last-resort replacement/lifetime deletion bounds; failed Welcome processing
+  preserves the prior package state.
+- **Residual risk:** Obtaining MLS Welcome bytes through Nostr may require outer-unwrapping material, but that is not
+  an extra universal secrecy premise for every transport or attacker; conversely, for `0x8014` KeyPackages, a compromised
+  `wrap_sk` before deletion exposes recorded `MarmotPqWelcomePayloadV1` fields (`mls_welcome` and `ratchet_tree`) for that
+  package across the same retention/grace window once the outer NIP-59 `kind 1059` / `kind 13` NIP-44 layers are
+  unwrapped or broken (`wrap_sk` compromise alone does not decrypt raw `kind 1059` bytes without the relevant NIP-44 key
+  material or a `secp256k1` break).
 - **Normative owners:** [KeyPackages](foundation/key-packages.md#selection-and-lifecycle),
   [KeyPackages](foundation/key-packages.md#failure-behavior),
+  [Welcome wrap key](app-components/nostr-welcome-wrap-key-v1.md#lifecycle-replacement-and-deletion-bounds),
   [Joining](protocol-core/joining.md#failure-behavior).
 - **Verification status:** Unverified — candidate check: check consumed/nonconsumed/last-resort cases,
   replacement confirmation, expiry and failure rollback independently; link a cryptographic analysis before
@@ -1146,12 +1245,14 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 
 - **Attacker and prerequisites:** A discovery relay or observer sees account-authored package slots,
   capabilities, ciphersuites and permitted client metadata.
-- **Attack sequence:** It counts slots and compares advertised support/client values over time to infer Marmot
-  use, device count or software changes.
+- **Attack sequence:** It counts primary slots and linked derived secondary slots and compares advertised
+  support/ciphersuite/client values over time to infer Marmot use, device count, supported ciphersuites, or software
+  changes.
 - **Affected property and assumptions:** G7 intentionally permits discovery metadata; neither A3 nor a fresh
-  package hides its publishing account.
-- **Mitigations:** Limit publication to the binding's permitted fields and keep slot ids independent of stable
-  identity material as specified.
+  package hides its publishing account, and deterministic secondary slot derivation intentionally lets observers link a
+  device's slots by ciphersuite so inviters can deduplicate devices.
+- **Mitigations:** Limit publication to the binding's permitted fields and derive secondary slots only from the random
+  primary slot and public 16-bit ciphersuite id, keeping slot ids independent of stable identity material as specified.
 - **Residual risk:** Slot counts are an approximation, and public capability information remains
   fingerprintable. Alternative discovery/privacy designs are not adopted by this catalogue.
 - **Normative owners:** [KeyPackages](foundation/key-packages.md#devices-and-publication-slots), [Nostr
@@ -1222,20 +1323,30 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 
 ### SC-045. Welcome size suggests group size
 
-- **Attacker and prerequisites:** An observer sees incoming gift-wrap sizes and may infer which objects are
-  invitations; join metadata is exposed.
-- **Attack sequence:** It compares an observed envelope length with plausible full-tree Welcome sizes to
-  estimate participant scale.
-- **Affected property and assumptions:** G7 is not group-size hiding; A1 encryption does not eliminate
-  size-dependent structure.
-- **Mitigations:** Keep Welcome content confidential and use the required ratchet tree/transport formats;
-  evaluate padding or a future profile separately.
-- **Residual risk:** Estimates are uncertain and envelope type may be hidden, but there is no guaranteed size
-  independence or adopted lightweight-Welcome mechanism.
+- **Attacker and prerequisites:** An observer sees incoming gift-wrap sizes and outer envelope fields and may infer
+  which objects are invitations or PQ-wrapped deliveries; join metadata is exposed.
+- **Attack sequence:** It compares an observed `kind 1059` envelope length with plausible full-tree, external-tree,
+  `kind 442`, or NIP-17 DM sizes to distinguish Welcome wraps from other gift wraps or estimate participant scale.
+- **Affected property and assumptions:** G7 is not group-size or traffic-type hiding; A1 encryption does not eliminate
+  size-dependent structure or outer length leakage.
+- **Mitigations:** Keep Welcome content confidential, keep standard NIP-59 `kind 1059` / `kind 13` (`0x02`) wire framing
+  so relays see no non-NIP-44 envelope prefix fingerprint, pad `kind 442` (`MarmotPqWelcomeV1`) with `padded_len` inside
+  double NIP-44 bucketing (without emitting a `KeyPackage` identifier header), deliver the ratchet tree by reference
+  when supported and above the transport inline threshold (`64 KiB`, see [Wire size
+  accounting](transports/nostr.md#wire-size-accounting) and [draft ratchet tree
+  reference](features/ratchet-tree-reference.md)), and use the required ratchet tree/transport formats; evaluate further
+  padding or a future profile separately.
+- **Residual risk:** Inline Welcomes remain size-dependent, reference Welcomes shift padded tree-size observation to the
+  blob host without guaranteed size independence, and `kind 442` external-tree `kind 1059` events ([Wire size
+  accounting](transports/nostr.md#wire-size-accounting)) remain larger than typical short NIP-17 text DMs even though
+  relays see standard `0x02` NIP-44 v2 framing.
 - **Normative owners:** [Joining](protocol-core/joining.md#behavior), [Nostr
-  transport](transports/nostr.md#welcome-delivery).
-- **Verification status:** Unverified — candidate check: measure serialized Welcome/envelope lengths across
-  controlled group sizes and clearly separate statistical inference from authenticated membership knowledge.
+  transport](transports/nostr.md#welcome-delivery), [Nostr PQ Welcome
+  wrap](transports/nostr.md#wire-size-accounting), [Ratchet tree
+  reference](features/ratchet-tree-reference.md#privacy).
+- **Verification status:** Unverified — candidate check: measure serialized `kind 1059` Welcome lengths (inline and
+  external-tree, `kind 444` and `kind 442`) across controlled group sizes and clearly separate statistical inference from
+  authenticated membership knowledge.
 
 <a id="sc-046"></a>
 
@@ -1246,12 +1357,16 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 - **Attack sequence:** It uses the weakness to recover secrets or produce accepted ciphertext/signatures despite
   otherwise correct state-machine behavior.
 - **Affected property and assumptions:** This challenges inherited A1, upon which G1–G3 rely; state-machine
-  checking cannot prove cryptographic hardness.
-- **Mitigations:** Use the required ciphersuite/profile and its validation; update the owning construction
-  through an interoperable protocol process when needed.
-- **Residual risk:** A tested implementation or negotiated suite is not proof that primitives remain secure;
-  suite-specific and implementation assumptions must be distinguished.
-- **Normative owners:** [MLS profile](foundation/mls-protocol.md#required-ciphersuite), [MLS
+  checking cannot prove cryptographic hardness. Under provisional `0x0020`, confidentiality and in-group
+  authentication depend on hybrid `X-Wing`, `ChaCha20-Poly1305`, `SHA-384`, and `ML-DSA-44` alongside A1–A2; groups
+  remaining on `0x0001` rely on classical `X25519` / `AES-128-GCM` / `Ed25519`.
+- **Mitigations:** Use registered ciphersuites and full validation per the profile; negotiate group creation under the
+  mutual-support rules and track future `ReInit` migration under
+  [#413](https://github.com/marmot-protocol/marmot/issues/413).
+- **Residual risk:** A tested implementation or negotiated suite is not proof that primitives remain secure, and
+  existing `0x0001` groups remain exposed to quantum key-exchange or signature breaks (ciphersuite migration of existing
+  groups is not yet specified); suite-specific and implementation assumptions must be distinguished.
+- **Normative owners:** [MLS profile](foundation/mls-protocol.md#ciphersuite-profile), [MLS
   profile](foundation/mls-protocol.md#what-marmot-uses-from-mls).
 - **Verification status:** External assumption — require an appropriate cryptographic argument and
   implementation assurance, not a claim based on generated scenario tests.
@@ -1260,21 +1375,49 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 
 ### SC-047. Account-signature break or future quantum adversary
 
-- **Attacker and prerequisites:** An attacker can defeat the classical account signature assumption, including a
-  future relevant quantum capability.
-- **Attack sequence:** It forges account authorizations or derives signing authority even if an MLS-layer
-  construction were independently upgraded.
-- **Affected property and assumptions:** A1 and A3 underpin G2–G3; the current profile makes no end-to-end
-  post-quantum guarantee.
-- **Mitigations:** Keep the account identity construction explicit and evaluate migration of identity as well as
-  group key agreement through the owning protocol surfaces.
-- **Residual risk:** Changing only the MLS suite does not establish post-quantum account authentication, and
-  this document adopts no provisional migration scheme.
+- **Attacker and prerequisites:** An attacker can defeat the classical account signature or `X25519` assumptions,
+  including via a future cryptographically relevant quantum computer.
+- **Attack sequence:** Even in a group running hybrid PQ `0x0020` (where MLS epoch secrets, application content,
+  exporter keys, and `ML-DSA-44` leaf signatures resist quantum attack):
+  - if the group still relies on `0x8009`, an attacker who breaks `secp256k1` can forge `0x8009` account identity
+    proofs;
+  - if the group uses only `0x8011` or allows `0x8009`, an attacker who breaks `secp256k1` can still forge `0x8011`
+    proofs for unpinned first contacts and impersonate accounts in Nostr KeyPackage or routing publications; and
+  - regardless of whether the group requires `0x8009` or `0x8011`, the classical outer layers remain exposed: while `kind 442`
+    (`MarmotPqWelcomeV1` + ephemeral `kind 13` seal + `0x8014` wrap key, omitting `relays` so group relays stay solely
+    inside MLS-encrypted `GroupInfo` `0x8004`) protects recorded PQ Welcome metadata against HNDL observers, an attacker
+    who breaks `secp256k1` can strip NIP-59 `kind 1059` / `kind 13` encryption to see ephemeral `E1`/`E2`, randomized
+    timestamps, and `kind 442` rumor kind, can still expose legacy classical `kind 444` Welcome metadata (sent to
+    `non-0x8014` devices or sent by pre-`0x8014` inviters under default transitional receiver acceptance), can strip
+    NIP-59 `kind 1059` / `kind 13` wrappers on `kind 446` push triggers, can break classical pairing/backup exchanges,
+    and (where `marmot-push-v1` remains permitted) can break classical `marmot-push-v1` token encryption
+    (`EncryptedToken`) / `kind 451` owner proofs.
+- **Affected property and assumptions:** A1–A3 underpin G2–G3 and outer G7; adopting `0x0020` alongside `0x8011`,
+  `0x8014` (`kind 442` `MarmotPqWelcomeV1`), and `marmot-push-v2` closes HNDL exposure for MLS payloads, `kind 442`
+  Welcome metadata, and push v2 tokens, but makes no end-to-end post-quantum guarantee across unpinned first contacts,
+  legacy `kind 444` Welcomes, outer `kind 446` push triggers, `marmot-push-v1`, or classical pairing.
+- **Mitigations:** Keep the MLS vs. outer-envelope vs. account-identity security boundary explicit, prefer `0x0020` for
+  new groups and `kind 442` (`MarmotPqWelcomeV1` + `0x8014`) for Welcome deliveries, generate `0x8014` `wrap_sk`
+  independently of `nsec` and `init_key` and delete it alongside `init_key`, read canonical group relays from
+  MLS-encrypted `GroupInfo` `0x8004`, adopt draft `0x8011`
+  ([account proof v3](app-components/account-identity-proof-v3.md)) with pre-compromise key pinning ([SC-088](#sc-088)),
+  use draft `marmot-push-v2` (`MLKEM768-X25519` `0x647a` `EncryptedTokenV2` + `ML-DSA-44` leaf-signed owner proofs) with
+  anti-downgrade rejection of `marmot-push-v1` in `0x8011` groups, and keep remaining upgrades scoped under
+  [#413](https://github.com/marmot-protocol/marmot/issues/413).
+- **Residual risk:** Groups still requiring `0x8009` and unpinned `npub1...` first contacts after a live `secp256k1`
+  break (`kind 30443` impersonation / unpinned `0x8011`), legacy `kind 444` Welcome metadata (for `non-0x8014` devices
+  or pre-`0x8014` inviters), ephemeral outer `kind 1059`/`kind 13` framing (`E1`/`E2`, randomized timestamps, and `kind
+  442` tag if `secp256k1` falls), outer NIP-59 `kind 446` push-trigger wrappers, classical `marmot-push-v1` coexistence
+  records, classical `X25519` pairing exchanges, the MLS ciphersuite layer of `0x0001` groups, and `0x0001`-pinned
+  device groups remain exposed or quantum-vulnerable until remaining upgrades tracked under
+  [#413](https://github.com/marmot-protocol/marmot/issues/413) land and are adopted.
 - **Normative owners:** [Identity](foundation/identity.md), [Account proof
-  v2](app-components/account-identity-proof-v2.md), [MLS
-  profile](foundation/mls-protocol.md#required-ciphersuite).
-- **Verification status:** External assumption — review the complete trust chain and #413 separately; no local
-  test proves resistance to future cryptanalytic capability.
+  v2](app-components/account-identity-proof-v2.md), [Account proof v3](app-components/account-identity-proof-v3.md),
+  [MLS profile](foundation/mls-protocol.md#ciphersuite-profile), [Nostr PQ Welcome
+  wrap](transports/nostr.md#post-quantum-welcome-outer-envelope), [Welcome wrap
+  key](app-components/nostr-welcome-wrap-key-v1.md), [Push notifications](features/push-notifications.md).
+- **Verification status:** External assumption — review the complete trust chain and #413 separately; verify `0x8014`
+  key independence and deletion bounds and outer `kind 446` vs. `kind 442` / `kind 444` separation.
 
 <a id="sc-048"></a>
 
@@ -1301,22 +1444,41 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 
 ### SC-049. Cryptographic migration splits compatibility or overstates protection
 
-- **Attacker and prerequisites:** Implementers deploy mismatched suites, signature rules or derivation contexts
-  while responding to an algorithm weakness.
-- **Attack sequence:** One client advertises unsupported protection or changes bytes without an interoperable
-  version boundary, causing rejection or inconsistent interpretation.
+- **Attacker and prerequisites:** Implementers deploy mismatched provisional codepoints, downgrade capability lists or
+  outer Welcome envelopes, or uncoordinated derivation contexts while migrating to PQ or future suites, or a hostile
+  relay replays stale pre-`0x8014` KeyPackages.
+- **Attack sequence:** One client advertises unsupported protection, omits supported suites from
+  `LeafNode.capabilities.ciphersuites`, rejects a peer's 48-byte `SHA-384` `KeyPackageRef`, ships malformed or missing
+  `0x8014` data while advertising `0x8014` to coerce silent legacy `kind 444` fallback, replays an older non-`0x8014`
+  `kind 30443` event in a slot that already upgraded, or changes wire codepoints without an explicit registry update,
+  causing silent downgrade, rejection, or split groups.
 - **Affected property and assumptions:** G2–G4 depend on common profile/validation rules (A1, A4); cryptographic
   agility is not unilateral replacement.
-- **Mitigations:** Honor ciphersuite compatibility and component/proof version rules, and require support from
-  the relevant group leaves/packages.
-- **Residual risk:** Availability can be lost when peers do not support a new profile; no claim is made that
-  every historical group can upgrade without replacement.
-- **Normative owners:** [MLS profile](foundation/mls-protocol.md#required-ciphersuite),
+- **Mitigations:** Honor the registered ciphersuite table (including explicit provisional vs. final codepoint
+  status), full-list capability advertisement, preference-ordered group-creation selection with `0x0001` fallback,
+  variable `Nh` `KeyPackageRef` length handling, `0x8014` fail-closed anti-downgrade (never silently falling back to
+  legacy `kind 444` on malformed/missing `0x8014` data, and holding/aborting Phase-1 `ReInit` rather than omitting any
+  surviving leaf), per-slot newest-event ordering (`MUST NOT` select an older pre-`0x8014` candidate when a newer valid
+  `0x8014` candidate is observed in the same slot; inviters `MAY` query multiple write-capable `kind 10002` relays),
+  explicit `kind 442` vs `kind 444` rumor dispatch under standard NIP-59 framing, and component/proof version rules.
+- **Residual risk:** Availability or PQ protection can drop back to `0x0001` when some participants lack PQ support,
+  device groups remain pinned to `0x0001` until compatible device components are specified, historical `0x0001` groups
+  require `ReInit` migration under [reinit](protocol-core/reinit.md), and mixed-device accounts holding both `0x8014`
+  and legacy `non-0x8014` KeyPackages still receive legacy `kind 444` Welcome copies for the legacy devices unless strict
+  PQ-only sender/receiver policy is enabled. Additionally, if every relay an inviter queries serves only a still-valid
+  pre-`0x8014` KeyPackage for an upgraded device (withholding the newer `0x8014` publication), stale-slot rejection
+  cannot trigger and default transitional delivery can send legacy `kind 444` unless strict PQ-only sender or receiver
+  policy is enabled.
+- **Normative owners:** [MLS profile](foundation/mls-protocol.md#ciphersuite-profile),
+  [Registries](foundation/registries.md#ciphersuites),
   [Identity](foundation/identity.md#capability-negotiation), [Component
   framework](app-components/README.md#component-ids), [Authorization
-  proofs](foundation/authorization-proofs.md#versioning).
-- **Verification status:** Unverified — candidate check: exercise mixed-capability/profile participants and
-  verify refusal rather than silent reinterpretation or unsupported security claims.
+  proofs](foundation/authorization-proofs.md#versioning), [Nostr PQ Welcome
+  wrap](transports/nostr.md#selection-downgrade-resistance-and-fallback), [Welcome wrap
+  key](app-components/nostr-welcome-wrap-key-v1.md#validation).
+- **Verification status:** Unverified — candidate check: exercise mixed-capability/profile participants, malformed or
+  missing `0x8014` entries, stale non-`0x8014` slot replay, strict PQ-only rejection, and `kind 442` vs `kind 444`
+  dispatch; verify fail-closed refusal rather than silent classical downgrade or unsupported security claims.
 
 <a id="sc-050"></a>
 
@@ -1448,7 +1610,16 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 - **Mitigations:** Keep slot identifiers independent of device labels or identity-derived material and expose
   only fields the transport allows.
 - **Residual risk:** A device being a separate leaf does not create a separate pseudonymous account; group
-  members can see the authenticated relationship.
+  members can see the authenticated relationship, and public observers can link a device's derived secondary suite slots
+  to its primary slot (an older client that sends a `kind 5` deletion only for a removed device's primary slot still
+  leaves secondary slots covered for upgraded inviters, though relays honoring only literal `a` tags may keep serving
+  the secondary event). In addition, an attacker who controls the account signing key can compute
+  `derive_suite_slot(S, cs)` for any known slot `S`; capability-gated secondary-slot pairing and device-group leaf
+  capability gating prevent that attacker from silently hijacking or suppressing a secondary slot for a ciphersuite `cs`
+  that `S` does not advertise, and monitoring `derive_suite_slot(d_primary, cs)` preserves detection of unauthorized
+  publications across unadvertised suites, though if an attacker replaces both `d_primary` and a derived slot or
+  publishes into a suite the target device genuinely advertises, detection still relies on KeyPackage signature checks
+  and user warnings.
 - **Normative owners:** [Identity](foundation/identity.md#devices),
   [KeyPackages](foundation/key-packages.md#devices-and-publication-slots), [Account
   devices](app-components/account-devices-v1.md#security-considerations).
@@ -1579,20 +1750,28 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 
 ### SC-065. Push token replay, unauthorized token ownership, or advisory failure
 
-- **Attacker and prerequisites:** A member, notification server or observer replays token/trigger data or
-  substitutes token ownership; wake privacy and dispatch correctness are exposed.
-- **Attack sequence:** A client accepts an unbound owner record, or a server repeats/stops dispatch; push
-  failure then incorrectly propagates into group-message validity.
+- **Attacker and prerequisites:** A member, notification server or observer replays token/trigger data, attempts a
+  classical downgrade in a mixed/PQ group, or substitutes token ownership; wake privacy and dispatch correctness are exposed.
+- **Attack sequence:** A client accepts an unbound owner record, accepts `marmot-push-v1` in a `0x8011`/PQ-only group,
+  or a server repeats/stops dispatch; push failure then incorrectly propagates into group-message validity.
 - **Affected property and assumptions:** G2 for token ownership depends on the feature's proof rules; G4–G5 do
   not make advisory push part of canonical group state.
-- **Mitigations:** Validate owner signatures and ordering per entry, apply trigger replay hygiene and keep
-  malformed/advisory push handling separate from valid group messages.
-- **Residual risk:** The designated server decrypts its platform tokens and can correlate dispatch. Replay
-  prevention, removal and platform delivery are not universal availability or unlinkability guarantees.
-- **Normative owners:** [Push notifications](features/push-notifications.md#owner-authentication), [Push
-  notifications](features/push-notifications.md#replay-and-freshness), [Push
-  notifications](features/push-notifications.md#validation), [Push
-  notifications](features/push-notifications.md#server-retention).
+- **Mitigations:** Validate owner signatures (`SignWithLabel` over `PushSignedRecordV2` against current canonical
+  `LeafNode.signature_key` and `LeafNode[0x8013]` in v2, or `kind 451` in permitted v1 groups), enforce `0x8011`/PQ-only
+  anti-downgrade rules, apply `(v, SHA-256(decoded_content))` trigger replay hygiene, and keep malformed/advisory push
+  handling separate from valid group messages.
+- **Residual risk:** The designated server decrypts its platform tokens and can correlate dispatch. Authenticating
+  `server_kem_pk` solely via classical `secp256k1` `server_pubkey_hex` signatures resists harvest-now-decrypt-later
+  token disclosure but not active quantum key substitution at KEM-key publication time (unlike application-pinned server
+  KEM keys); unauthenticated server KEM keys could redirect encrypted tokens if an implementation bypassed server KEM key
+  authentication. Replay prevention, removal and platform delivery are not universal availability or unlinkability
+  guarantees.
+- **Normative owners:** [Notification servers](features/push-notifications.md#notification-servers),
+  [Owner authentication](features/push-notifications.md#owner-authentication),
+  [Push v2 negotiation](features/push-notifications.md#push-v2-capability-and-version-negotiation),
+  [Replay and freshness](features/push-notifications.md#replay-and-freshness),
+  [Validation](features/push-notifications.md#validation),
+  [Server retention](features/push-notifications.md#server-retention).
 - **Verification status:** Unverified — candidate check: mix valid, replayed and malformed entries/triggers and
   lost notifications; require entry-scoped effects and unchanged valid group processing.
 
@@ -1667,16 +1846,16 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   requirements or competing branches change.
 - **Attack sequence:** The client uses resulting-state privileges to authorize its own activation, trusts
   discovery metadata instead of authenticated leaves, or repeats a displaced activation without a renewed user
-  request.
+  request or, for automatic activation, without checking the selected branch again.
 - **Affected property and assumptions:** G3 requires parent-relative authority and complete resulting-state
   validation; G4 depends on consistent activation semantics under A4.
 - **Mitigations:** Read eligibility from current authenticated leaves and validate the complete result.
   Account-devices authority starts after activation, every resulting leaf supports it, no account exceeds 20
-  leaves, and forbidden dictionary entries are absent. Follow the explicit activation decision and
+  leaves, and forbidden dictionary entries are absent. Follow the activation-decision and
   lost-activation rules.
 - **Residual risk:** Capability advertising is a claim of support, not proof of a correct implementation.
-  Receiver-valid activation does not prove the sender obtained private user approval; irreversible components
-  cannot later be dropped to recover compatibility.
+  Receiver-valid activation does not prove the sender obtained private user approval; account-devices activation
+  asks for none, and irreversible components cannot later be dropped to recover compatibility.
 - **Normative owners:** [Component
   activation](app-components/README.md#enabling-a-component-in-an-existing-group), [Account-device
   activation](app-components/account-devices-v1.md#activation-in-an-existing-group), [Account-device
@@ -1684,7 +1863,8 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   removal](app-components/account-devices-v1.md#removal).
 - **Verification status:** Unverified — candidate check: vary candidate parent/result requirements, unsupported
   replacement leaves, forbidden entries, 20/21-leaf boundaries and a losing activation branch; require correct
-  authorization and no automatic renewed activation.
+  authorization, no renewed user-requested activation without a new request, and an automatic activation renewed
+  only after a new delay and a check of the selected branch.
 
 <a id="sc-070"></a>
 
@@ -1739,20 +1919,26 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 ### SC-072. Relayed push records overwrite sibling devices or cross a proof context
 
 - **Attacker and prerequisites:** A member relays another account's signed token records and can alter the
-  carrier, entry fields or destination group.
-- **Attack sequence:** It changes a leaf/platform/server/relay hint, reuses a proof in another group or record
-  class, or a recipient stores records by account alone so one sibling's update/removal overwrites another.
+  carrier, entry fields or destination group, or a compromised sibling device tries to forge another sibling's push record.
+- **Attack sequence:** It changes a leaf/instance/platform/server/relay hint, reuses a proof in another group or record
+  class, signs for a sibling's leaf index, or a recipient stores records without leaf/instance separation so one sibling's
+  update/removal overwrites another.
 - **Affected property and assumptions:** G2 requires the exact feature-specific owner proof under A1; G5 does
   not turn advisory record state into canonical group state.
-- **Mitigations:** Verify the group-bound kind-451 proof and all bound fields, scope legacy acceptance to legacy
-  groups, and key state by account, leaf index, platform and server within the group. A carrier need not be the
-  owner.
-- **Residual risk:** Account-key signatures do not establish distinct device consent. The signed leaf index and
-  the removed-leaf replay question need the separate analysis in [SC-085](#sc-085); accepting a relayed record
-  is not a delivery guarantee.
-- **Normative owners:** [Owner authentication](features/push-notifications.md#owner-authentication), [Current
-  and legacy verification](features/push-notifications.md#current-and-legacy-group-verification), [Record
-  key](features/push-notifications.md#record-key-and-ordering-primitive).
+- **Mitigations:** In `marmot-push-v2`, authenticate each entry with `SignWithLabel` under the target leaf's own
+  `LeafNode.signature_key` over `PushSignedRecordV2` (binding `group_id`, `member_id`, `leaf_index`, `leaf_instance_id`,
+  and `leaf_signature_key`) and key state by the 6-tuple `(member_id_hex, leaf_index, leaf_instance_id_hex,
+  leaf_sig_key_hash_hex, platform, server_pubkey_hex)`. In `marmot-push-v1`, verify the group-bound kind-451 proof and all
+  bound fields, scope legacy acceptance to legacy groups, and key state by account, leaf index, platform and server
+  within the group. A carrier need not be the owner.
+- **Residual risk:** Under `marmot-push-v1`, account-key `kind 451` signatures do not isolate sibling devices of the same
+  account that share an account signing key; `marmot-push-v2` closes sibling-leaf impersonation by binding to each leaf's
+  own MLS `signature_key` (a compromised `signature_key` for that specific leaf can still sign for that leaf). Removed-leaf
+  replay and index reuse are analyzed in [SC-085](#sc-085); accepting a relayed record is not a delivery guarantee.
+- **Normative owners:** [Owner authentication](features/push-notifications.md#owner-authentication),
+  [Push v2 owner authentication](features/push-notifications.md#push-v2-owner-authentication-marmot-push-v2-draft),
+  [Current and legacy verification](features/push-notifications.md#current-and-legacy-group-verification),
+  [Record key](features/push-notifications.md#record-key-and-ordering-primitive).
 - **Verification status:** Unverified — candidate check: mutate each bound field and proof class, relay
   unchanged records under another sender, and update/remove one of two sibling records; require per-entry
   rejection and preservation of the other key.
@@ -1810,18 +1996,19 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 
 ### SC-075. A removed member keeps using copied encrypted tokens as wake capabilities
 
-- **Attacker and prerequisites:** A former or malicious member copied an EncryptedToken while it could read
-  group token gossip.
+- **Attacker and prerequisites:** A former or malicious member copied an `EncryptedToken` or `EncryptedTokenV2` while
+  it could read group token gossip.
 - **Attack sequence:** After record removal or member eviction, it builds fresh triggers containing the copied
   token and fresh padding; the notification server can still decrypt and dispatch it.
 - **Affected property and assumptions:** G1 does not revoke a previously disclosed capability. G7 and A8 include
   notification-server/platform correlation and abuse boundaries.
-- **Mitigations:** Honest clients stop selecting removed/superseded records. The feature explicitly leaves
-  platform-token replacement, server abuse controls and key rotation to applications/operators; none changes MLS
-  validity.
+- **Mitigations:** Honest clients stop selecting removed, superseded, or absent-instance records (revalidating canonical
+  leaf and `LeafNode[0x8013]` eligibility before trigger selection). The feature explicitly leaves platform-token
+  replacement, server abuse controls and key rotation to applications/operators; none changes MLS validity.
 - **Residual risk:** The server has no MLS membership or tombstone view and cannot prove token currency. Record
-  removal offers no cryptographic revocation of a copied wake capability; trigger deduplication only limits
-  identical-content replay.
+  removal and `0x8013` leaf-instance binding prevent client-side resurrection ([SC-085](#sc-085)) but offer no
+  cryptographic revocation of an already copied `EncryptedToken` / `EncryptedTokenV2` at the server; trigger
+  deduplication only limits identical-content replay.
 - **Normative owners:** [Best-effort revocation](features/push-notifications.md#best-effort-revocation), [Replay
   and freshness](features/push-notifications.md#replay-and-freshness), [Server
   retention](features/push-notifications.md#server-retention).
@@ -1840,9 +2027,10 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   wake.
 - **Affected property and assumptions:** A2 is needed for fresh trigger randomness; G6 does not promise wake
   delivery, and G5 requires push failure to remain advisory.
-- **Mitigations:** Append fresh independently random padding chunks, never real device tokens. Deduplicate
-  decoded content hashes rather than outer wrap ids, and enforce trigger byte/chunk bounds before expensive
-  crypto.
+- **Mitigations:** Append fresh independently random padding chunks matching the trigger version's chunk size
+  (`2,170` bytes for `marmot-push-v2`, `1,084` bytes for `marmot-push-v1`), never real device tokens. Deduplicate by
+  `(v, SHA-256(decoded_content))` rather than outer wrap ids, never mix v1 and v2 chunks in one rumor, and enforce
+  trigger byte/chunk bounds before expensive crypto.
 - **Residual risk:** The server cannot enforce sender padding and processes well-formed unpadded triggers.
   Freshly constructed abuse and replay outside the short dedup window remain possible; a wake is not evidence
   that content exists.
@@ -1975,28 +2163,40 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 
 ### SC-085. Removed-device push records reappear while the account still has another leaf
 
-- **Attacker and prerequisites:** A member retained a valid account-signed record for a device leaf that is
-  later removed; the account remains a current member through a sibling leaf.
-- **Attack sequence:** Canonical cleanup deletes that leaf's records and tombstones. The old signed record then
-  arrives in a new list response; account membership still passes and no per-key high-water mark remains.
-- **Affected property and assumptions:** G2 binds an owner account and signed index, but does not itself
-  establish that the indexed device is currently active. Push is advisory, so this ambiguity must not alter
-  G3–G5 group validity.
-- **Mitigations:** The feature requires leaf-specific cleanup and owner verification, while [SC-073](#sc-073)
-  covers lifetime ordering. The current text explicitly checks current account membership but does not
-  explicitly specify a matching current leaf/account check on each relayed entry. The proposed current-leaf
-  and membership-lifetime binding is tracked in [#460](https://github.com/marmot-protocol/marmot/issues/460);
-  it is not an adopted mitigation.
-- **Residual risk:** Without that check or another defined rule, a removed device's record may be reintroduced
-  while its account stays present. Even a clarified client rule would not revoke an already copied server wake
-  capability ([SC-075](#sc-075)).
-- **Normative owners:** [Current group
-  verification](features/push-notifications.md#current-and-legacy-group-verification), [Token
-  entries](features/push-notifications.md#token-entries-kinds-447-and-448), [Race handling and leaf
-  cleanup](features/push-notifications.md#race-handling).
-- **Verification status:** Unverified — candidate check: remove one of two leaves, clear exactly the specified
-  records/tombstones, then relay the removed leaf's old proof and an owner-signed nonexistent leaf index; record
-  the current ambiguity and require a specified result before claiming removed-device record exclusion.
+- **Attacker and prerequisites:** A member retained a valid signed record for a device leaf that is later removed; the
+  account remains a current member through a sibling leaf or later re-adds a device at the same `leaf_index` (even
+  reusing a last-resort `KeyPackage` and `signature_key`).
+- **Attack sequence:** Cleanup clears the removed leaf's records and tombstones (or convergence withdraws and re-applies
+  branches). An earlier signed record then arrives in a fresh list response or delayed old-epoch carrier.
+- **Affected property and assumptions:** G2 binds an owner account and signed leaf/instance; under `marmot-push-v1`, an
+  account-signed index alone does not distinguish two membership lifetimes at the same `leaf_index`. Push is advisory,
+  so validation failures must not alter G3–G5 group validity.
+- **Mitigations:** Draft `marmot-push-v2` ([#540](https://github.com/marmot-protocol/marmot/issues/540),
+  [#460](https://github.com/marmot-protocol/marmot/issues/460)) introduces optional `LeafNode[0x8013]`
+  ([leaf instance](app-components/leaf-instance-v1.md)), which is omitted from `KeyPackage`s and freshly randomized on
+  founding or post-join self-update while preserved across ordinary `Update`/`UpdatePath` commits. `PushSignedRecordV2`
+  binds `(group_id, member_id, leaf_index, leaf_instance_id, leaf_signature_key)`, recipients validate every entry
+  against the current canonical ratchet tree (including `L.signature_key` and `LeafNode[0x8013]`), records and tombstones
+  are keyed by the 6-tuple including `leaf_instance_id_hex` and `leaf_sig_key_hash_hex`
+  (`SHA-256(leaf_signature_key)`), entries whose leaf/instance/signature-key binding departs from the canonical ratchet
+  tree stay inactive within the [rollback horizon](protocol-core/convergence.md#eligibility) before final deletion, and
+  senders revalidate canonical eligibility before selecting records for `kind 446` triggers. Upgraded `marmot-push-v1`
+  receivers SHOULD also reject entries whose `leaf_index` does not currently name a non-blank leaf of `member_id_hex`.
+- **Residual risk:** In existing groups using `marmot-push-v1` (where entries carry no `leaf_instance_id`), once a
+  removed leaf's slot is re-occupied by the same account, a previously captured v1 record can still pass the account +
+  current-leaf check until the group upgrades to `marmot-push-v2`. A compromised active device that controls its own
+  replacement `LeafNode` can always publish a fresh record for its own live membership. Neither v1 nor v2 revokes an
+  already copied server wake capability ([SC-075](#sc-075)).
+- **Normative owners:** [Push v2 owner authentication](features/push-notifications.md#push-v2-owner-authentication-marmot-push-v2-draft),
+  [Leaf instance](app-components/leaf-instance-v1.md),
+  [Current and legacy verification](features/push-notifications.md#current-and-legacy-group-verification),
+  [Token entries](features/push-notifications.md#token-entries-kinds-447-and-448),
+  [Race handling and cleanup](features/push-notifications.md#race-handling).
+- **Verification status:** Unverified — candidate check: run the `#460` state-machine and conformance targets across
+  sibling leaves, record/removal replay after removal, same-account and cross-account `leaf_index` reuse (including
+  last-resort `KeyPackage` reuse of `signature_key`), signed nonexistent/blank indices, ordinary `Update`/`UpdatePath`,
+  removal during branch withdrawal/convergence, crash/restart, fresh `Welcome` joiners, and mixed v1/v2 negotiation;
+  verify removed-instance entries never reactivate while legitimate current-instance records remain deliverable.
 
 <a id="sc-086"></a>
 
@@ -2027,15 +2227,137 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   or verifies that message or any other. Give it an authorized, valid legacy component update and require acceptance,
   and an unauthorized or invalid one and require rejection.
 
+<a id="sc-087"></a>
+
+### SC-087. Downgrade, creator substitution, or roster drift across group ReInit
+
+- **Attacker and prerequisites:** A compromised active admin holding `0x8003` authority on `G_old`, a malicious peer in
+  `G_old` attempting to replay an in-group `kind 463` `KeyPackage` offer for an unrelated `Welcome`, a peer sending an
+  early or forged `ReInit` `Welcome` referencing `G_old`, or `primary_creator` constructing Epoch 1 of `G_new`.
+- **Attack sequence:** The attacker issues a `ReInit` Commit on a `0x800e` device group or downgrades a post-quantum
+  non-device group back to classical suites, uses another member's single-use `kind 463` offer to invite them into an
+  unauthorized group via `kind 442` or `kind 444`, silently drops leaves without explicit pre-`ReInit` removal, sends a premature
+  `ReInit` `Welcome` before `G_old` reaches `Reinitialized`, attempts to found `G_new` as a non-author admin or alters
+  per-account leaf multiplicity at Epoch 1, or retains `resumption_psk_secret` indefinitely or past an Epoch `>= 2` join.
+- **Affected property and assumptions:** A1–A2 and G3–G6: ciphersuite downgrade weakens confidentiality inherited under
+  A1, lingering `resumption_psk_secret` undermines A2 post-join key erasure, misuse of `kind 463` offers breaks
+  invitation scoping, and unauthorized creators, `0x800e` `ReInit`, or leaf-roster drift break G3 authorization, G4
+  convergence, and G6 membership continuity.
+- **Mitigations:** Restrict `ReInit` to non-`0x800e` admin-only inline sole Commits under
+  [Group reinitialization](protocol-core/reinit.md), enforcing mechanical anti-downgrade rules, 100% ratchet-tree
+  capability and `app_components` (`0x0001`) readiness for `0x8010` ([Group reinit component](app-components/group-reinit-v1.md)),
+  bounded `Stable -> Recovering -> Reinitialized` convergence matching `Disbanded` finality
+  ([Group lifecycle](app-components/group-lifecycle-v1.md)), uniform in-group single-use per-leaf `KeyPackage` offers
+  via [kind 462 / kind 463](features/group-reinit.md) (fixed 7-day `604,800`s floor, mandatory reuse of existing valid
+  matching `KeyPackage`s on distinct `request_id`s, durable `(leaf_index, incarnation_start_epoch)` + `LeafNode[0x8010]`
+  `ReInitLeafProofV1` bijection against `old_leaf_keys`, fail-closed Phase-2 lapse checks, and Nostr `ReInit` `Welcome`
+  delivery (`kind 442` `delivery_kind = 2` or legacy `kind 444` `i`-tag)), authenticated Epoch-1 `usage = reinit` as the sole external `ReInit` continuity path (verifying
+  `GroupInfo.signer == ReInitInfo.primary_creator_signature_key` and bounded Epoch-1 deferral for
+  `PendingPublish`/`Merging`/`Recovering`/in-horizon `Stable` while failing closed on `Disbanded`, `Unrecoverable`, or
+  past-horizon `Stable`), deferral of untrusted external non-`ReInit` `Welcome`s (any epoch `>= 1`) during active
+  unsettled `ReInit` passes and rejection against active unjoined `ReInitInfo` or `Disbanded` `G_old` (blocking
+  pre-settlement squatting and counterfeit Epoch-1/Epoch `>= 2` `new_group_id` hijacks while preserving ordinary
+  explicit-consent non-`ReInit` recovery joins on `Stable`, `Unrecoverable`, or post-abandonment/dismissal `G_old`), immediate atomic erasure of
+  `resumption_psk_secret` + unused `G_old` offer private keys on `G_new` install (preserving active consumed `G_new` leaf
+  keys per RFC 9420 §12.4.3.1), and the `min(7,261,200, min_offer.not_after)` abandonment deadline.
+- **Residual risk:** An authorized malicious admin can still initiate an allowed upward `ReInit` or remove a member
+  before `ReInit` (G3). If `primary_creator`'s device is permanently destroyed between committing `ReInit` on `G_old`
+  and publishing `G_new` `Welcome`s — OR if `primary_creator` goes offline past a staged offer's `Lifetime.not_after` so
+  Phase 2 aborts fail-closed while `G_old` is already terminal `Reinitialized` — automated failover is omitted and
+  surviving admins must create a fresh replacement group out of band without `resumption` continuity (clients SHOULD
+  surface a local "successor group not received" state after a short timeout and allow explicit user dismissal to clear
+  stalled `ReInitInfo` rather than waiting silently until `abandonment_deadline`). Every surviving device in `G_old`
+  must come online once during the prep window to emit its `kind 463` offer or be explicitly removed before `ReInit`.
+  Matching `Disbanded` ([Group lifecycle](app-components/group-lifecycle-v1.md)), `Reinitialized` is terminal once a
+  client's bounded convergence pass settles: if a network/relay partition outlasting that pass separates competing
+  `ReInit` Commits from two active admins (or separates an isolated `ReInit` from continued active `G_old` traffic that
+  outscores it), partitioned members can permanently settle different successor/live groups and require out-of-band
+  recovery (re-invitation into the surviving group or fresh group creation), mitigated operationally by admin gating,
+  100% capability and offer readiness, and randomized auto-initiation jitter.
+- **Normative owners:** [Group reinitialization](protocol-core/reinit.md),
+  [Group reinit workflow](features/group-reinit.md),
+  [Group ReInit component](app-components/group-reinit-v1.md),
+  [Convergence](protocol-core/convergence.md),
+  [Durability](protocol-core/durability.md),
+  [Nostr Welcome delivery](transports/nostr.md#welcome-delivery),
+  [Admin policy](app-components/admin-policy-v1.md#admin-gated-actions),
+  [Chat group linked siblings across ReInit](features/device-group.md#upgrading-a-chat-group-with-linked-siblings-reinit).
+- **Verification status:** Unverified — candidate check: test rejection of `0x800e` `ReInit`, `C_old != 0x0001 -> 0x0001`
+  downgrade, mixed-proposal `ReInit` Commits, and missing `app_components` / capability commits (plus batched `Remove`
+  before `ReInit`); test that `< 604,800`s offer lifetime blocks `ReInit` Commit, Phase-2 lapse fails closed without a
+  partial `G_new`, fixed `padding_len` encodes `1983 mod 2048` KeyPackage sizes to `0 mod 2048`, and distinct `kind 462`
+  `request_id`s MUST reuse an existing valid matching `KeyPackage` when held; test that `kind 463` offers failing
+  `incarnation_start_epoch` (including Welcome-join `E_join` initialization and removal-time erasure) or current-key
+  `ReInitLeafProofV1` after `Remove`/`Add` or `Update` are rejected, and that non-`ReInit`, `kind 461` `usage = reinit`,
+  or mismatched-`old_group_id` `Welcome`s leave the offer and its private keys intact; test bounded `deferred` queueing
+  for Epoch-1 `ReInit` `Welcome`s (deferring while in-horizon `Stable` / converging, rejecting `ReInitPredecessorMismatch`
+  on `Unrecoverable` or past-horizon `Stable`) and external non-`ReInit` `Welcome`s (any epoch `>= 1`: deferring
+  during unsettled `ReInit` passes, rejecting counterfeit Epoch-1 and Epoch `>= 2` `new_group_id` / `0x8010` collisions
+  against active unjoined `ReInitInfo` while allowing ordinary explicit-consent joins on `Stable`, `Unrecoverable`, or
+  dismissed/post-abandonment `G_old`, and validating trusted `0x800e` `kind 461` sibling joins); test
+  `ReInitPredecessorMismatch` (including a forged non-creator co-admin `GroupInfo.signer` copying the valid Epoch-1
+  tree and `resumption_psk_secret`), `ReInitLeafMismatch`, `accepted_reinit_welcomes` `duplicate`, Epoch `>= 2`
+  `LeafNode[0x8010]` stripping/rejection, consumed `G_new` leaf-key usability, atomic `resumption_psk_secret` +
+  unused-offer erasure, abandonment-deadline cleanup, and crash-restart idempotence.
+
+<a id="sc-088"></a>
+
+### SC-088. Post-quantum account proof downgrade or unpinned key substitution
+
+- **Attacker and prerequisites:** A live `secp256k1` adversary targeting an `npub1...` account, an insider or inviter
+  attempting to downgrade `0x8011` from a group or `ReInit` (or strip `0x8011` from KeyPackages/Welcomes back to
+  `0x8009`-only), or a peer trying to trigger divergent local pin evaluations inside MLS Commit validation.
+- **Attack sequence:** After `secp256k1` breaks, the attacker generates a fresh `ML-DSA-44` keypair, signs a rogue
+  `kind 490` event and `AccountIdentityProofV3TBS`, and publishes a bogus `kind 30443` KeyPackage, OR publishes a
+  `0x8009`-only `kind 30443` KeyPackage / sends an external `0x8009` Welcome omitting `0x8011`; OR an active member or
+  insider attempts to strip `0x8011` from `GroupContext` `app_components` or drop it across `ReInit`; OR peers consult
+  varying local pin stores inside MLS Commit validation and fork group convergence.
+- **Affected property and assumptions:** A1–A3 and G2–G4: live `secp256k1` breaks defeat unpinned `hybrid` proofs and
+  `0x8009`-only downgrade fallbacks, component stripping defeats PQ account binding, and local-pin checks inside MLS
+  Commit validation would break G4 deterministic convergence.
+- **Mitigations:** Require both local `kind 490` `secp256k1` and Pure `ML-DSA-44` signatures over `signer_pubkey`,
+  `created_at`, and `pq_pubkey_hash` in fixed `3,836`-byte `0x8011` proofs with `nsec` key-derivation independence,
+  enforce `0x8011` anti-downgrade across epochs and `ReInit`
+  ([Account proof v3](app-components/account-identity-proof-v3.md)), enforce pre-compromise local pinning
+  (`account_identity -> pq_pubkey`) at KeyPackage selection and across all leaves in external Welcome ratchet trees
+  (rejecting or holding both mismatched PQ keys and `0x8009`-only downgrades pending out-of-band confirmation), and keep
+  MLS Commit validation purely deterministic over MLS bytes while surfacing a high-severity key-substitution /
+  PQ-downgrade alert on conflicting `Add` / `Update` / `UpdatePath` leaves, newly added `0x8009`-only leaves for a
+  pinned account, or replacements dropping `0x8011` from a leaf that carried it, so an active admin can remove the suspect
+  leaf.
+- **Residual risk:** A peer with no prior pre-compromise pin for an `npub1...` account cannot distinguish a genuine
+  first-contact `ML-DSA-44` key from one forged after `secp256k1` falls; during migration from `0x8009` to `0x8011`,
+  external Welcomes for legacy `{0x8009}` groups containing an un-upgraded leaf of an already-pinned contact trigger
+  expected out-of-band confirmation prompts until those leaves carry `0x8011`; total account device loss without an
+  exported key or 256-bit seed causes a legitimate PQ key change that requires out-of-band confirmation before updating
+  peer pins; and an in-group Commit introducing a mismatched `pq_pubkey` or `0x8009`-only downgrade relies on
+  high-severity alerting and active-admin removal rather than automatic MLS rejection. Deriving the `ML-DSA-44` key from
+  raw `nsec` instead of the independent key-derivation rule in
+  [Account proof v3](app-components/account-identity-proof-v3.md#key-management-production-and-reuse) provides zero
+  post-quantum security.
+- **Normative owners:** [Identity](foundation/identity.md#account-identity-proof),
+  [Account proof v2](app-components/account-identity-proof-v2.md),
+  [Account proof v3](app-components/account-identity-proof-v3.md),
+  [Group setup](protocol-core/group-setup.md),
+  [Group reinit](features/group-reinit.md).
+- **Verification status:** Unverified — candidate check: test rejection of `3,836`-byte length mismatches,
+  `signer_pubkey` / `created_at` mismatches, invalid Pure `ML-DSA-44` `sigDecode` encodings, `0x8011` removal or
+  `ReInit` downgrade refusal, pre-compromise pin conflict AND `0x8009`-only downgrade blocking at KeyPackage and
+  Welcome ratchet-tree selection, and deterministic Commit convergence with alert surfacing on conflicting `Add` /
+  `Update` / `UpdatePath` leaves, newly added `0x8009`-only leaves, and replacements dropping `0x8011` (without
+  false alerts on routine updates of un-upgraded legacy leaves).
+
 ## Questions for maintainer review
 
 These are limits or ambiguities found while reviewing the current scenario paths, not new requirements or claims that
 an implementation is vulnerable. Resolve a protocol change in its owning surface before using it as a mitigation.
 
-- **Push leaf lifetime ([SC-085](#sc-085)):** Must each incoming record/removal name a current leaf whose account matches
-  the owner? The existing account-membership check and leaf-cleanup rules do not explicitly settle replay after that
-  leaf leaves while its account remains. [#460](https://github.com/marmot-protocol/marmot/issues/460) tracks the proposed
-  membership-lifetime fix, including signed nonexistent indices, leaf reuse, Welcome bootstrap and versioning.
+- **Push leaf lifetime ([SC-085](#sc-085)):** Draft `marmot-push-v2` and `LeafNode[0x8013]`
+  ([#540](https://github.com/marmot-protocol/marmot/issues/540),
+  [#460](https://github.com/marmot-protocol/marmot/issues/460)) specify the proposed membership-lifetime binding,
+  current-canonical-leaf verification, and rollback-horizon inactive tombstone retention, pending maintainer adoption
+  review. Legacy `marmot-push-v1` remains subject to same-account index-reuse replay in mixed groups because v1 entries
+  omit `leaf_instance_id`.
 - **Edit ties ([SC-080](#sc-080)):** Is arrival-dependent selection acceptable for different edits with equal
   `created_at`, or is a deterministic tie-break required? The current edit section only orders by that timestamp;
   [#461](https://github.com/marmot-protocol/marmot/issues/461) tracks a lowest-inner-id tie-break and reconsideration
@@ -2055,18 +2377,19 @@ the document indexes; non-normative [ideas](ideas/README.md) are not adopted sec
 
 | Surface and documents | Boundaries covered here |
 | --- | --- |
-| [Identity](foundation/identity.md), [authorization proofs](foundation/authorization-proofs.md), [current account proof](app-components/account-identity-proof-v2.md), [legacy account proof](foundation/account-identity-proof-v1.md) | A1–A3, G2–G3, T3–T5, T11; legacy proof is superseded. |
+| [Identity](foundation/identity.md), [authorization proofs](foundation/authorization-proofs.md), [current account proof](app-components/account-identity-proof-v2.md), [draft PQ account proof v3](app-components/account-identity-proof-v3.md), [legacy account proof](foundation/account-identity-proof-v1.md) | A1–A3, G2–G3, T3–T5, T11; [SC-047](#sc-047), [SC-088](#sc-088); legacy v1 proof is superseded. |
 | [KeyPackages](foundation/key-packages.md), [MLS profile](foundation/mls-protocol.md) | A1–A3, T3–T4; cryptographic inheritance and retained join exposure. |
 | [Canonical encoding](foundation/canonical-encoding.md), [app payloads](foundation/application-messages.md), [wire envelopes](foundation/wire-envelopes.md), [registries](foundation/registries.md), [errors](foundation/errors.md), [conformance](foundation/conformance.md) | G2–G5, T2, T5, T7; exact identities, validation, dispositions and observable equivalence; [SC-080](#sc-080)–[SC-081](#sc-081). |
-| [Group setup](protocol-core/group-setup.md), [joining](protocol-core/joining.md), [group messaging](protocol-core/group-messaging.md), [member departure](protocol-core/member-departure.md), [group state](protocol-core/group-state.md) | G2–G6, T3–T5, T7; admission, policy, membership and lifecycle gates. |
+| [Group setup](protocol-core/group-setup.md), [joining](protocol-core/joining.md), [group messaging](protocol-core/group-messaging.md), [member departure](protocol-core/member-departure.md), [group reinitialization](protocol-core/reinit.md), [group state](protocol-core/group-state.md) | G2–G6, T3–T5, T7; admission, policy, membership, `ReInit` upgrade continuity, and lifecycle gates; [SC-087](#sc-087). |
 | [Publish lifecycle](protocol-core/publish-lifecycle.md), [inbound processing](protocol-core/inbound-processing.md), [convergence](protocol-core/convergence.md), [retained history](protocol-core/retained-history.md), [durability](protocol-core/durability.md) | A4–A7, G4–G6, T2, T6–T7; scheduling versus safety, evidence retention and restart. |
-| [Admin policy](app-components/admin-policy-v1.md), [account devices](app-components/account-devices-v1.md), [group lifecycle](app-components/group-lifecycle-v1.md) | G3, T3–T5, T7; parent-relative authority, device approval and terminal effects; [SC-069](#sc-069)–[SC-071](#sc-071). |
+| [Admin policy](app-components/admin-policy-v1.md), [account devices](app-components/account-devices-v1.md), [group lifecycle](app-components/group-lifecycle-v1.md), [group reinit](app-components/group-reinit-v1.md) | G3, T3–T5, T7; parent-relative authority, device approval, `ReInit` creator binding, and terminal effects; [SC-069](#sc-069)–[SC-071](#sc-071), [SC-087](#sc-087). |
 | [Group profile](app-components/group-profile-v1.md), [avatar URL](app-components/group-avatar-url-v1.md), [group image](app-components/group-blossom-image-v1.md), [message retention](app-components/message-retention-v1.md) | A8, G3, T5, T8; authenticated data versus trusted endpoints, retained capabilities and deletion limits. |
 | [Component framework](app-components/README.md), [media v2 component](app-components/group-encrypted-media-v2.md), [legacy media component](app-components/group-encrypted-media-v1.md), [media v2 feature](features/encrypted-media.md), [legacy media feature](features/encrypted-media-v1.md) | A1–A2, A8, G1, G3, T8, T11; capability negotiation, bytes and content/locator separation. Legacy v1 is deprecated. |
-| [Nostr routing component](app-components/nostr-routing-v1.md), [Nostr transport](transports/nostr.md) | A7–A8, G7, T1–T2, T6; signed routing, outer metadata, replay and availability. |
+| [Nostr routing component](app-components/nostr-routing-v1.md), [Welcome wrap key](app-components/nostr-welcome-wrap-key-v1.md), [Nostr transport](transports/nostr.md) | A7–A8, G7, T1–T3, T6; signed routing, `0x8014` PQ Welcome envelopes, outer metadata, replay and availability; [SC-003](#sc-003), [SC-026](#sc-026), [SC-045](#sc-045), [SC-047](#sc-047), [SC-049](#sc-049). |
 | [Preview component](app-components/agent-text-stream-quic-v1.md), [preview feature](features/agent-text-streams-quic.md), [QUIC binding](transports/quic.md) | A8, G2–G4, G7, T9; retired, still supported in existing groups without QUIC; legacy preview data from older clients; [SC-086](#sc-086). |
-| [Push notifications](features/push-notifications.md) | A1–A2, A8, T10; optional service/platform boundary; [SC-072](#sc-072)–[SC-076](#sc-076), [SC-085](#sc-085). |
+| [Push notifications](features/push-notifications.md), [leaf instance](app-components/leaf-instance-v1.md) | A1–A2, A8, T10; optional service/platform boundary (`marmot-push-v1` adopted, `marmot-push-v2` + `0x8013` draft); [SC-065](#sc-065), [SC-072](#sc-072)–[SC-076](#sc-076), [SC-085](#sc-085). |
 | [Content moderation](features/content-moderation.md) | T5, T8; draft, source-state authority, reversible display effects and report privacy; [SC-082](#sc-082)–[SC-084](#sc-084). |
+| [Ratchet tree reference](features/ratchet-tree-reference.md) | A1–A2, A8, T3, T6, T8; draft, delivery-scoped reference authentication, `MLS-Exporter` blob key, MLS tree binding, pre-join blob contact and availability deadline; [SC-045](#sc-045). |
 
 ## Formalization and review boundary
 

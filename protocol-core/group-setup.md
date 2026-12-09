@@ -29,10 +29,12 @@ data, or cached transport data as group settings.
 
 At creation, the GroupContext MUST include the `required_capabilities` and `app_data_dictionary` extensions. The
 `app_data_dictionary` MUST contain `marmot.group.admin-policy.v1` and the other required GroupContext component entries
-selected by the feature set. The GroupContext `app_components` list MUST require
-`marmot.member.account-identity-proof.v2`, `marmot.group.admin-policy.v1`, and every other component required by the
-selected feature set, including any required component whose data appears only in member LeafNodes rather than in the
-GroupContext dictionary.
+selected by the feature set. The GroupContext `app_components` list MUST require at least one account identity proof
+component — `marmot.member.account-identity-proof.v3` (`0x8011`), `marmot.member.account-identity-proof.v2` (`0x8009`),
+or both — together with `marmot.group.admin-policy.v1` and every other component required by the selected feature set,
+including any required component whose data appears only in member LeafNodes rather than in the GroupContext dictionary.
+The creator SHOULD require `{0x8011}` (without `0x8009`) whenever the creator and every selected initial invitee
+advertise `0x8011` and carry valid `LeafNode[0x8011]` proofs, and otherwise falls back to `{0x8009}`.
 
 Newly created groups MUST also require component id `0x800c` and contain
 `marmot.group.lifecycle.v1 = active`. Groups created before adoption of that
@@ -47,10 +49,13 @@ MUST NOT reject a Welcome because the group omits it. A group created without it
 ([../app-components/account-devices-v1.md](../app-components/account-devices-v1.md)).
 
 The account-proof and admin-policy requirements are lifetime invariants, not creation defaults. Every resulting epoch
-MUST require component ids `0x8009` and `0x8003` in the GroupContext `app_components` list, every member leaf MUST
-advertise and carry a valid `0x8009` proof, and the GroupContext MUST retain the `marmot.group.admin-policy.v1` entry.
-A Commit that violates any of those invariants, including a Commit that changes `app_components`, is invalid under
-[../app-components/account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md) and
+MUST require at least one of `{0x8009, 0x8011}` alongside `0x8003` in the GroupContext `app_components` list, every
+member leaf MUST advertise and carry a valid proof for every required account-proof component, and the GroupContext MUST
+retain the `marmot.group.admin-policy.v1` entry. Once a group requires `0x8011`, no Commit may drop `0x8011` from
+`GroupContext` `app_components`. A Commit that violates any of those invariants, including a Commit that changes
+`app_components`, is invalid under
+[../app-components/account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md),
+[../app-components/account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md), and
 [../app-components/admin-policy-v1.md](../app-components/admin-policy-v1.md).
 
 Every current-profile group MUST list the `app_data_update` proposal type (`0x0008`) in
@@ -58,7 +63,8 @@ Every current-profile group MUST list the `app_data_update` proposal type (`0x00
 requirement is lifetime-wide because every current-profile group carries mutable GroupContext component state.
 
 Separately, `ratchet_tree` is a per-Welcome GroupInfo extension, not a GroupContext extension. The GroupInfo encrypted
-in every Marmot Welcome carries the ratchet tree inline, as [joining.md](./joining.md) requires.
+in a Marmot Welcome carries the ratchet tree inline unless the Welcome's delivery carries a ratchet tree reference
+instead ([joining.md](./joining.md), "Ratchet tree source").
 
 ## Creation flow
 
@@ -67,6 +73,27 @@ and optional profile settings. The initial admin policy MUST contain the creator
 contain other initial members. This requirement applies even when the creator is the group's only initial member.
 It is therefore not conditional on enabling an admin feature or on adding invitees: every founding group includes the
 same required admin-policy component, and any founding Welcome is evaluated against it.
+
+When creating a group, the creator chooses the group's MLS ciphersuite from the registered suites in
+[../foundation/registries.md](../foundation/registries.md#ciphersuites) according to Marmot's default preference order
+([../foundation/mls-protocol.md](../foundation/mls-protocol.md#ciphersuite-profile)):
+
+- if a required feature pins a ciphersuite — in particular, a device group requiring `0x800e`
+  ([../features/device-group.md](../features/device-group.md#creating-the-device-group)) — the creator MUST use that
+  pinned ciphersuite (`0x0001`);
+- for a one-member creation with no initial invitees that is not pinned to `0x0001`, the creator MUST select `0x0001`
+  while KeyPackages are published and exchanged only for `0x0001` (otherwise neither other accounts nor the account's
+  own devices could be added later);
+- for a founding creation with initial invitees that is not pinned to `0x0001`, the creator SHOULD select the
+  highest-preference registered ciphersuite that the creator supports and for which every intended initial invitee
+  (including every selected device when an account has multiple devices) has a valid, compatible KeyPackage using that
+  ciphersuite, falling back to `0x0001` when no higher-preference suite covers all of them. (Until multi-suite
+  publication slots exist, devices keep publishing `0x0001` in their single slot.) If no single registered ciphersuite
+  has valid compatible KeyPackages across all intended invitees, the creator MUST NOT mix ciphersuites; invitees lacking
+  a compatible KeyPackage in the chosen suite are excluded or rejected per invite policy.
+
+Every KeyPackage in the founding Add Commit MUST use the group's selected ciphersuite. Adding a new member to an
+existing group always requires a valid, compatible KeyPackage using that group's ciphersuite.
 
 If the selected transport requires signed group routing state, creation MUST include that transport's routing component.
 

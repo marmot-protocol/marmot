@@ -80,10 +80,10 @@ neither links and both sessions expire.
 Each message's content is one UTF-8 JSON object with exactly the members its table shows. Every byte string is
 lowercase hexadecimal of the exact length shown. A sender writes the members in the order shown, without whitespace.
 
-A reader MUST reject content longer than 1024 bytes; content that is not a JSON object; an unknown, duplicate or missing
-member; a member of the wrong type; and hex that is not lowercase or not of the exact length. It MUST ignore a message
-whose `v` is not `1`, before reading any other member. The commitment, code and confirmations never cover the JSON
-bytes; they use the binary encodings in "Derivations".
+A reader MUST reject content longer than 10,240 bytes (`10 KiB`); content that is not a JSON object; an unknown,
+duplicate or missing member; a member of the wrong type; and hex that is not lowercase or not of the exact length. It
+MUST ignore a message whose `v` is not `1`, before reading any other member. The commitment, code and confirmations never
+cover the JSON bytes; they use the binary encodings in "Derivations".
 
 ### Request
 
@@ -121,11 +121,14 @@ bytes; they use the binary encodings in "Derivations".
 | `session`       | 32 bytes |
 | `from`          | `"new_device"` or `"existing_device"` |
 | `device_group`  | 1 to 255 bytes: the MLS group id of the group the existing device adds the new device to. Present if and only if `from` is `"existing_device"`; never `null` |
-| `signature_key` | 1 to 133 bytes: the MLS signature public key of the existing device's own leaf in that group, which is the key it creates the group with if the group does not exist yet. Present if and only if `from` is `"existing_device"`; never `null` |
+| `signature_key` | 1 to 4,096 bytes: the MLS signature public key of the existing device's own leaf in that group, which is the key it creates the group with if the group does not exist yet. Present if and only if `from` is `"existing_device"`; never `null` |
 | `mac`           | 32 bytes: the sender's confirmation ("Confirmations") |
 
-133 bytes is the longest MLS signature public key, a P-521 point. With the longest group id, the existing device's
-Confirm stays within the 1024-byte limit.
+`4,096` bytes covers both classical keys (up to P-521's `133`-byte uncompressed point) and post-quantum MLS leaf
+signature keys (`ML-DSA-44` `1,312` B, `ML-DSA-65` `1,952` B, `ML-DSA-87` `2,592` B). Even with the longest `255`-byte
+`device_group` (`510` hex characters) and a `4,096`-byte `signature_key` (`8,192` hex characters), the existing device's
+`Confirm` JSON object is `8,921` bytes (`2,875` bytes for `ML-DSA-44` with a `16`-byte group id), fitting comfortably
+within the `10,240`-byte limit. Existing `0x0001` pairing messages stay under `1,024` bytes and remain wire-compatible.
 
 ### Cancel
 

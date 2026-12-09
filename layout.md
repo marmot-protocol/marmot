@@ -36,6 +36,7 @@ protocol-core/
   joining.md
   group-messaging.md
   member-departure.md
+  reinit.md
   group-state.md
   publish-lifecycle.md
   inbound-processing.md
@@ -58,6 +59,10 @@ app-components/
   device-roster-v1.md
   account-identity-proof-v2.md
   device-tag-v1.md
+  group-reinit-v1.md
+  account-identity-proof-v3.md
+  leaf-instance-v1.md
+  nostr-welcome-wrap-key-v1.md
 transports/
   README.md
   nostr.md
@@ -71,8 +76,12 @@ features/
   encrypted-media.md
   encrypted-media-v1.md
   agent-text-streams-quic.md
+  agents-in-chats.md
+  agents-in-chats-examples.json
   push-notifications.md
   device-pairing.md
+  group-reinit.md
+  ratchet-tree-reference.md
 ideas/
   README.md
   account-sync.md

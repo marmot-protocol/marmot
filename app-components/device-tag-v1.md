@@ -30,12 +30,12 @@ unknown data ([README.md](./README.md), "Unknown Data").
 ```text
 struct {
   opaque nonce[12];
-  opaque sealed<1..255>;
+  opaque sealed<1..8192>;
 } DeviceTagV1;
 
 struct {
   opaque slot[32];
-  opaque signature<1..255>;
+  opaque signature<1..8192>;
 } DeviceTagContentV1;
 
 struct {
@@ -64,30 +64,41 @@ sealed = ChaCha20-Poly1305.encrypt(leaf_tag_key, nonce, DeviceTagContentV1, aad 
   group's ciphersuite. Its `slot` and `leaf_signature_key` are the same values as above. The public key is the device's
   `tag_signature_key` in the roster.
 
-Under ciphersuite `0x0001` a `DeviceTagContentV1` is 98 bytes: the slot, a 2-byte length prefix and a 64-byte Ed25519
-signature. Sealing adds a 16-byte authentication tag, so a `DeviceTagV1` is 128 bytes: the nonce, a 2-byte length
-prefix and 114 sealed bytes.
+Under ciphersuite `0x0001` (`Ed25519`) a `DeviceTagContentV1` is 98 bytes: the slot, a 2-byte length prefix and a 64-byte
+signature; sealing adds a 16-byte authentication tag, so a `DeviceTagV1` is 128 bytes: the nonce, a 2-byte length
+prefix and 114 sealed bytes. Under post-quantum signature schemes, `sealed<1..8192>` and `signature<1..8192>`
+accommodate larger signatures (`2,420`-byte `ML-DSA-44` gives `2,454`-byte `DeviceTagContentV1`, `2,470`-byte `sealed`,
+`2,484`-byte `DeviceTagV1`; `4,627`-byte `ML-DSA-87` gives `4,691`-byte `DeviceTagV1`).
 
 ## Producing tags
 
 A device can tag once it holds its device group's `leaf_tag_key` and its own roster entry carries its
-`tag_signature_key`, or the Commit it is creating sets that key
-([../features/device-group.md](../features/device-group.md), "Matching leaves to devices"). From then on:
+`tag_signature_key`, the signature key of its leaf there
+([../features/device-group.md](../features/device-group.md), "Matching leaves to devices"). A device that joins the
+device group has both from its Welcome, but tags first in the UpdatePath of its own first Commit there. It tags no other
+LeafNode, in a KeyPackage or in another group, until a Commit of its own in the device group is on its selected branch
+of that group: if its link then fails, the devices that applied its Add clean up after its slot, and a chat leaf it had
+tagged would be removed with it ([../features/device-group.md](../features/device-group.md), "A link that is not taken
+up"). A device moving to another device group keeps tagging under its original group until the move is made, as below.
+From then on:
 
 - it MUST put a tag in the LeafNode of every KeyPackage it creates, whether it publishes the KeyPackage or hands it to a
-  sibling;
+  sibling, except one it creates to confirm a link, which carries none
+  ([../features/device-group.md](../features/device-group.md), "Joining");
 - it MUST put a tag in every LeafNode it creates for its own leaf in any group, including the device group: in an
   Update, or in the UpdatePath of its own Commit. A replacement LeafNode whose signature key is unchanged MAY carry the
-  same tag; one with a new signature key needs a new tag;
+  same tag; one with a new signature key needs a new tag. In the device group no replacement LeafNode changes its
+  signature key ([device-roster-v1.md](./device-roster-v1.md), "Key binding"); in other groups one may, and that leaf is
+  then attributed by its tag alone;
 - every LeafNode that carries a tag MUST advertise `0x800f` in its `app_components` support list.
 
-A device sets the `tag_signature_key` in its own roster entry only in a Commit whose UpdatePath also replaces its own
-leaf in the device group with a LeafNode tagged under that key. From that Commit on, its leaf in the device group reads
-as its own.
+The Commit that adds a device to the device group sets its entry's `tag_signature_key` to the signature key of the leaf
+it adds ([device-roster-v1.md](./device-roster-v1.md), "Key binding"). The device's first Commit there replaces that
+leaf with one tagged under that key. From that Commit on, its leaf in the device group reads as its own.
 
 During a [move between device groups](../features/device-group.md#moving-between-device-groups), the first own
-Commit in the confirmed destination uses that destination's roster to set its own tag signature key and tag its
-UpdatePath, although the original group remains trusted until Made. This permits no other use of the destination
+Commit in the confirmed destination uses that destination's roster, whose entry for it the destination's Add set, to
+tag its UpdatePath, although the original group remains trusted until Made. This permits no other use of the destination
 roster before that point. After Made, the sole old moved-status Commit preserves the original leaf's signature key
 and preserves or produces a valid old-roster tag instead of retagging it from the destination. These sender exceptions do not change tag validation
 or let old roster material authenticate a leaf under the destination roster. Ordinary KeyPackages and other new leaf
@@ -154,9 +165,10 @@ NOT be created, replaced or removed with `AppDataUpdate` ([README.md](./README.m
 
 - Members outside the account see a tag as bytes that differ with every KeyPackage and reveal nothing without
   `leaf_tag_key`. The entry's presence is not hidden: it shows other members, and anyone who fetches the account's
-  KeyPackages, that the account has linked devices. The account's KeyPackage publications already show that, one slot
-  per device ([../foundation/key-packages.md](../foundation/key-packages.md)). A KeyPackage used in several groups,
-  such as a last-resort one, shows the same tag in each, as it already shows the same leaf signature key.
+  KeyPackages, that the account has linked devices. The account's KeyPackage publications already show that, one primary
+  slot (plus derived ciphersuite slots) per device ([../foundation/key-packages.md](../foundation/key-packages.md)). A
+  KeyPackage used in several groups, such as a last-resort one, shows the same tag in each, as it already shows the same
+  leaf signature key.
 - A tag is bound to its leaf's signature key both as `aad` and inside the signature. Copying a tag from a published
   KeyPackage into another leaf gives a leaf whose tag does not open, so that leaf is unclaimed.
 - Holding the account's signing key gives neither `leaf_tag_key` nor any device's tag signature key, so a leaf added
@@ -186,7 +198,7 @@ The `DeviceTagContentV1`, 98 bytes:
 
 ```text
 1111111111111111111111111111111111111111111111111111111111111111 slot
-4040                                                             signature<1..255>, 64 bytes
+4040                                                             signature<1..8192>, 64 bytes
 601cd5e2a4fc4fc0871cac3ce66a8f2376b199110700f92abb693460bb282849
 695ff8afe6da3432ca7a60a1b409195e9cac96b3ed1ff25a31ab138f8c455e01
 ```
@@ -195,7 +207,7 @@ The `DeviceTagV1`, 128 bytes, whose `sealed` ends with the 16-byte authenticatio
 
 ```text
 777777777777777777777777                                         nonce
-4072                                                             sealed<1..255>, 114 bytes
+4072                                                             sealed<1..8192>, 114 bytes
 711af2f06f38f0f04032cfdf0f23a8ea57773ecac4fde7f4b8e7d4789c38ba13
 4a727afee6b3858640acf81557466cdb6abd9251bafa8de2c6cb69d4e15993fe
 39ed1ca968e78f4b4e804bf74ed76d782a2ba3d3a3ac51afda04f00318e3a2a5
@@ -204,4 +216,7 @@ The `DeviceTagV1`, 128 bytes, whose `sealed` ends with the 16-byte authenticatio
 
 ## Migration
 
-This is the first version. A breaking change gets a new component id and document.
+This component remains a draft under `0x800f`. Widening `sealed` and `signature` from `255` to `8,192` bytes over QUIC
+variable-length integers preserves byte-identical wire encodings for all tags up to `255` bytes (including all `0x0001`
+tags). Mixed-revision `> 255`-byte tags against legacy `255`-byte draft decoders are not supported. Once this component
+is adopted, a breaking change gets a new component id and document.

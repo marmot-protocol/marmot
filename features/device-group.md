@@ -29,6 +29,8 @@ also defines [gap filling](#filling-a-missing-chat) and its advisory [claims](#g
   otherwise gone device out of other groups ([Removing it from chats](#removing-it-from-chats)).
 - Feature: [device-pairing.md](./device-pairing.md), the exchange that authenticates a new device before it is
   linked.
+- Feature: [ratchet-tree-reference.md](./ratchet-tree-reference.md), optional delivery of a Welcome's ratchet tree via
+  an encrypted blob keyed by `MLS-Exporter` (used by `SiblingWelcomeV4`).
 - Protocol core: [../protocol-core/group-setup.md](../protocol-core/group-setup.md) and
   [../protocol-core/joining.md](../protocol-core/joining.md).
 - Foundation: [../foundation/key-packages.md](../foundation/key-packages.md), whose publication slots each device's
@@ -57,6 +59,8 @@ rule below.
 The device that approves a link creates the device group if it trusts none yet ("Trust"), and adds the newly linked
 device in the founding Add:
 
+- The device group's ciphersuite is the confirmed KeyPackage's ciphersuite; the creating device MUST NOT link a
+  KeyPackage whose ciphersuite it does not support ("Before answering").
 - The founding state, the group's state at epoch 0, requires `0x800e` and carries a roster that lists only the creating
   device, with the rejected sign-ins it already keeps ("Answers"), which never name the linked device's slot ("Before
   answering"). The founding Add sets the linked device's roster entry, as every later Add sets the entry of the device
@@ -82,7 +86,8 @@ it is `privileged` in branch selection ([../protocol-core/convergence.md](../pro
 branches").
 
 These are sender rules. A receiver cannot tell where a KeyPackage came from, so it does not reject a Commit or a
-Welcome for breaking them.
+Welcome for breaking them. That every added leaf gets an entry with its key is also a receiver rule
+([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md), "Key binding").
 
 ## Trust
 
@@ -117,8 +122,9 @@ sign-in questions, not an ordinary pairing Request from that sibling. It would n
 
 - the KeyPackage's slot is already a device in its roster, the roster rejects that slot, or the device rejected that
   slot itself ("Answers");
-- the KeyPackage does not support everything its device group requires, or, when it has no device group, everything
-  the device group it would create will require;
+- the device trusts a device group whose ciphersuite does not match the KeyPackage's ciphersuite, it does not support
+  the KeyPackage's ciphersuite, or the KeyPackage does not support everything its device group requires (or, when it has
+  no device group yet, everything a device group created under that KeyPackage's ciphersuite will require);
 - its roster already lists `max_leaves_per_account` devices, the most a roster holds
   ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md), "Validation").
 
@@ -149,13 +155,13 @@ Once the link is confirmed, the device adds the new device:
 - with no device group, by creating it under the group id its Confirm named ("Creating the device group").
 
 The new device's entry carries the label and settings the user chose, status `active`, `linked_at`, `linked_by` set to
-the approving device's slot, and `announced_key_package` set to the confirmed `KeyPackageRef`. It carries no
-`tag_signature_key`: the new device sets that itself ("Matching leaves to devices"). Like every new entry, it carries a
-fresh `rename_id` ([Labels, clients and platforms](#labels-clients-and-platforms)). That Commit, or the founding Add, is
-the approval. Its Welcome is sent as for any other Add.
+the approving device's slot, and `announced_key_package` set to the confirmed `KeyPackageRef`. Its `tag_signature_key`
+is the signature key of the confirmed KeyPackage's LeafNode ("Matching leaves to devices"). Like every new entry, it
+carries a fresh `rename_id` ([Labels, clients and platforms](#labels-clients-and-platforms)). That Commit, or the
+founding Add, is the approval. Its Welcome is sent as for any other Add.
 
-The approving device treats the link as made once the new device's first Commit in the device group, which sets the
-`tag_signature_key` in its roster entry ("Matching leaves to devices"), is on the selected branch of its state for the
+The approving device treats the link as made once the new device's first Commit in the device group, which tags its
+leaf there ("Matching leaves to devices"), is on the selected branch of its state for the
 group, and it holds no unprocessed input for the group, unless the link has already failed. Neither the approving
 Commit's publication nor its Welcome's delivery shows that the new device joined; only a Commit from the new device's
 own leaf does. Once made, a link stays made, and once failed, it stays failed. Until then, anything that acts on the new
@@ -163,7 +169,8 @@ device as a member of the account waits, and the link can still fail ("A link th
 
 A device adds a device to its device group only under a confirmed link. A Commit it makes in the device group that adds
 a member, the founding Add included, MUST add exactly one, by value, and MUST set that device's roster entry in the
-same Commit, for a slot the roster does not list yet, with `announced_key_package` naming the added KeyPackage. That
+same Commit, for a slot the roster does not list yet, with `announced_key_package` naming the added KeyPackage and
+`tag_signature_key` set to its LeafNode's signature key. That
 Commit is a same-account Add with the roster update, which the account commits as the group's only admin
 ([../app-components/account-devices-v1.md](../app-components/account-devices-v1.md), "Authorization"); it is never a
 same-account Commit, whose shape cannot carry the roster update. A device never adds a KeyPackage there that no
@@ -185,17 +192,19 @@ By the time it sends its Confirm, the new device has recorded the link: the pair
 `KeyPackageRef`, the group id, the signature key of the sender's leaf, and when its wait ends. It keeps that record
 across restarts until the link ends, so that after a restart has erased the session's secrets it can still check a
 Welcome and act on a Cancel. It then waits for a Welcome into that group from that leaf for that KeyPackage, the one
-whose `KeyPackageRef` the Welcome's secrets for this device name. It joins only through that Welcome and only if the
-group requires `0x800e`. On joining it records the group as its device group ("Trust"), except during a
-[move](#moving-between-device-groups), whose trust switch waits until the move is made. While it waits, the group id is
-reserved: the device joins no other Welcome into it, whether or not that group requires `0x800e`. The confirmed
-KeyPackage is reserved too: the device joins no other Welcome that adds it, into any group, such as an invite to a chat
-built from its publication, so no other join uses it up. A Welcome it refuses leaves the KeyPackage and the group id for
-the real one, so a forged Welcome that arrives first does not make the link fail.
+whose `KeyPackageRef` the Welcome's secrets for this device name. It joins only through that Welcome, only if the group
+requires `0x800e`, and only if the roster the Welcome gives lists its own slot with the signature key of the confirmed
+KeyPackage's LeafNode as its `tag_signature_key`. On joining it records the group as its device group ("Trust"), except
+during a [move](#moving-between-device-groups), whose trust switch waits until the move is made. While it waits, the
+group id is reserved: the device joins no other Welcome into it, whether or not that group requires `0x800e`. The
+confirmed KeyPackage is reserved too: the device joins no other Welcome that adds it, into any group, such as an invite
+to a chat built from its publication, so no other join uses it up. A Welcome it refuses leaves the KeyPackage and the
+group id for the real one, so a forged Welcome that arrives first does not make the link fail.
 
 A new device keeps at most one link, and starts each pairing session with a KeyPackage that no earlier link of its own
-confirmed, so a Welcome sent under an earlier link never matches a later one. The link ends, and the device accepts no
-Welcome under it, once:
+confirmed and that carries no device tag, so a Welcome sent under an earlier link never matches a later one, and its
+leaf reads as its own only once its first Commit tags it. The link ends, and the device accepts no Welcome under it,
+once:
 
 - it joins through the link's Welcome;
 - its wait ends, 600 seconds after it sent its Confirm;
@@ -263,14 +272,13 @@ slot the roster records as `removed` holds no device entry
 user's removal has taken the device out, and the approving device makes no `remove_device` for it. Once the undo has
 removed the entry, the slot is a sign-in again ("Any one device's answer"), and the user can link it again; a later link
 of the slot adds an entry of its own, which this does not undo. If the user had decided to remove that device, the
-deciding device records the slot as `removed` while the decision is less than 30 days old and it keeps a key for the
-slot ([The removal Commit](#the-removal-commit)). While that record lasts, the slot is not a sign-in again, and a
-removed device comes back only as a new slot, as the decision already kept it from being linked again. The new device is
-not told; a pairing request from that slot is refused as a rejected slot ("Before answering"). Until a later link of the
-slot, every device that applied the new device's first Commit cleans up after it as after a removed device, once its
-state for the device group is settled and its roster lists no device in the slot: the slot is then gone for it ([Devices
-the roster no longer lists](#devices-the-roster-no-longer-lists)). The new device's leaves from before it was linked
-carry no tag and stay.
+deciding device records the slot as `removed` while the decision is less than 30 days old ([The removal
+Commit](#the-removal-commit)). While that record lasts, the slot is not a sign-in again, and a removed device comes back
+only as a new slot, as the decision already kept it from being linked again. The new device is not told; a pairing
+request from that slot is refused as a rejected slot ("Before answering"). Until a later link of the slot, every device
+that applied the new device's first Commit cleans up after it as after a removed device, once its state for the device
+group is settled and its roster lists no device in the slot: the slot is then gone for it ([Devices the roster no longer
+lists](#devices-the-roster-no-longer-lists)). The new device's leaves from before it was linked carry no tag and stay.
 
 For a [move](#moving-between-device-groups), distinguish a failed destination admission from removal of the preserved
 old copy as that section specifies. Neither is permission to apply the account sign-out effects of an ordinary removal.
@@ -294,31 +302,35 @@ Keeping a failed link failed leaves one case open ([#482](https://github.com/mar
 approving device keeps one failure record per slot, and approving a later link of the slot ends it. If that later link
 is made and branch selection then drops it, together with the undo, and brings back the failed link's entry, the device
 no longer undoes that entry: the later link stays made, so the device records no new failure. That takes a branch that
-forks before the undo, the later link's Add and its new device's first Commit. If that branch does not also bring back
-the failed link's first Commit, the entry has no `tag_signature_key`, so no device may remove it ([The removal
-Commit](#the-removal-commit)), and while the roster lists it, no device answers a pairing request from its slot ("Before
-answering"). Nothing in this specification frees that slot then: removal for inactivity ([Inactive
-devices](#inactive-devices)) uses the same removal Commit, so it does not either. If it does, the entry has its
-`tag_signature_key`, and the user can remove that device like any other.
+forks before the undo, the later link's Add and its new device's first Commit. The entry has the `tag_signature_key` its
+Add set, so the user can remove that device like any other ([The removal Commit](#the-removal-commit)), but nothing
+undoes it on its own, and while the roster lists it, no device answers a pairing request from its slot ("Before
+answering").
 
 ### Private sibling Add admission
 
 A client implementing this feature MUST NOT add a device of its account to a chat with a KeyPackage that device
-published, in the founding Add or later; it adds a sibling only with a private KeyPackage under this contract.
+published, in the founding Add or later; it adds a sibling only with a private KeyPackage under this contract
+(exception: existing-group `ReInit` under [group-reinit.md](./group-reinit.md) transfers every surviving leaf of `G_old`
+— including already-present linked siblings — uniformly via unpublished in-group `kind 463` KeyPackage offers and
+Nostr `ReInit` `Welcome` delivery (`kind 442` `delivery_kind = 2` for `0x8014` offers, or legacy `kind 444` `i`-tag),
+still never drawing published `kind 30443` slots).
 
 These sender requirements apply whenever a device adds a sibling to a chat with a private KeyPackage, including the
 founding Add ([Creating a chat](#creating-a-chat)), a later post-link Add
-([Adding the new device to chats](#adding-the-new-device-to-chats)), and
-[Filling a missing chat](#filling-a-missing-chat). The flow chooses which eligible devices to add;
+([Adding the new device to chats](#adding-the-new-device-to-chats)), and [Filling a missing chat](#filling-a-missing-chat)
+(including post-`ReInit` Epoch `>= 2` sibling adds in `G_new`). The flow chooses which eligible devices to add;
 these requirements decide whether the device can carry out that Add.
 
 - The sender trusts the device group ([Trust](#trust)), and its own leaf there carries a device tag that reads as its
   own slot ([Matching leaves to devices](#matching-leaves-to-devices)). Until that leaf is ready, it adds no sibling;
   creating a chat may proceed without siblings. Possessing a sibling's private KeyPackages alone is not readiness.
-- The current trusted roster lists the target device with a `tag_signature_key`, and it is neither `leaving` nor
-  `moved`. The sender has not decided to remove it with that removal still pending. Nor has a roster state it applied held the slot as
-  `removed` while it keeps that record's key ([Devices the roster no longer lists](#devices-the-roster-no-longer-lists)):
-  dropping that record on another branch does not end this exclusion, even after a later link of the same slot.
+- The current trusted roster lists the target device, its leaf in the device group carries a device tag that reads as
+  its slot, and it is neither `leaving` nor `moved`. The sender has not decided to remove it with that removal still
+  pending. Nor has it, in the last 30 days by its own clock, applied a roster state that listed the slot as
+  `removed`, whether or not that record kept a key, counted from the last such state it applied, as for key retention
+  ([Devices the roster no longer lists](#devices-the-roster-no-longer-lists)): dropping that record on another branch
+  does not end this exclusion, even after a later link of the same slot.
 - If the current entry names the sender in `linked_by`, the sender waits until the link it approved is made and never
   adds it while that link's failure stands ([A link that is not taken up](#a-link-that-is-not-taken-up)). A local
   pending or failed outcome is not a verdict on an entry whose `linked_by` names another device: that device's later
@@ -364,13 +376,13 @@ direct flow is still running. Its Adds use the same selected-parent presence rec
 race and ordinary branch selection applies.
 
 - Each Add must pass [Private sibling Add admission](#private-sibling-add-admission). It uses one private KeyPackage
-  the new device handed the approving device, sends the Welcome as a sibling Welcome, and skips a chat that cannot take
-  that Add; it adds the device there in no other way.
+  of the chat's ciphersuite the new device handed the approving device, sends the Welcome as a sibling Welcome, and skips
+  a chat that cannot take that Add; it adds the device there in no other way.
 - It does not add the new device to a chat that already holds it: one where a leaf of the account carries a device tag
   that reads as the new device's slot ([Matching leaves to devices](#matching-leaves-to-devices)), or has the new
   device's `tag_signature_key` as its signature key.
-- It asks the new device for as many private KeyPackages as the Adds need, beyond the ones it keeps
-  ([Messages](#messages)).
+- It asks the new device for as many private KeyPackages (per needed ciphersuite) as the Adds need, beyond the ones it
+  keeps ([Messages](#messages)).
 - It MAY spread the Adds over time. How long it goes on adding them is not specified yet.
 - Turning "add to all my chats" off stops beginning further automatic Add attempts under this section and takes the
   new device out of no chat. An Add already admitted follows [Device settings](#device-settings). The setting does not
@@ -383,7 +395,7 @@ can take the Add. Any eligible holder can also cover a missing membership throug
 [Filling a missing chat](#filling-a-missing-chat), whether or not the approving device is in that chat or still adding.
 
 The signature-key check finds a leaf the new device made before the link, which carries no tag, only when that leaf's
-signature key is the one the device later set as its `tag_signature_key`. A device whose earlier leaves have other
+signature key is the `tag_signature_key` its Add in the device group wrote. A device whose earlier leaves have other
 signature keys can be added to a chat it is already in. It does not join from that sibling Welcome, as it already keeps
 the group ([../protocol-core/joining.md](../protocol-core/joining.md), receiving flow, step 9). Once it tags its own
 leaf there ([../app-components/device-tag-v1.md](../app-components/device-tag-v1.md), "Producing tags"), the chat holds
@@ -413,6 +425,7 @@ Field order is insignificant. Send and accept only lowercase hexadecimal without
 | `revision` | Positive unsigned 32-bit integer. Increase on a changed inventory for this link and retain across restart. |
 | `expires_at` | Exclusive Unix-seconds deadline for the approver's direct-add work |
 | `total` | Number of distinct expected chats, an unsigned 32-bit integer |
+| `closed` | Number of the approver's chats that take no same-account Add, an unsigned 32-bit integer |
 | `page` | Zero-based page index, an unsigned 32-bit integer |
 | `chats` | Hex of the concatenated 32-byte chat tokens on this page |
 
@@ -434,30 +447,37 @@ the sending leaf as the roster's `linked_by` device at the message epoch, as for
 Ignore expired pages. Version 1 senders use at most a seven-day report lifetime. Receivers allow one additional hour of
 clock skew when checking a future deadline.
 
+`closed` counts the approver's chats, other than quarantined ones, those in the inventory and those that already hold
+the new device, that take no same-account Add of any device: the chat does not require
+`marmot.group.account-devices.v1`, names no relays a sibling Welcome can carry, or already holds
+`max_leaves_per_account` leaves of the account. A chat at that limit that already holds the new device is in the
+inventory, not in `closed`. The count lets the new device tell its user how many chats stayed behind. A changed `closed`
+count is a changed inventory.
+
 A newer revision supersedes every page of the preceding revision. Accept pages of one revision in any order with a
-consistent total and deadline. An invalidated carrier no longer supplies its page. Senders SHOULD repeat the latest
-inventory during the direct-add window so a missed or withdrawn page can be recovered. After the first complete
-transmission, repeat after an hour and back off to at most one day between repeats. A changed inventory or a known
-withdrawal of its carrier SHOULD trigger prompt transmission. A recipient with an incomplete
+consistent total, `closed` count and deadline. An invalidated carrier no longer supplies its page. Senders SHOULD repeat
+the latest inventory during the direct-add window so a missed or withdrawn page can be recovered. After the first
+complete transmission, repeat after an hour and back off to at most one day between repeats. A changed inventory or a
+known withdrawal of its carrier SHOULD trigger prompt transmission. A recipient with an incomplete
 or unavailable inventory cannot establish completion. With the whole inventory it counts distinct locally joined chats
 whose tokens match, including a chat another sibling added. Missing reports, opt-out, unlink, expiry and history import
 are separate from successful completion. Inventory messages are advisory and grant no membership.
 
 ### Filling a missing chat
 
-A device SHOULD check its chats for a missing linked sibling at open, after a membership change in a chat or its
-device group, after a relevant roster eligibility change, when a sibling hands it private KeyPackages it was waiting
-for, when a claim that held back its attempt expires, and when a winning invitation decision changes the affected
-chat's automatic Add eligibility ([Invitation decisions](./account-sync.md#invitation-decisions)), even without an MLS
-epoch change. That recheck resumes only existing opt-in work, never creates a new Add obligation. It considers a sibling
-only while the selected trusted
-roster lists it as `active` or `inactive`, with a `tag_signature_key` and "add to all my chats"
-on, and it applies [Private sibling Add admission](#private-sibling-add-admission). An inactive sibling remains
-linked. The shared admission contract governs sender readiness, the current approver's local outcome, and removal
-exclusions. Other siblings rely on the selected trusted roster and the new device's tag key, written by its first
-Commit ([Approving](#approving)); they do not know the approver's local outcome. If that approver later undoes the
-link, the ordinary [removal cleanup](#devices-the-roster-no-longer-lists) applies. No shared "link made" record is added.
-A device whose own roster entry is `leaving` or `moved` neither claims nor makes Adds through this flow.
+A device SHOULD check its chats for a missing linked sibling at open, after a membership change in a chat or its device
+group, after a relevant roster eligibility change, when a sibling hands it private KeyPackages it was waiting for, when
+a claim that held back its attempt expires, and when a winning invitation decision changes the affected chat's automatic
+Add eligibility ([Invitation decisions](./account-sync.md#invitation-decisions)), even without an MLS epoch change. That
+recheck resumes only existing opt-in work, never creates a new Add obligation. It considers a sibling only while the
+selected trusted roster lists it as `active` or `inactive`, with "add to all my chats" on, and it applies [Private
+sibling Add admission](#private-sibling-add-admission), which decides whether its leaf is ready. An inactive
+sibling remains linked. The shared admission contract governs sender readiness, the current approver's local outcome,
+and removal exclusions. Other siblings rely on the selected trusted roster and the new device's tagged leaf, which its
+first Commit makes ([Approving](#approving)); they do not know the approver's local outcome. If that approver later
+undoes the link, the ordinary [removal cleanup](#devices-the-roster-no-longer-lists) applies. No shared "link made"
+record is added. A device whose own roster entry is `leaving` or `moved` neither claims nor makes Adds through this
+flow.
 
 For each eligible sibling and chat:
 
@@ -467,9 +487,9 @@ For each eligible sibling and chat:
   already holds it. A device MUST check this again on the selected parent state when it actually prepares the Add,
   including after the Add waited for the group to settle. It never prepares another Add merely because an earlier
   presence read found the sibling absent.
-- It uses an unused, unexpired private KeyPackage the sibling handed it, and checks that package against the chat
-  before spending it. With none, it requests private stock under [Messages](#messages) and waits. It never falls back
-  to a public KeyPackage.
+- It uses an unused, unexpired private KeyPackage of the chat's ciphersuite the sibling handed it, and checks that
+  package against the chat before spending it. With none for that ciphersuite, it requests private stock for that
+  ciphersuite under [Messages](#messages) and waits. It never falls back to a public KeyPackage or another ciphersuite.
 - Before claiming, it is ready under [Private sibling Add admission](#private-sibling-add-admission), has a qualifying
   private KeyPackage, and both groups allow the respective operations now. It waits while a pending or settling
   operation prevents the claim or Add. This does not prove that a relay will accept the Add.
@@ -533,26 +553,58 @@ A client implementing this feature MUST NOT use its account's published KeyPacka
 or not it currently trusts a device group. Other clients retain the generic founding exemption
 ([../app-components/account-devices-v1.md](../app-components/account-devices-v1.md), "Sender rules").
 
-A device that trusts a device group and creates a chat SHOULD include its linked siblings in the founding Add, using
-one private KeyPackage each sibling handed it. It selects other accounts under the ordinary rules
-([../foundation/key-packages.md](../foundation/key-packages.md)) and fixes the requirements the chat would have without
-those sibling KeyPackages ([../protocol-core/group-setup.md](../protocol-core/group-setup.md)). It MUST NOT weaken those
-requirements to include a sibling.
+A device that trusts a device group and creates a chat chooses the chat's ciphersuite alongside other accounts
+([../foundation/key-packages.md](../foundation/key-packages.md#selection-and-lifecycle)): it SHOULD consider the
+ciphersuites advertised in `LeafNode.capabilities.ciphersuites` by every `active` or `inactive` sibling leaf in its
+trusted device group and SHOULD NOT select a non-`0x0001` ciphersuite unless every such sibling leaf advertises it
+(falling back to `0x0001` otherwise so un-upgraded siblings are not stranded). Once the chat's ciphersuite and other
+requirements are fixed without sibling KeyPackages ([../protocol-core/group-setup.md](../protocol-core/group-setup.md)),
+the creator MUST NOT weaken those other requirements to include a sibling, and SHOULD include its linked siblings in the
+founding Add using one unused, unexpired private KeyPackage of that ciphersuite from each qualifying sibling.
 
 - Every included sibling must pass [Private sibling Add admission](#private-sibling-add-admission), against those fixed
   requirements. If they would not require `0x800d`, no sibling qualifies.
 - It considers every other device in its trusted roster that is `active` or `inactive`. "Add to all my chats" covers
   older chats and does not exclude a device from a new one. An inactive device is still linked until removed.
-- A sibling with no qualifying private KeyPackage is omitted; the creator does not wait for one or make the chat fail
-  because that sibling is missing. It asks that sibling for private KeyPackages under [Messages](#messages). Adding a
-  sibling omitted for lack of a qualifying KeyPackage later follows [Filling a missing chat](#filling-a-missing-chat)
-  in a chat that requires `0x800d`. No later automatic gap Add is made while "add to all my chats" is off; the omitted
-  device then waits for a re-invite of the account.
+- A sibling with no qualifying private KeyPackage for the chat's ciphersuite is omitted; the creator does not wait for
+  one or make the chat fail because that sibling is missing. It asks that sibling for private KeyPackages of that
+  ciphersuite under [Messages](#messages). Adding a sibling omitted for lack of a qualifying KeyPackage later follows
+  [Filling a missing chat](#filling-a-missing-chat) in a chat that requires `0x800d`. No later automatic gap Add is made
+  while "add to all my chats" is off; the omitted device then waits for a re-invite of the account.
 - Each included sibling gets a sibling Welcome; other accounts receive theirs through the transport binding as usual.
   The founding Add has an empty publication obligation
   ([../protocol-core/publish-lifecycle.md](../protocol-core/publish-lifecycle.md), "Group creation"), so its initial
   sibling Welcome deliveries follow [Private sibling Add admission](#private-sibling-add-admission) once creation is
   canonical, independently of other accounts' Welcome deliveries. This section adds no resend rule.
+
+### Upgrading a chat group with linked siblings (ReInit)
+
+Device groups (`0x800e`) do not use `ReInit` ([../protocol-core/reinit.md#non-device-groups-only](../protocol-core/reinit.md#non-device-groups-only)).
+An existing `0x0001` device group upgrades through fresh pairing and relocation using
+[Explicit local reset](#explicit-local-reset), [Creating the device group](#creating-the-device-group), and
+[Moving between device groups](#moving-between-device-groups).
+
+When upgrading a non-device chat group (`G_old`) under [../protocol-core/reinit.md](../protocol-core/reinit.md) and
+[group-reinit.md](./group-reinit.md):
+
+1. **Uniform in-group `kind 462` / `kind 463` / Nostr `ReInit` `Welcome` flow for all leaves:** every surviving linked sibling
+   holding a leaf in `chat G_old` uses the exact same `kind 462` request, `kind 463` unpublished single-use KeyPackage
+   offer (with `LeafNode[0x8010]` `ReInitLeafProofV1`), and Nostr `ReInit` `Welcome` flow (`kind 442` `delivery_kind = 2`
+   for `0x8014` offers, or legacy `kind 444` `i`-tag) as external-account
+   leaves ([group-reinit.md](./group-reinit.md)). `primary_creator` MUST NOT draw from public `kind 30443` slots
+   (`derive_suite_slot`) for any leaf in `ReInit` and MUST NOT use `kind 460` / `kind 461` sibling transfer to construct
+   Epoch 1 of `G_new`.
+2. **Unlinked or `removed` own-account slots before `ReInit`:** when `primary_creator` trusts a `0x800e` device group
+   and `chat G_old` holds an own-account leaf reading as a `removed` or unlinked slot, that leaf MUST be removed (or
+   linked) on `chat G_old` before initiating `ReInit`.
+3. **Auto-accept in `G_new` Epoch 1 and normal sibling adds in Epoch `>= 2`:** a non-creator linked sibling holding a
+   surviving leaf in `chat G_old` receives its Epoch-1 `G_new` `Welcome` via Nostr `ReInit` delivery (`kind 442`
+   `delivery_kind = 2` for `0x8014` offers, or legacy `kind 444` `i`-tag), auto-accepts it once
+   validated against `ReInitInfo` ([group-reinit.md](./group-reinit.md)), strips `LeafNode[0x8010]` on its first Epoch
+   `>= 2` self-update, and writes its `0x800f` tag in `chat G_new` under
+   [Producing tags](../app-components/device-tag-v1.md#producing-tags). Later sibling additions to `chat G_new` at Epoch
+   `>= 2` (or catch-up after missing Epoch 1) use normal `kind 460` / `kind 461` sibling delivery subject to
+   [../protocol-core/reinit.md#non-reinit-welcomes-and-successor-id-guards](../protocol-core/reinit.md#non-reinit-welcomes-and-successor-id-guards).
 
 ## Moving between device groups
 
@@ -576,8 +628,8 @@ wait, or a refused Welcome, leaves original trust unchanged. After joining, a la
 admission ([Joining](#joining)). While acting as the new device or waiting for that Welcome, the moving device does
 not answer pairing Requests ([Before answering](#before-answering)).
 
-The moving device makes its first own Commit in the destination, setting its tag signature key in its own roster
-entry and tagging that Commit's UpdatePath from the destination roster
+The moving device makes its first own Commit in the destination, tagging that Commit's UpdatePath from the destination
+roster, whose entry for it the destination's Add set
 ([../app-components/device-tag-v1.md](../app-components/device-tag-v1.md#producing-tags)). This targets the confirmed
 destination only; it does not authorize other work there as a trusted group. Ordinary work continues to use the
 original trusted group until Made.
@@ -615,8 +667,8 @@ process crash with valid retained facts. No old-trust reconstruction or historic
 
 ### What it brings
 
-At Made the device captures the rejected slots of its selected old roster, with each original reason, rejection time
-and optional tag signature key. It brings only `not_me` and `removed` records. It brings no rejected KeyPackages,
+At Made the device captures the rejected slots of its selected old roster, with each original reason and rejection
+time. It brings only `not_me` and `removed` records. It brings no rejected KeyPackages,
 device entries, old sealing key, account entry or old devices' settings. Its destination entry/settings come from the
 ordinary link choices.
 
@@ -625,7 +677,10 @@ For each captured rejection it checks the destination again when it commits:
 - If the slot is a destination device, omit the old rejection and tell the user that the confirmed link overrode it.
 - If the destination already rejects the slot, keep that destination record unchanged, regardless of either record's
   reason, age or key.
-- Otherwise import the original record unchanged, under its ordinary expiry rules. Importing does not refresh its age.
+- Otherwise import the original reason and rejection time, with no tag signature key, under the record's ordinary
+  expiry rules: the destination roster binds no key to the slot
+  ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md), "Key binding"). Importing does not
+  refresh its age.
 
 The device retains enough facts to repeat each import, skip or expiry after restart without changing its result.
 Folding its own local rejection choices into the destination MUST NOT first give a carried rejection a fresh time.
@@ -649,15 +704,15 @@ switch does not recall it or promise immediate quiet. Ordinary destination tag, 
 still apply, with no timeout bypass. Destination KeyPackage publication does not additionally wait for old cleanup;
 an offline or changing old group can delay cleanup indefinitely.
 
-An old sibling that sees `moved` removes that device's old leaf and roster entry together in one Commit, using the old
-entry's key to identify the leaf as in [Matching leaves to devices](#matching-leaves-to-devices). It retries if branch
-selection drops that cleanup. It records no rejection, removes no chat leaves, deletes no publication slot and does
-not sign the moved device out. The moved device does not interpret removal from the old group as removal from its
-current group or account. Several old siblings may attempt this cleanup at once, costing extra Commits and
-convergence passes; normal branch selection applies. The moved device retains or can reconstruct why the selected
-branch removed that incarnation's entry,
-so restart does not reinterpret moved cleanup as ordinary removal. Seeing `moved` on a discarded branch is not a
-permanent exemption. A separate explicit removal keeps its ordinary effect.
+An old sibling that sees `moved` removes that device's old leaf and roster entry together in one Commit, removing every
+leaf whose signature key is the old entry's key, whatever its tag says, as in [The removal Commit](#the-removal-commit).
+It retries if branch selection drops that cleanup. It records no rejection, removes no chat leaves, deletes no
+publication slot and does not sign the moved device out. The moved device does not interpret removal from the old group
+as removal from its current group or account. Several old siblings may attempt this cleanup at once, costing extra
+Commits and convergence passes; normal branch selection applies. The moved device retains or can reconstruct why the
+selected branch removed that incarnation's entry, so restart does not reinterpret moved cleanup as ordinary removal.
+Seeing `moved` on a discarded branch is not a permanent exemption. A separate explicit removal keeps its ordinary
+effect.
 
 Old-sibling slots and display labels support private guidance on moving each sibling separately. On the moving
 device they suppress proactive Link/This wasn't me questions until the destination first lists that sibling as a
@@ -708,11 +763,35 @@ device group yet.
 
 ### Evidence
 
-A device checks for sign-ins by reading its account's KeyPackage publications as an inviter reads them
-([../foundation/key-packages.md](../foundation/key-packages.md), "Selection and lifecycle"), under the transport
-binding's fetch, replacement and deletion rules. A slot counts only if its current publication is a valid, fresh
-KeyPackage of the account. Nothing else raises a sign-in: not a publication that fails validation, not a `client` tag,
-and not a Welcome on its own.
+A slot holds a KeyPackage when its current publication is a valid, non-deleted KeyPackage of the account. A secondary
+suite slot `d_s` whose decoded KeyPackage uses ciphersuite `cs != 0x0001` matches a device slot `S` when
+`d_s == derive_suite_slot(S, cs)`
+([../foundation/key-packages.md](../foundation/key-packages.md#devices-and-publication-slots)). Before classifying
+unrecognized slots, a device filters known secondary slots and groups remaining valid candidates into logical devices
+before applying the freshness gate:
+
+- a valid, non-deleted publication in derived secondary slot `d_s` (`cs != 0x0001`) belongs to a known slot `S` and MUST
+  NOT be raised as an unrecognized sign-in (even when no valid `0x0001` publication is currently served in `S`) ONLY
+  when one of these holds:
+  1. `S` is the device's own primary slot `d_primary` and either this device locally supports and publishes `cs` or this
+     device made that KeyPackage ([A KeyPackage the device did not make](#a-keypackage-the-device-did-not-make));
+  2. `S` is a device `slot` in the roster of its trusted device group ([Trust](#trust)) whose current leaf in the device
+     group lists `cs` in its `capabilities.ciphersuites` (`d_s` MUST NOT be suppressed as belonging to `S` otherwise);
+  3. `S` is a rejected slot in that roster ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md),
+     "State") or among the rejections the device keeps itself ([Answers](#answers)).
+- among remaining valid, non-deleted publications of the account (excluding publications in the device's own primary
+  slot, trusted roster slots, and rejected slots, and before evaluating freshness), a derived secondary slot `d_s`
+  (`cs != 0x0001`) pairs with a discovered primary slot `d_p != d_s` when `d_s == derive_suite_slot(d_p, cs)` AND
+  either `d_p` holds a valid, non-deleted `0x0001` candidate whose embedded `LeafNode.capabilities.ciphersuites` lists
+  `cs` (the same capability-gated pairing rule as
+  [../foundation/key-packages.md](../foundation/key-packages.md#selection-and-lifecycle)) OR `d_p` is already an active
+  listed unrecognized sign-in on this device ([A sign-in that goes away](#a-sign-in-that-goes-away)), so a fresh `d_s`
+  paired with `d_p` is represented under `d_p` rather than creating a separate unrecognized sign-in entry.
+
+A remaining logical device (an unrecognized primary slot `d_p` together with any paired secondary slots, or an unpaired
+standalone slot `d_s`) counts as an active sign-in evidence entry when any valid, non-deleted publication belonging to
+that logical device is fresh; if none of its publications is fresh, it does not count. Nothing else raises a sign-in:
+not a publication that fails validation, not a `client` tag, and not a Welcome on its own.
 
 A check is complete when the device found the relays the account publishes its KeyPackages to (on the Nostr binding, its
 write-capable relay set, [../transports/nostr.md](../transports/nostr.md), "KeyPackage publication"), that set is not
@@ -732,9 +811,10 @@ that cuts its answer at a lower limit it does not advertise makes a check look c
 whose slot that answer left out is marked as no longer signed in, and cannot be linked, until a complete check finds it
 again.
 
-A slot that counts is an unrecognized sign-in unless it is:
+A remaining logical device that counts (keyed by its primary slot `d_p`, or its standalone slot `d_s`) is an
+unrecognized sign-in unless that slot is:
 
-- the device's own slot;
+- the device's own primary slot;
 - the slot of a device in the roster of its trusted device group ([Trust](#trust));
 - a rejected slot in that roster ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md),
   "State") or among the rejections the device keeps itself ([Answers](#answers)).
@@ -837,16 +917,18 @@ and is not shared.
 
 ### A sign-in that goes away
 
-A slot holds a KeyPackage, fresh or not, when its current publication is a valid KeyPackage of the account and no
-deletion request the check found covers it. When a complete check finds that the slot of a listed sign-in no longer
-holds a KeyPackage, the device keeps the sign-in listed and marks it as no longer signed in. While it is, it cannot be
-linked, but it can still be rejected. Otherwise someone holding the account's signing key could publish, wait for the
-user to be asked, and delete the publication before the user saw it. Freshness plays no part in whether a slot holds a
-KeyPackage: a valid publication that no deletion request covers holds a KeyPackage however old it is. Freshness decides
-which KeyPackage an inviter picks and whether a slot raises a sign-in, but a device that has not been opened for a while
-has not signed out. When a later complete check finds that the slot holds a KeyPackage again, the sign-in is signed in
-again and can be linked; any answer the user gave it stands. A check that is not complete changes neither: only a
-complete check decides whether a slot holds a KeyPackage.
+A listed sign-in holds a KeyPackage while its primary slot `d_p` — or any derived secondary suite slot matching
+`derive_suite_slot(d_p, cs)` observed for it — holds a valid KeyPackage of the account and no applicable deletion
+request the check found covers it. When a complete check finds that neither the primary slot nor any derived secondary
+suite slot of a listed sign-in holds a KeyPackage, the device keeps the sign-in listed and marks it as no longer signed
+in. While it is, it cannot be linked, but it can still be rejected. Otherwise someone holding the account's signing key
+could publish, wait for the user to be asked, and delete the publication before the user saw it. Freshness plays no
+part in whether a slot holds a KeyPackage: a valid publication that no applicable deletion request covers holds a
+KeyPackage however old it is. Freshness decides which KeyPackage an inviter picks and whether a slot raises a sign-in,
+but a device that has not been opened for a while has not signed out. When a later complete check finds that the
+sign-in's slot or a derived secondary slot holds a KeyPackage again, the sign-in is signed in again and can be linked
+(provided its primary slot `d_p` holds a valid `0x0001` KeyPackage); any answer the user gave it stands. A check that is
+not complete changes neither: only a complete check decides whether a slot holds a KeyPackage.
 
 ## Matching leaves to devices
 
@@ -858,17 +940,20 @@ one, or replacing a leaf there never commits to the device group. Small-state me
 ([account-sync.md](./account-sync.md)) do name other groups, by MLS group id; that document's security considerations
 cover what this discloses.
 
-- Each device makes its own tag signature key pair and keeps the private key to itself.
+- A device's tag signature key is the signature key of its leaf in the device group, and it keeps the private key to
+  itself.
 - The device that creates the device group chooses the roster's `leaf_tag_key`, and its founding entry carries its
   `tag_signature_key` ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md)).
-- A device that joins the device group sets the `tag_signature_key` in its own roster entry with its first Commit there,
-  its post-join self-update ([../protocol-core/joining.md](../protocol-core/joining.md), receiving flow, step 14), which
-  it makes as soon as it can once it has joined. The device that approved its link takes that Commit as the sign that it
-  joined, unless the link has already failed, and removes it if it has not made it in time ("A link that is not taken
-  up"). That Commit also replaces its leaf in the device group with one tagged under that key
+- The Commit that adds a device to the device group sets the `tag_signature_key` in its entry to the signature key of
+  the KeyPackage it adds ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md), "Key
+  binding"). The new device's first Commit there is its post-join self-update
+  ([../protocol-core/joining.md](../protocol-core/joining.md), receiving flow, step 14), which it makes as soon as it
+  can once it has joined. The device that approved its link takes that Commit as the sign that it joined, unless the
+  link has already failed, and removes it if it has not made it in time ("A link that is not taken up"). That Commit
+  replaces its leaf in the device group with one tagged under that key
   ([../app-components/device-tag-v1.md](../app-components/device-tag-v1.md), "Producing tags"). Until then its leaf
-  there is unclaimed, like any untagged leaf. A group where it made its post-join self-update before then gets a tagged
-  leaf later.
+  there carries no tag, and it tags no leaf in another group or KeyPackage until that Commit is on its selected
+  branch. A group where it made its post-join self-update before then gets a tagged leaf later.
 
 A leaf that no device claims is not evidence of anything by itself. A device's leaves from before it was linked stay
 unclaimed until it replaces them ([../app-components/device-tag-v1.md](../app-components/device-tag-v1.md), "Producing
@@ -889,38 +974,39 @@ the same Commit.
 
 ### The removal Commit
 
-A device removes a sibling with one Commit in its trusted device group. The Commit removes the sibling's leaf, the one
-whose device tag reads as the sibling's slot ([Matching leaves to devices](#matching-leaves-to-devices)), and carries a
-roster update ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md), "Update") with two
-operations for that slot, in this order:
+A device removes a sibling with one Commit in its trusted device group. The Commit removes the sibling's leaves: every
+leaf whose signature key is the `tag_signature_key` the sibling's entry has, whatever its device tag says. That key was
+bound to the sibling's leaf when it was added, and no Commit in the device group changes a leaf's signature key
+([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md), "Key binding"). It carries a roster
+update ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md), "Update") with two operations
+for that slot, in this order:
 
 1. `remove_device`;
 2. `set_rejected_slot` with reason `removed`, `rejected_at` the time the user decided, and the `tag_signature_key` the
    entry had.
 
-If no leaf's tag reads as the slot, the Commit carries the same roster update and removes no leaf. A client MUST NOT
-remove a device whose entry has no `tag_signature_key` yet: its link may still fail, and the approving device undoes a
-failed link with `remove_device` alone ("A link that is not taken up").
+If no leaf has that signature key, the Commit carries the same roster update and removes no leaf. A device whose link
+is not made yet can be removed too: the removal and the approving device's undo ("A link that is not taken up") each
+remove its leaf, and branch selection keeps one.
 
 A device keeps each removal it decided, across restarts, until it discards its copy of the device group ([A link that is
 not taken up](#a-link-that-is-not-taken-up)), and removes the device again whenever the roster lists its slot. It
 records the decision before it commits. While its copy of the group is terminal or cannot be read, and it has not
 discarded it, the removal waits. It commits only while it can commit in the device group, so a Commit there still in
-flight or settling only delays the removal. It also waits while the entry has no `tag_signature_key`, which branch
-selection can drop after the user decided. The decision is for the slot: if the approving device then removes the entry
+flight or settling only delays the removal. The decision is for the slot: if the approving device then removes the entry
 as a failed link, which writes no `removed` record, the decision stands. The deciding device then commits that record
-alone: one roster update with `set_rejected_slot`, reason `removed`, `rejected_at` the time the user decided, and
-`tag_signature_key` the slot's latest key ([Devices the roster no longer lists](#devices-the-roster-no-longer-lists)).
-If it keeps no key for the slot, it makes no record. It does so once its state for the device group is settled and lists
-the slot neither as a device nor as a rejected slot, only while it can commit there, and only while the decision is less
-than 30 days old, since a record older than that is dropped at the next pass that drops old `removed` records. Once a
-roster state it applied has held the record, it SHOULD NOT make that lone record again, whether another device dropped
-the record or branch selection did; the devices that applied that state keep the key it carried. A removal Commit it
-makes again because the roster lists the slot again carries the record as before. Until then, a record whose Commit
-failed or went nowhere is made again. Once the record is gone, the slot reads as a sign-in again, as after any `removed`
-record goes; if the user links it again, the deciding device removes it again, since its decision stands. Devices that
-never applied a roster listing the device's key learn it from the record, while it lasts: a record made long after the
-decision lasts only until 30 days after the decision, like any `removed` record. When a removal Commit that took the
+alone: one roster update with `set_rejected_slot`, reason `removed`, `rejected_at` the time the user decided, and no
+`tag_signature_key`, since the roster has no entry whose key it could keep
+([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md), "Key binding"). It does so once its
+state for the device group is settled and lists the slot neither as a device nor as a rejected slot, only while it can
+commit there, and only while the decision is less than 30 days old, since a record older than that is dropped at the
+next pass that drops old `removed` records. Once a roster state it applied has held the record, it SHOULD NOT make that
+lone record again, whether another device dropped the record or branch selection did. A removal Commit it makes again
+because the roster lists the slot again carries the record as before. Until then, a record whose Commit failed or went
+nowhere is made again. Once the record is gone, the slot reads as a sign-in again, as after any `removed` record goes;
+if the user links it again, the deciding device removes it again, since its decision stands. A lone record lasts only
+until 30 days after the decision, like any `removed` record. Devices that never applied a roster listing the device's
+key do not learn it from that record, so they do not recognize the device's leaves. When a removal Commit that took the
 device's entry fails, or branch selection drops it, even after its `removed` record has been dropped, the roster lists
 the slot again and the device commits the removal again. A removed device comes back only as a new slot. A removal
 committed again keeps the decision's time as `rejected_at`, so once that is 30 days past, the record goes at the next
@@ -929,23 +1015,25 @@ pass that drops old `removed` records ([../app-components/device-roster-v1.md](.
 
 ### The removed device's slot
 
-The device that decided the removal deletes the removed device's publication slot, with the transport's slot deletion
-(for Nostr, [../transports/nostr.md](../transports/nostr.md), "Slot deletion"). This is the one case in which a device
-deletes a slot it did not create ([../foundation/key-packages.md](../foundation/key-packages.md), "Devices and
-publication slots"):
+The device that decided the removal deletes the removed device's primary publication slot and every derived secondary
+suite slot belonging to it (`derive_suite_slot(slot, cs)` for each registered secondary ciphersuite `cs != 0x0001` that
+the deciding device supports, plus any other derived secondary slot of `slot` it observed published for the account),
+with the transport's slot deletion (for Nostr, [../transports/nostr.md](../transports/nostr.md), "Slot deletion"). This is
+the one case in which a device deletes slots it did not create
+([../foundation/key-packages.md](../foundation/key-packages.md), "Devices and publication slots"):
 
-- it sends the deletion once its state for the device group is settled and no longer lists the slot as a device,
+- it sends the deletions once its state for the device group is settled and no longer lists the slot as a device,
   whether it records the slot as `removed`, that record has since been dropped, or the entry went as a failed link
   after the user decided;
-- the deletion covers only publications stamped at or before its own time, so the device stamps it as far ahead of its
+- each deletion covers only publications stamped at or before its own time, so the device stamps each as far ahead of its
   clock as it would date a publication of its own ([../foundation/key-packages.md](../foundation/key-packages.md), "A
   publication the device did not make"), since the removed device's clock may run ahead;
-- it sends it again until the transport accepts it;
+- it sends them again until the transport accepts each one;
 - when branch selection drops the removal after that, it commits the removal again and, once its state is settled and
-  no longer lists the slot as a device, deletes the slot again, since the removed device may have published to it in
-  between;
-- no other device deletes the slot, and nothing else lets a device delete another device's slot. A removal for
-  inactivity ([Inactive devices](#inactive-devices)) is not a user's decision: no device deletes the slot of a device
+  no longer lists the slot as a device, deletes the primary and derived secondary slots again, since the removed device
+  may have published to them in between;
+- no other device deletes the slots, and nothing else lets a device delete another device's slots. A removal for
+  inactivity ([Inactive devices](#inactive-devices)) is not a user's decision: no device deletes the slots of a device
   removed that way.
 
 The deletion stops inviters from selecting the KeyPackages the removed device published up to the deletion's time. It
@@ -961,12 +1049,12 @@ listed them. It keeps those of every roster state it applies, including one that
 time replaces and one on a branch that branch selection later drops. A device that was away applies each state when it
 catches up, so its 30 days start then. It MAY keep fewer keys for one slot, but no fewer than the four that the roster
 states it applied listed most recently for the slot; a leaf tagged under a key a device no longer keeps reads as
-unclaimed for it. A slot's latest key, for a device, is the most recent key that a roster state this device applied
-listed for the slot; a state that listed the slot with no key does not change it. What it keeps changes nothing about
-how it validates, applies or selects roster states.
+unclaimed for it. What it keeps changes nothing about how it validates, applies or selects roster states.
 
 A slot removed by [moved cleanup](#leaving-the-old-device-group) is not gone for the chat-removal rules below solely
-because that old roster entry is missing. The device distinguishes that selected cause from ordinary removal.
+because that old roster entry is missing. The device distinguishes that selected cause from ordinary removal. A later
+link of the slot that fails makes it gone like any failed link, and the cleanup then reads the leaves moved cleanup kept
+too; see the limit in [Security considerations](#security-considerations).
 
 A slot other than the device's own is gone for it:
 
@@ -977,10 +1065,10 @@ A slot other than the device's own is gone for it:
 A slot both cover is read by every key either names.
 
 The second covers a `removed` record dropped before the device acted on it, including while the device was away, a link
-that failed after the new device set its key ([A link that is not taken up](#a-link-that-is-not-taken-up)), and a made
-link that a later branch dropped. In each the slot's device is not linked: no device lists it, and no removal can reach
-it. A device cleans up after every slot that is gone for it ([Removing it from chats](#removing-it-from-chats) and [Its
-private KeyPackages](#its-private-keypackages)). A leaf of its account belongs to a gone slot when its tag, opened as in
+that failed ([A link that is not taken up](#a-link-that-is-not-taken-up)), and a made link that a later branch dropped.
+In each the slot's device is not linked: no device lists it, and no removal can reach it. A device cleans up after every
+slot that is gone for it ([Removing it from chats](#removing-it-from-chats) and [Its private
+KeyPackages](#its-private-keypackages)). A leaf of its account belongs to a gone slot when its tag, opened as in
 [../app-components/device-tag-v1.md](../app-components/device-tag-v1.md) ("Reading tags"), names that slot and its
 signature verifies under a key the slot is read by
 ([../app-components/device-tag-v1.md](../app-components/device-tag-v1.md), "Reading tags"). A device that never applied
@@ -1059,7 +1147,7 @@ removal then commits it again ([The removal Commit](#the-removal-commit)).
 
 ## Signing out
 
-A device that signs out leaves the account's groups, deletes its slot
+A device that signs out leaves the account's groups, deletes its slots
 ([../foundation/key-packages.md](../foundation/key-packages.md), "Stopping publication"), then deletes its local state
 for the account. In a device group, its siblings can take it out of its chats and of the device group instead, so its
 departure completes after it has deleted everything.
@@ -1075,8 +1163,6 @@ A device signs out through its siblings only when all of these hold, and otherwi
 own](#on-its-own)):
 
 - it trusts a device group ([Trust](#trust));
-- its own entry in that group's roster has its `tag_signature_key`, since no device may remove an entry that has none
-  ([The removal Commit](#the-removal-commit));
 - the roster lists another device whose status is `active` or `inactive`.
 
 It then:
@@ -1090,7 +1176,7 @@ It then:
    ([Matching leaves to devices](#matching-leaves-to-devices)). A sibling removes it from those groups with a
    same-account Remove ([Removing it from chats](#removing-it-from-chats)), since only a leaf whose tag reads as its
    slot is removed there, and from the device group ([Its siblings](#its-siblings));
-3. deletes its slot, then its local state for the account.
+3. deletes its slots, then its local state for the account.
 
 It does not wait for its siblings to remove it. If the `leaving` Commit is not confirmed within about 30 seconds, the
 device leaves every chat itself instead, as on its own, and tells its user that it could not ask its siblings to take it
@@ -1102,7 +1188,7 @@ A device MUST NOT set another device's entry to `leaving`.
 
 A device that does not sign out through its siblings leaves itself, as
 [../protocol-core/member-departure.md](../protocol-core/member-departure.md) allows, each group it is in other than its
-device group, then deletes its slot and its local state for the account. It cannot leave its device group that way: its
+device group, then deletes its slots and its local state for the account. It cannot leave its device group that way: its
 account is that group's admin ([Creating the device group](#creating-the-device-group)), and an active admin's
 SelfRemove is invalid. Its leaf there stays until a sibling removes it: the approving device, if its link fails ([A
 link that is not taken up](#a-link-that-is-not-taken-up)); its siblings, if its `leaving` Commit reaches them after
@@ -1119,7 +1205,7 @@ signs out. It deletes only its local state for the account.
 When the roster on a device's selected branch lists a sibling with status `leaving`, and that entry has its
 `tag_signature_key`, the device removes that sibling as if its user had decided to ([Removing a
 device](#removing-a-device)): it records the decision, makes the removal Commit with `rejected_at` the time it decided,
-removes the sibling's leaves from its chats, deletes the private KeyPackages it exchanged with it, and deletes its slot.
+removes the sibling's leaves from its chats, deletes the private KeyPackages it exchanged with it, and deletes its slots.
 It SHOULD first wait a random delay of up to 30 seconds, so that the siblings do not all commit at once. Branch
 selection keeps one removal either way, and the others then find nothing left to remove. The decision stands like a
 user's: if branch selection later drops the removal, the device commits it again, even when the dropped branch also
@@ -1140,7 +1226,7 @@ device group, as any removed device does. It then sends only what its sign-out s
 
 - a SelfRemove in each chat its sign-out leaves to it ([Through its siblings](#through-its-siblings), [On its
   own](#on-its-own)) and that it has not left yet;
-- the deletion of its own slot.
+- the deletion of its own slots.
 
 It sends nothing in the device group, and no application message, other proposal or Commit in any group, so a chat
 whose SelfRemove needs an admin-policy update first keeps its leaf ([Signing out](#signing-out)). Then it deletes its
@@ -1149,13 +1235,17 @@ removed device](#on-the-removed-device) says.
 
 ## Slot announcements
 
-A device in a device group names each KeyPackage in its own roster entry before that KeyPackage reaches its slot
+A device in a device group names each KeyPackage it publishes into its primary slot (`d_primary`) in its own roster
+entry before that KeyPackage reaches the slot
 ([../foundation/key-packages.md](../foundation/key-packages.md), "Devices and publication slots"). The entry's
 `announced_key_package` ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md)) holds the
-`KeyPackageRef` of the KeyPackage the device publishes there, so its siblings can read which KeyPackage the device
-publishes in its slot.
+`KeyPackageRef` of that primary-slot KeyPackage so siblings can read it. Publishing or refreshing a derived secondary
+suite slot (`derive_suite_slot(d_primary, cs)`) does not overwrite `announced_key_package`, but before a linked
+device first publishes a KeyPackage into `derive_suite_slot(d_primary, cs)` (`cs != 0x0001`), its own LeafNode in the
+device group's current state MUST already advertise `cs` in `capabilities.ciphersuites` so siblings recognize that
+secondary slot as belonging to the device under [Evidence](#evidence).
 
-- Before a device publishes a KeyPackage to its slot, whether a new one or the current one again, it MUST check that its
+- Before a device publishes a KeyPackage to its primary slot, whether a new one or the current one again, it MUST check that its
   own entry in its device group's current roster names that KeyPackage. If the entry names another or none, the device
   first commits an AppDataUpdate that sets its own entry, with every other field unchanged and `announced_key_package`
   naming the KeyPackage. The exceptions: that update MAY also bring the device's own `client` and `platform` current
@@ -1163,41 +1253,55 @@ publishes in its slot.
   ([account-sync.md](./account-sync.md), "History keys").
 - The device publishes only once that Commit is part of the group state it holds. A Commit that fails, or that a
   branch selection drops, leaves the entry as it was, so the device announces again before it publishes.
-- A device that cannot announce, for example because the device group's relays are unreachable, does not publish. It
-  MUST NOT publish an unannounced KeyPackage after a timeout; its slot ages instead
+- A device that cannot announce, for example because the device group's relays are unreachable, does not publish to its
+  primary slot. It MUST NOT publish an unannounced KeyPackage there after a timeout; its slot ages instead
   ([../foundation/key-packages.md](../foundation/key-packages.md), "Refreshing a slot"). While a refresh that section
   calls for, or a replacement its "A publication the device did not make" calls for, is held back this way, a client
   SHOULD tell its user, so that a device whose device group stays unwritable does not quietly become one that new
   chats cannot add.
-- The founding state announces the KeyPackage the creating device last published, if any, and the founding Add the one
+- Before a device in a device group first publishes a KeyPackage into `derive_suite_slot(d_primary, cs)`
+  (`cs != 0x0001`), if its own current LeafNode in the device group does not already list `cs` in
+  `capabilities.ciphersuites`, it MUST first commit a self-update in the device group carrying a replacement LeafNode
+  whose `capabilities.ciphersuites` includes `cs`, and MUST publish to that secondary slot only once that Commit is
+  part of the group state it holds. A device that cannot commit that self-update MUST NOT publish an unadvertised
+  secondary slot after a timeout, and SHOULD tell its user while held back (mirroring the primary-slot rule above).
+  Once `cs` is advertised by the device's own current LeafNode in the device group, subsequent refreshes of
+  `derive_suite_slot(d_primary, cs)` need no additional device-group Commit.
+- The founding state announces the KeyPackage the creating device last published to its primary slot, if any, and the founding Add the one
   the link confirmed ([Creating the device group](#creating-the-device-group)), so neither device owes a Commit before
-  it publishes one of those KeyPackages again. Any other KeyPackage, including every refresh, is announced as above.
+  it publishes one of those KeyPackages again. Any other primary-slot KeyPackage, including every refresh, is announced as above.
 - A device with no device group publishes as before, unless its device group unlinked it ([On the removed
   device](#on-the-removed-device)).
 
 The roster keeps one announcement per device. Between an announcement and its publication, while some relays still serve
 the previous publication, and after branch selection drops an announcement whose KeyPackage the device had already
 published, a sibling can find a KeyPackage in a device's slot that the roster does not name. In the last case the device
-announces again before it next publishes, whether the same KeyPackage or a new one. A sibling does nothing about such a
-KeyPackage: only the slot's own device acts on what its slot serves ([A KeyPackage the device did not
+announces again before it next publishes to its primary slot, whether the same KeyPackage or a new one. A sibling does nothing about such a
+KeyPackage: only the slot's own device acts on what its slots serve ([A KeyPackage the device did not
 make](#a-keypackage-the-device-did-not-make)).
 
 ### A KeyPackage the device did not make
 
-A device made a KeyPackage when the signature key of the KeyPackage's LeafNode is one the device holds, or has held, as
-its own. A valid KeyPackage is signed under its LeafNode's signature key, so only the device can produce one that
-carries its key: the test needs no record of what the device published, and it holds for KeyPackages the device
-published before it had a device group and after it restores older local state that holds the same key. A device that
-changes the signature key it puts in its KeyPackages still made the older ones. The test has one gap: whoever holds the
-account's signing key can republish a copy of one of the device's own KeyPackages without a warning, which gains them
-nothing, since only the device can open a Welcome to it.
+A device checks its own active publication slots (its primary slot `d_primary` and every derived secondary slot
+`derive_suite_slot(d_primary, cs)` it publishes into) as well as any other slot `d_s == derive_suite_slot(d_primary, cs)`
+observed among the account's KeyPackage publications for any `cs != 0x0001` (including ciphersuites this device does not
+publish). A device made a KeyPackage when the signature key of the KeyPackage's LeafNode is one the device holds, or
+has held, as its own across any supported ciphersuite. A valid KeyPackage is signed under its LeafNode's signature key,
+so only the device can produce one that carries its key: the test needs no record of what the device published, and it
+holds for KeyPackages the device published before it had a device group and after it restores older local state that holds
+the same key. A device that changes the signature key it puts in its KeyPackages still made the older ones. The test
+has one gap: whoever holds the account's signing key can republish a copy of one of the device's own KeyPackages without
+a warning, which gains them nothing, since only the device can open a Welcome to it.
 
-A device that finds a publication in its own slot that it did not make replaces it
+A device that finds a publication in any of its own active slots that it did not make replaces it with a KeyPackage of
+that slot's ciphersuite
 ([../foundation/key-packages.md](../foundation/key-packages.md), "A publication the device did not make"), announcing
-the replacement first as in [Slot announcements](#slot-announcements). When that publication holds a valid
-current-profile KeyPackage of the account ([../foundation/key-packages.md](../foundation/key-packages.md)), fresh or
-not, that the device did not make, the device also warns its user ([The warning](#the-warning)), on that device only,
-whether it outranks that publication, deletes it or leaves it: it records nothing in the roster and tells no sibling.
+first under [Slot announcements](#slot-announcements) when replacing in its primary slot. When a publication in
+`d_primary` or any `derive_suite_slot(d_primary, cs)` holds a valid current-profile KeyPackage of the account
+([../foundation/key-packages.md](../foundation/key-packages.md)), fresh or not, that the device did not make, the
+device also warns its user ([The warning](#the-warning)), on that device only, whether it outranks that publication,
+replaces it, deletes it, or leaves it (such as an unadvertised secondary slot for a ciphersuite the device does not
+publish): it records nothing in the roster and tells no sibling.
 Anything else raises no warning: a publication that is not such a KeyPackage, such as an invalid or legacy one, and a
 copy of one of the device's own KeyPackages. This applies whether or not the device has a device group.
 
@@ -1245,32 +1349,39 @@ new device to chats](#adding-the-new-device-to-chats)); a device that creates a 
 ### Issuing
 
 A private KeyPackage is a KeyPackage of the device that issues it
-([../foundation/key-packages.md](../foundation/key-packages.md)), with the lifetime and capabilities that device gives
-the KeyPackages it publishes. It MUST NOT be last-resort, so a Welcome consumes it once. It carries the issuer's device
-tag ([../app-components/device-tag-v1.md](../app-components/device-tag-v1.md), "Producing tags"), so a device issues
-private KeyPackages only once it can tag.
+([../foundation/key-packages.md](../foundation/key-packages.md)) for a specific supported MLS ciphersuite, with the
+lifetime and capabilities that device gives the KeyPackages it publishes. It MUST NOT be last-resort, so a Welcome
+consumes it once. It carries the issuer's device tag
+([../app-components/device-tag-v1.md](../app-components/device-tag-v1.md), "Producing tags"), sealed and signed under
+the device group's `tag_signature_key`, so a device issues private KeyPackages for any supported chat ciphersuite once it
+can tag.
 
-- The issuer records which sibling, by slot, it handed each one to. It keeps the private key material until a Welcome
-  consumes the KeyPackage, until its `Lifetime.not_after`, or until that sibling's slot is gone for it ([Devices the
-  roster no longer lists](#devices-the-roster-no-longer-lists)), whichever comes first.
+- The issuer records which sibling (by slot) and which ciphersuite it issued each private KeyPackage for. It keeps the
+  private key material until a Welcome consumes the KeyPackage, until its `Lifetime.not_after`, or until that sibling's
+  slot is gone for it ([Devices the roster no longer lists](#devices-the-roster-no-longer-lists)), whichever comes first.
 - Only a sibling's add may consume a private KeyPackage. A device MUST reject every Welcome that consumes a private
   KeyPackage it issued unless it arrived as a sibling Welcome that passes [Receiving a sibling
   Welcome](#receiving-a-sibling-welcome). It decides that within the tentative validation of
   [../protocol-core/joining.md](../protocol-core/joining.md) (steps 4 through 9), so a refused Welcome leaves the
   KeyPackage and its `init_key` in place.
 - Halfway is `not_before + (not_after - not_before) / 2` in integer seconds, from the KeyPackage's `Lifetime`.
-- A device's stock with a sibling is the private KeyPackages it handed that sibling that no Welcome has consumed and
-  that have not reached halfway, counting, once that sibling has sent a request, only those it handed over in its answer
-  to that sibling's latest request or after it ([Sending](#sending)). When the stock falls below 5, the device issues
-  enough new ones to bring it to 10 and hands them over.
+- A device always tracks stock for `(sibling, 0x0001)` and tracks stock **per `(sibling, ciphersuite)`** for each
+  additional ciphersuite `cs != 0x0001` mutually supported by the device and that sibling (determined from the sibling's
+  leaf `capabilities.ciphersuites` in the device group). That stock is the private KeyPackages of that
+  ciphersuite it handed that sibling that no Welcome has consumed and that have not reached halfway, counting — once
+  that sibling has sent a request for that ciphersuite — only those it handed over in its answer to that sibling's latest
+  request for that ciphersuite or after it ([Sending](#sending)). (A `kind 459` request for one ciphersuite does not
+  invalidate stock counted for another ciphersuite.) When a `(sibling, ciphersuite)` stock falls below 5, the device
+  issues enough new ones of that ciphersuite to bring it to 10 and hands them over.
 - A device tops up its siblings before it asks for its own, so a device back after a long gap serves the others first.
-- A device MAY cap how many unexpired private KeyPackages it keeps for one sibling, but the cap MUST be at least 300:
-  that leaves room for a full answer of 100 beside the ones a device at the default stock keeps until `not_after`. Once
-  it reaches that cap it issues fewer than a top-up or a request calls for, and a top-up waits for room. It MUST NOT
-  delete one before `not_after` to make room. At the cap it MAY make up the rest of an answer to a request by handing
-  over again private KeyPackages it already handed that sibling that no Welcome has consumed, the most recently issued
-  first, so a sibling whose hand-offs were all lost still gets some. Handing one over again does not change its
-  `Lifetime`: it counts toward the stock again only until it reaches halfway.
+- A device MAY cap how many unexpired private KeyPackages it keeps per `(sibling, ciphersuite)` (or per sibling),
+  provided the cap allows at least 300 per `(sibling, ciphersuite)`: that leaves room for a full answer of 100 beside
+  the ones a device at the default stock keeps until `not_after`. Once it reaches that cap it issues fewer than a top-up
+  or a request calls for, and a top-up waits for room. It MUST NOT delete one before `not_after` to make room. At the
+  cap it MAY make up the rest of an answer to a request by handing over again private KeyPackages of that ciphersuite
+  that it already handed that sibling and that no Welcome has consumed, the most recently issued first, so a sibling
+  whose hand-offs were all lost still gets some. Handing one over again does not change its `Lifetime`: it counts
+  toward that ciphersuite's stock again only until it reaches halfway.
 - At `not_after`, the issuer deletes the private key material and the holder deletes the KeyPackage. A gone slot ends
   both sooner ([Its private KeyPackages](#its-private-keypackages)).
 
@@ -1285,16 +1396,32 @@ Both are Marmot app events ([../foundation/application-messages.md](../foundatio
 application messages in the device group. Both name the sender's slot (`from`) and the addressee's slot (`to`), each a
 `SlotId` ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md), "State").
 
-A request's content is one UTF-8 JSON object with exactly these members, written in this order without whitespace.
-Slots are JSON strings of lowercase hexadecimal, 64 characters. `v` and `want` are JSON numbers, written as decimal
-integers without leading zeros.
+A request's content is one UTF-8 JSON object with exact members in exact order and no whitespace. Slots are JSON
+strings of lowercase hexadecimal, 64 characters. `v` and `want` are JSON numbers written as decimal integers without
+leading zeros. Version `1` requests ciphersuite `0x0001`:
 
-| Member | Value |
-| ------ | ----- |
-| `v`    | `1` |
-| `from` | the requesting device's slot |
-| `to`   | the slot of the device asked |
-| `want` | how many new private KeyPackages it asks for, from 1 to 100 |
+```json
+{"v":1,"from":"<slot>","to":"<slot>","want":10}
+```
+
+Version `2` adds an explicit `ciphersuite` member after `want` so a sibling can request stock for any supported
+ciphersuite:
+
+```json
+{"v":2,"from":"<slot>","to":"<slot>","want":10,"ciphersuite":"0x0020"}
+```
+
+| Member        | Version | Value |
+| ------------- | ------- | ----- |
+| `v`           | `1`, `2` | `1` or `2` |
+| `from`        | `1`, `2` | the requesting device's slot |
+| `to`          | `1`, `2` | the slot of the device asked |
+| `want`        | `1`, `2` | how many new private KeyPackages it asks for, from `1` to `100` |
+| `ciphersuite` | `2` only | target MLS ciphersuite id as `"0x"` followed by 4 lowercase hex digits (e.g., `"0x0001"`, `"0x0020"`) |
+
+A requester MUST send `v: 2` when requesting any ciphersuite other than `0x0001`. When requesting `0x0001`, a requester
+SHOULD send `v: 1` for compatibility with older v1-only siblings (and MAY send `v: 2` with `"0x0001"` when the addressee
+advertises support for another ciphersuite).
 
 A hand-off's content is the standard base64 encoding, with padding
 ([RFC 4648, section 4](https://www.rfc-editor.org/rfc/rfc4648#section-4)), of:
@@ -1310,21 +1437,33 @@ struct {
 
 The structure uses the Marmot binary profile
 ([../foundation/canonical-encoding.md](../foundation/canonical-encoding.md)). Each MLSMessage is encoded as MLS defines
-it, and `key_packages<V>` is the byte length of their concatenation followed by that concatenation. `version` is `1`.
-`key_packages` holds 1 to 20 MLSMessages, each with `wire_format` `mls_key_package`. An answer of more than 20 goes out
-as several hand-offs.
+it (and already carries its KeyPackage's ciphersuite), and `key_packages<V>` is the byte length of their concatenation
+followed by that concatenation. `version` is `1`. `key_packages` holds `1` to `20` MLSMessages, each with `wire_format`
+`mls_key_package`.
+
+While group relays SHOULD accept up to `2 MiB` ([../transports/nostr.md](../transports/nostr.md#nip-44-and-event-size)),
+conservative relays may enforce `64 KiB` event limits; after base64 content encoding and outer group-message
+encryption, a `28 KiB` raw payload expands to roughly `51 KB`. Accordingly, a sender SHOULD place KeyPackages of only
+one ciphersuite in a single hand-off and SHOULD cap each `PrivateKeyPackageHandOffV1` binary payload at **28 KiB
+(`28,672` bytes)** — carrying `1` to `20` KeyPackages per hand-off, and splitting larger answers across multiple
+hand-offs (which keeps `0x0001` batches at up to `20` KeyPackages while batching larger post-quantum KeyPackages, such as
+roughly `10`–`12 KB` hybrid PQ packages, at roughly `2` per hand-off; a single valid KeyPackage exceeding `28 KiB` still
+goes out alone as `1` KeyPackage). Receivers still accept any valid hand-off carrying `1` to `20` MLSMessages.
 
 ### Sending
 
-- A device asks a sibling for private KeyPackages when it holds no usable one from that sibling, or when it needs more
-  than it holds. A usable one has not reached halfway. While the need lasts, it sends the request again at most once an
-  hour. Each request, first or repeated, is a new Marmot app event with a later `created_at` than the one before, so its
-  `id` differs and the sibling answers it.
-- A device answers a request by issuing `want` new private KeyPackages to the requester and handing them over. The ones
-  it handed the requester before stop counting toward the stock, since they may have been lost, but keep their key
-  material until one of the ends in [Issuing](#issuing): a Welcome consumes them, they expire, or the requester's slot
-  is gone for it. A device at its cap answers as [Issuing](#issuing) allows. A device answers
-  each request, by its Marmot app event `id`, once.
+- A device asks a sibling for private KeyPackages of a ciphersuite when it holds no usable one of that ciphersuite from
+  that sibling, or when it needs more of that ciphersuite than it holds. A usable one has not reached halfway. While the
+  need lasts, it sends the request for that ciphersuite again at most once an hour (rate-limited independently per
+  `(sibling, ciphersuite)`). Each request, first or repeated, is a new Marmot app event with a later `created_at` than
+  the one before for that ciphersuite, so its `id` differs and the sibling answers it.
+- A device answers a request by issuing `want` new private KeyPackages of the requested ciphersuite (`0x0001` for `v: 1`,
+  or the request's `ciphersuite` for `v: 2`) to the requester and handing them over across as many hand-offs as the
+  batch cap above calls for. Earlier KeyPackages of that ciphersuite handed to the requester stop counting toward that
+  ciphersuite's stock, since they may have been lost, while stock for other ciphersuites is unaffected and every issued
+  package keeps its key material until one of the ends in [Issuing](#issuing): a Welcome consumes them, they expire, or
+  the requester's slot is gone for it. A device at its cap answers as [Issuing](#issuing) allows. A device answers each
+  request, by its Marmot app event `id`, once.
 - There are no receipts. A lost hand-off is repaired by the requester's next request.
 
 ### Receiving
@@ -1332,14 +1471,17 @@ as several hand-offs.
 A device reads a request or a hand-off only from the device group it trusts ([Trust](#trust)), and ignores both kinds
 in any other group. It drops one unless:
 
-- its content decodes exactly as [Messages](#messages) gives it: a request with `v` `1` and `want` from 1 to 100, or a
-  hand-off with `version` `1` and 1 to 20 `mls_key_package` MLSMessages, with no bytes left over;
+- its content decodes exactly as [Messages](#messages) gives it: a request with `v` `1` and `want` from `1` to `100`
+  (interpreted as ciphersuite `0x0001`), a request with `v` `2`, `want` from `1` to `100`, and a valid lowercase
+  `0x`-prefixed 4-hex-digit `ciphersuite` that this device supports, or a hand-off with `version` `1` and `1` to `20`
+  `mls_key_package` MLSMessages whose ciphersuites this device supports, with no bytes left over;
 - `to` is its own slot;
 - `from` is another device in its current roster;
 - the leaf that sent it carries a device tag that reads as `from`'s
   ([../app-components/device-tag-v1.md](../app-components/device-tag-v1.md), "Reading tags"): it opens under the
   roster's `leaf_tag_key`, names `from`, and verifies under the `tag_signature_key` in `from`'s roster entry.
 
+A device drops a `v: 2` request for an unsupported or malformed `ciphersuite` without answering.
 A device whose leaf in the device group carries no tag yet, such as a new device before its post-join self-update, has
 its requests and hand-offs dropped and not counted. It sends them again once it has tagged its leaf.
 
@@ -1349,10 +1491,10 @@ considerations"). That slot is no longer a device in the roster, so the receiver
 
 It drops a whole hand-off unless every KeyPackage in it:
 
-- is a valid MLS KeyPackage whose `Lifetime` is current and no longer than a published KeyPackage's may be, and whose
+- is a valid MLS KeyPackage in a supported ciphersuite whose `Lifetime` is current and no longer than a published KeyPackage's may be, and whose
   credential is its own account's Marmot account identity with a valid account identity proof
   ([../foundation/key-packages.md](../foundation/key-packages.md)). The checks there on a publication's transport
-  author, transport encoding and KeyPackageRef hint do not apply, and capabilities are checked when the KeyPackage is
+  author, transport encoding and KeyPackageRef hint do not apply, and remaining capabilities are checked when the KeyPackage is
   used;
 - is not last-resort;
 - has not reached its `Lifetime.not_after`;
@@ -1456,12 +1598,61 @@ struct {
 Welcome they arrive with is authored by the receiver's own account ([Receiving forwarded
 fields](#receiving-forwarded-fields)).
 
+When the chat's Commit carries the ratchet tree by reference
+([ratchet-tree-reference.md](./ratchet-tree-reference.md)), sibling Welcomes use version 4:
+
+```text
+struct {
+  opaque kind<1..64>;
+  opaque value<1..2176>;
+} RatchetTreeLocatorV1;
+
+struct {
+  uint8 version;  // exactly 1
+  opaque blob_sha256[32];
+  uint32 blob_size;
+  uint64 available_until;
+  RatchetTreeLocatorV1 locators<V>;
+} RatchetTreeReferenceV1;
+
+struct {
+  uint8 version;  // exactly 4
+  SlotId from;
+  SlotId to;
+  OptionalBytes32 invitation_generation;
+  OptionalBytes32 inviter;
+  uint8 confirmed;  // 0 or 1
+  KeyPackageRefV1 key_package_ref;
+  MLSMessage welcome;
+  SiblingWelcomeRelayV1 relays<V>;
+  RatchetTreeReferenceV1 ratchet_tree;
+} SiblingWelcomeV4;
+```
+
+- Every field before `ratchet_tree` has the same meaning and encoding rules as in `SiblingWelcomeV3`, except that in
+  `SiblingWelcomeV4` **both `inviter` absent and `confirmed` `0` are permitted** (because version 4 is selected by
+  ratchet-tree delivery source, including founding Adds and unconfirmed non-forwarded Adds). `confirmed` is `0` or `1`,
+  and MUST be `0` whenever `invitation_generation` is present.
+- `ratchet_tree` carries the [Ratchet tree reference](./ratchet-tree-reference.md#reference) fields with `version` `1`,
+  `64 <= blob_size`, `available_until` in Unix seconds, and `1` to `4` unique `locators` (`(kind, value)` pairs MUST NOT
+  repeat; each `kind` is `1..64` lowercase ASCII bytes `[a-z0-9-]`; each `value` is `1..2176` valid UTF-8 bytes, fitting
+  a 2,048-byte endpoint root plus `"/"` and the 64-hex hash). Unsupported locator kinds and invalid `blossom-v1` URL
+  values are skipped at fetch time under
+  [ratchet-tree-reference.md](./ratchet-tree-reference.md#reference), not rejected as wire malformation.
+- The reference carries no decryption key: both sender and receiver derive
+  `tree_key = MLS-Exporter("marmot", "ratchet-tree-v1", 32)` from the **joined chat group's resulting epoch** inside
+  `welcome`, never from the device group's epoch.
+
 #### Choosing the version
 
-A sender uses version 3 when it forwards an `inviter` or `confirmed` `1`, with `confirmed` `0` whenever it carries an
-original generation. Otherwise it uses version 2 when it has an original generation, and version 1 when it has neither.
-A founding Add carries the post-founding generation ([account-sync.md](./account-sync.md#invitation-decisions)) and
-forwards nothing, so its sibling Welcomes use version 2.
+When the Commit uses a ratchet tree reference ([ratchet-tree-reference.md](./ratchet-tree-reference.md#choosing-the-tree-source),
+permitted only when every KeyPackage added by that Commit — both external and private sibling KeyPackages — advertises
+capability marker `0xf2e1`), a sender MUST use `SiblingWelcomeV4` for every sibling Welcome of that Commit. When the
+Commit uses inline trees, a sender chooses among versions `1`, `2`, and `3` as before: version `3` when it forwards an
+`inviter` or `confirmed` `1` (with `confirmed` `0` whenever it carries an original generation), otherwise version `2`
+when it has an original generation, and version `1` when it has neither. A client that advertises `0xf2e1` in its private
+KeyPackages MUST accept `SiblingWelcomeV4` (as well as versions `1`, `2`, and `3`). A founding Add uses `SiblingWelcomeV4`
+when its Commit uses a reference and `SiblingWelcomeV2` otherwise.
 
 #### Sending forwarded fields
 
@@ -1469,12 +1660,18 @@ For an Add to a chat this device already holds, the sender reads `inviter` and `
 prepares the Add's Commit, and binds them, with the version and original generation, when it creates the Add/Welcome
 obligation; retrying or repairing the Welcome keeps its exact bytes. An outstanding version-1 obligation remains version
 1: it MUST NOT be upgraded, reseeded from a later epoch, or accompanied by a second carrier to retrofit invitation
-metadata. If the copy changes after the obligation is created, for example its user accepts the invitation there before
+metadata. For `SiblingWelcomeV4`, `available_until` is set when the delivery is released (release time plus 30 days) and
+stays fixed across retries and repairs. If the copy changes after the obligation is created, for example its user accepts the invitation there before
 the Welcome is sent, the Welcome can carry facts that no longer hold: for a Welcome without a generation, a stale
 pending invitation stays one the receiver's user can answer, and a stale `confirmed` `1` stays a locally confirmed copy.
 
 Before it prepares an Add of a chat whose copy is confirmed and has an original generation but holds no invitation
 decision for it, the sender does what [account sync](./account-sync.md#invitation-decisions) requires for that case.
+Before it prepares an Add of a chat whose copy holds a decision for its original generation, it waits until its last
+broadcast was made for that sibling and it has sent an update carrying the decision since, as the same
+section requires, whether the Add
+is the approving device's ([Adding the new device to chats](#adding-the-new-device-to-chats)) or a gap fill
+([Filling a missing chat](#filling-a-missing-chat)).
 
 #### Receiving forwarded fields
 
@@ -1502,14 +1699,15 @@ The structure uses the Marmot binary profile
 roster defines them
 ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md), "State").
 
-- `version` is `1` for SiblingWelcomeV1, `2` for SiblingWelcomeV2 or `3` for SiblingWelcomeV3.
+- `version` is `1` for SiblingWelcomeV1, `2` for SiblingWelcomeV2, `3` for SiblingWelcomeV3, or `4` for SiblingWelcomeV4.
 - `from` is the sender's slot and `to` the slot of the sibling it added.
 - `key_package_ref` is the `KeyPackageRef` of the private KeyPackage the Commit consumed, computed as
   [../foundation/key-packages.md](../foundation/key-packages.md) gives it.
-- `welcome` is one MLSMessage with `wire_format` `mls_welcome`, encoded as MLS defines it.
+- `welcome` is one MLSMessage with `wire_format` `mls_welcome`, encoded as MLS defines it. For `SiblingWelcomeV4`, it
+  carries only the `EncryptedGroupSecrets` entry for `key_package_ref` and its `GroupInfo` omits `ratchet_tree`.
 - `relays` lists, in order, where the new member SHOULD fetch the chat's group messages, as the active transport
   binding names them: one to 16 entries, none repeated. On Nostr each entry is a relay URL under the relay URL profile
-  ([../transports/nostr.md](../transports/nostr.md), "Relay URL profile"), as in a kind `444` rumor's `relays` tag. The
+  ([../transports/nostr.md](../transports/nostr.md), "Relay URL profile"), as in a legacy kind `444` rumor's `relays` tag. The
   list is a fetch hint, not group state: the chat's routing component inside the Welcome stays authoritative.
 
 ### Sending a sibling Welcome
@@ -1517,7 +1715,12 @@ roster defines them
 - A device sends one sibling Welcome for each private KeyPackage its Commit added, each naming its own KeyPackage
   ([../protocol-core/joining.md](../protocol-core/joining.md), "Delivery"), and sends it when an inviter sends a
   Welcome: after the Commit's publish obligation succeeds ([../protocol-core/joining.md](../protocol-core/joining.md),
-  "Behavior"). The shared readiness rule in [Private sibling Add admission](#private-sibling-add-admission) holds
+  "Behavior"). When the Commit uses a ratchet tree reference
+  ([ratchet-tree-reference.md](./ratchet-tree-reference.md#upload)), the sender uploads the single encrypted Commit blob
+  (shared with any external invitee deliveries of the same Commit) before starting the Commit's publish obligation (or
+  before its founding canonical write), keeps the blob under that feature's custody rules until the latest
+  `available_until` across all deliveries of the Commit, and deletes the blob if the Commit is abandoned or terminally
+  invalidated. The shared readiness rule in [Private sibling Add admission](#private-sibling-add-admission) holds
   any new carrier, initial or repair, while it would come from an unclaimed leaf.
 - It MUST NOT deliver a Welcome that consumes a private KeyPackage through the transport binding's Welcome delivery.
   Members of other accounts that the same Commit added get their Welcomes through the binding as usual.
@@ -1531,7 +1734,8 @@ roster defines them
 - An Add that is merely deferred may be selected again, so its Welcome is held. A terminally ineligible Add ends that
   Welcome's delivery obligation permanently; the sender keeps that condition across restarts. It also stops new
   deliveries of the old Welcome when the chat is disbanded, its local copy is discarded, or recovery is
-  `Unrecoverable`. Temporarily unavailable or still-settling state, or an origin it cannot establish, holds new
+  `Unrecoverable`. For `SiblingWelcomeV4`, the sender MUST NOT release or repair a carrier after `ratchet_tree.available_until`.
+  Temporarily unavailable or still-settling state, or an origin it cannot establish, holds new
   delivery instead of treating absence of evidence as a terminal loss.
 - A sibling Welcome already handed off as an MLS application message follows the active transport binding's
   publication rules, including its remaining attempts after restart. The origin check does not recall or cancel that
@@ -1541,11 +1745,14 @@ roster defines them
 ### Resending a published sibling Welcome
 
 The original adder retains, or can reconstruct, the exact encoded sibling Welcome body, including its MLS Welcome,
-private KeyPackage reference and relay list, and its private KeyPackage expiry. It retains this repair obligation until
-that private KeyPackage expires, the target is gone for it, or the completion rule below ends repair of that Welcome. It SHOULD repair a lost delivery by sending that Welcome again under the
-following rules; this repair creates no new Add and consumes no new KeyPackage. The old-chat gap-filling setting governs
-starting new automatic Adds ([Filling a missing chat](#filling-a-missing-chat)); turning it off does not cancel a Welcome
-from an already admitted Add. Resending creates no new history offer or backfill obligation
+private KeyPackage reference and relay list, and its private KeyPackage expiry (plus, for `SiblingWelcomeV4`, its
+`ratchet_tree` reference and blob custody state). It retains this repair obligation until
+that private KeyPackage expires, for `SiblingWelcomeV4` until `ratchet_tree.available_until` passes, the target is gone
+for it, or the completion rule below ends repair of that Welcome. It SHOULD repair a lost delivery by sending that
+Welcome again under the following rules; this repair creates no new Add and consumes no new KeyPackage, and for
+`SiblingWelcomeV4` SHOULD check and re-upload the identical blob if any endpoint lost it. The old-chat gap-filling
+setting governs starting new automatic Adds ([Filling a missing chat](#filling-a-missing-chat)); turning it off does not
+cancel a Welcome from an already admitted Add. Resending creates no new history offer or backfill obligation
 ([account-sync.md](./account-sync.md#history-deliveries), "History deliveries").
 
 - When a carrier's publication is first accepted, the sender records that time by its own clock, and keeps the latest
@@ -1590,10 +1797,13 @@ expired-KeyPackage removal/re-add, or duplicate-leaf cleanup is added by this fl
 A device reads a sibling Welcome only from the device group it trusts ([Trust](#trust)), and ignores the kind in any
 other group. It drops one unless:
 
-- its content decodes exactly as [Message](#message) gives it: `version` `1`, `2` or `3`, a `welcome` whose
-  `wire_format` is `mls_welcome`, and no bytes left over; for version 3, each `OptionalBytes32` `present` byte and `confirmed` is
-  `0` or `1`, `confirmed` is `0` beside an `invitation_generation`, and `inviter` is present or `confirmed` is `1`; whether an
-  `inviter` counts is decided only when the fields are used ([Receiving forwarded fields](#receiving-forwarded-fields));
+- its content decodes exactly as [Message](#message) gives it: `version` `1`, `2`, `3`, or `4`, a `welcome` whose
+  `wire_format` is `mls_welcome`, and no bytes left over; for versions `3` and `4`, each `OptionalBytes32` `present` byte
+  and `confirmed` is `0` or `1`, and `confirmed` is `0` beside an `invitation_generation`; for version `3` alone,
+  `inviter` is present or `confirmed` is `1` (version `4` permits both `inviter` absent and `confirmed` `0`); for
+  version `4`, `ratchet_tree` satisfies [Message](#message) (`version` `1`, `64 <= blob_size`, `1` to `4` unique
+  locators); whether an `inviter` counts is decided only when the fields are used
+  ([Receiving forwarded fields](#receiving-forwarded-fields));
 - `relays` holds one to 16 entries, none repeated after validation, each valid under the active binding's rules;
 - `to` is its own slot;
 - `from` is another device in its current roster;
@@ -1603,7 +1813,29 @@ other group. It drops one unless:
   ([Issuing](#issuing)), whose private key material it still keeps.
 
 A device that passes these checks joins through the receiving flow of
-[../protocol-core/joining.md](../protocol-core/joining.md), with the sibling Welcome as the delivery. The device
+[../protocol-core/joining.md](../protocol-core/joining.md), with the sibling Welcome as the delivery. A device MUST
+reject any `kind 461` sibling Welcome whose `GroupSecrets` carries a `resumption` PSK (`usage = reinit`), leaving its
+private `KeyPackage` and `init_key` intact, because Epoch-1 `ReInit` Welcomes travel uniformly over Nostr (`kind 442`
+`delivery_kind = 2` for `0x8014` offers, or legacy `kind 444` `i`-tag) under [group-reinit.md](./group-reinit.md). Otherwise, when the sibling Welcome joins a group at Epoch `>= 2` whose
+`group_id` or `0x8010` origin matches a locally held `G_old`:
+- if `G_old` is in `PendingPublish`, `Merging`, or `Recovering` with an unsettled `ReInit` candidate claiming
+  `group_id` or `0x8010.old_group_id == G_old`, defer the sibling Welcome until `G_old` settles;
+- if `G_old` is `Reinitialized` with active unjoined `ReInitInfo` (`resumption_psk_secret` present), verify `group_id ==
+  ReInitInfo.new_group_id`, `version == ReInitInfo.new_version`, `cipher_suite == ReInitInfo.new_ciphersuite`, and
+  immutable `0x8010` against `ReInitInfo` (rejecting any mismatch as `ReInitPredecessorMismatch`) before installing
+  `G_new`, linking `old_group_id -> new_group_id` lineage, atomically erasing `resumption_psk_secret`, and deleting
+  unused `G_old` `kind 463` offer private keys;
+- if `G_old` is `Disbanded` (`0x8010.old_group_id == G_old.group_id`), reject as `ReInitPredecessorMismatch`; or
+- if `G_old` is `Stable` (no unsettled `ReInit` pass), `Unrecoverable`, or post-abandonment, validate `0x8010` syntax per
+  [../app-components/group-reinit-v1.md](../app-components/group-reinit-v1.md) and install `G_new` under
+  [../protocol-core/reinit.md#non-reinit-welcomes-and-successor-id-guards](../protocol-core/reinit.md#non-reinit-welcomes-and-successor-id-guards). For
+`SiblingWelcomeV4`, fetching and verifying the referenced tree follows
+[ratchet-tree-reference.md](./ratchet-tree-reference.md#fetching-and-verification) (with `tree_key` derived from
+`welcome`'s resulting chat-group epoch via `MLS-Exporter`), and reference failures and unavailable blobs follow its
+[Failures](./ratchet-tree-reference.md#failures) rules. If branch selection withdraws a carrying kind `461` app payload
+while its `SiblingWelcomeV4` delivery is held as unavailable before joining finishes, the receiver discards that
+withdrawn carrier's held delivery without joining and leaves its KeyPackage unconsumed (a separate valid repair
+carrier can still be processed). The device
 group's authenticated sender, a device of this account, addresses it to this account (step 1), and `to` to this device
 within it. `key_package_ref` names the KeyPackage step 2 checks, and step 3 decodes the `welcome` field. A sibling
 Welcome dropped for its `to` or its `key_package_ref` consumes no KeyPackage. Joining consumes that KeyPackage: the
@@ -1802,7 +2034,7 @@ A device acts on these clocks only while it is caught up, and makes at most one 
 
 - Once a sibling's inactivity clock reaches 30 days, the device commits the sibling's entry with status `inactive`
   ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md)), every other field unchanged. It
-  marks no entry that is `leaving` or `moved` or has no `tag_signature_key`, and no slot whose removal it decided.
+  marks no entry that is `leaving` or `moved`, and no slot whose removal it decided.
 - A device that finds its own entry `inactive` sets it back to `active`, every other field unchanged, once it is caught
   up and has sent a heartbeat no earlier than its inactivity clocks last restarted, so the heartbeat it sends as it
   comes back counts.
@@ -1837,7 +2069,10 @@ its device group.
   and with a Welcome that omits an invitation generation show the chat confirmed there, unless the receiver's local
   policy holds it pending; no invitation decision can later undo that confirmation.
 - Every device in the device group is the same account, and that account is the group's only admin, so any device can
-  add or remove another and edit any roster entry. A stolen linked device can do the same until it is removed.
+  add or remove another and edit any roster entry other than its `tag_signature_key`
+  ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md), "Key binding"). A stolen linked
+  device can do the same until it is removed. It cannot keep its own leaf from the removal Commit, which finds that
+  leaf by the signature key its entry has.
 - Unlinking is the removed device's own work ([On the removed device](#on-the-removed-device)). It can still sign as the
   account, with the account's signing key or a session with a remote signer, so its siblings cannot stop what it
   publishes: they remove its leaves where they can, and the device that decided the removal deletes its slot. A removed
@@ -1848,10 +2083,9 @@ its device group.
   slot), or under the key a `removed` record carries ([Devices the roster no longer
   lists](#devices-the-roster-no-longer-lists)). A gone device's leaf that no remaining device reads stays in its groups
   and can still read them. Once a roster state the deciding device applied has held the lone `removed` record it made
-  after a failed link, it does not make that record again ([The removal Commit](#the-removal-commit)). A device that
-  never applied a state holding it, such as one on a branch that dropped it, does not learn the key from it, and once
-  the record is gone the slot reads as a sign-in again. Missing that key is the lesser failure: a record made again
-  whenever it is dropped could be made against every pass that drops old `removed` records.
+  after a failed link, it does not make that record again ([The removal Commit](#the-removal-commit)). Once a branch
+  drops it, the slot reads as a sign-in again. Losing that decision is the lesser failure: a record made again whenever
+  it is dropped could be made against every pass that drops old `removed` records.
 - Any device of the account can set any entry to `leaving`, and its siblings then remove that device ([Its
   siblings](#its-siblings)). A stolen linked device that does so gains nothing: it can already remove any device
   outright.
@@ -1859,6 +2093,12 @@ its device group.
   roster. Old members keep whatever secrets and content they already hold; changing trust does not revoke those or
   recall old traffic. A `moved` entry is a roster decision, not proof that another device completed a move: any linked
   device can already edit the roster or remove that old leaf. It grants no destination authority.
+- A device that moves back into a device group it moved out of, and keeps one signature key for all its groups, signs
+  there with the key it had before, and the Add that links it again puts that key back in the roster. If that link
+  fails, the cleanup after a failed link reads the leaves moved cleanup kept as well as any the device tagged since, and
+  removes them: the device loses those chat memberships and needs new invitations. This fails closed on purpose. Telling
+  the two apart would rest on something in the tag, which the device writes itself, and a rule that trusted it would let
+  a device whose link failed keep leaves the cleanup should remove.
 - [Explicit local reset](#explicit-local-reset) discards only this device's trust and local group continuity. It gives
   no other device admission authority, erases no secrets held by peers, bypasses no removal, and proves no permanent
   loss. A prior-linked-slot observation is display context, never authentication of a current publication.
@@ -1896,12 +2136,13 @@ its device group.
   ("Sender rules").
 - A sibling Welcome is accepted only for a KeyPackage recorded as handed to its sender, so one sibling cannot spend
   another sibling's allocation, even though any sibling could otherwise read the Welcome bytes in the device group.
-- Device tags tie a request or hand-off, and each handed-over KeyPackage, to its `from` slot as the roster records
-  it. One device in the device group therefore cannot file its KeyPackages under a sibling's slot, or make a request
-  in a sibling's name that resets what was handed that sibling, without first rewriting that sibling's roster entry,
-  which the roster lets any device do ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md),
-  "Security considerations"). Someone holding only the account's signing key has neither `leaf_tag_key` nor a tag
-  signature key. A removed device can tag only with its own old slot, which is no longer a roster device.
+- Device tags tie a request or hand-off, and each handed-over KeyPackage, to its `from` slot as the roster records it.
+  One device in the device group therefore cannot file its KeyPackages under a sibling's slot, or make a request in a
+  sibling's name that resets what was handed that sibling, while that sibling's entry lasts: editing the entry does not
+  change the key its tags verify under ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md),
+  "Key binding"). A device that removes the sibling, with its leaf, could link a new entry for the same slot. Someone
+  holding only the account's signing key has neither `leaf_tag_key` nor a tag signature key. A removed device can tag
+  only with its own old slot, which is no longer a roster device.
 - A rejection, like a KeyPackage a device finds in its own slot that it did not make, only warns the user; it does not
   stop whoever holds the account's signing key ([Rejections](#rejections)). Clients say so, and do not present the
   warning as protection.
