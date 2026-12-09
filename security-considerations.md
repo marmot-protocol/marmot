@@ -80,32 +80,25 @@ However, classical account identity proofs (`marmot.member.account-identity-proo
 transport event signatures (`kind 30443`, `kind 5`, `kind 10002`, `kind 10050`), outer NIP-59 Welcome gift wraps and
 seals (`kind 1059` / `kind 13`, which wrap `kind 444` Welcome metadata such as inviter seal pubkey, `e` tag, and
 `relays`), push notification envelopes and owner proofs (`kind 446`, `kind 451`), and classical `X25519` pairing/backup
-exchanges (as well as `0x0001` device groups) remain classical `secp256k1` / `X25519` / `Ed25519` constructions. Draft
-`marmot.member.account-identity-proof.v3` (`0x8011`, [account proof v3](app-components/account-identity-proof-v3.md)) and
-`marmot.account.pq-anchor.v1` (`0x8012`, [account PQ anchor v1](app-components/account-pq-anchor-v1.md)) address
-account-to-leaf binding:
+exchanges (as well as device groups pinned to `0x0001`) remain classical `secp256k1` / `X25519` / `Ed25519`
+constructions. Draft `marmot.member.account-identity-proof.v3` (`0x8011`,
+[account proof v3](app-components/account-identity-proof-v3.md)) hardens account-to-leaf binding by adding a Pure
+FIPS 204 `ML-DSA-44` signature alongside the `secp256k1` `kind 490` signature:
 
-- `0x8011` `pq_only` mode replaces `secp256k1` in account-to-leaf authentication using capability-gated 32-byte
-  off-curve post-quantum identity commitments (`marmot_off_curve_v1`, provisional `nip81_v1`, and `two_tier_root_v1`).
-- `0x8011` `hybrid_transition` mode and `0x8012` protect existing `npub1...` accounts against live `secp256k1` leaf
-  forgery ONLY when peers verify and pin the account's post-quantum key (via a standard Nostr PQ key-state event such
-  as `kind 10203` or the `0x8012` PQ device-group anchor) **before** `secp256k1` compromise; because `kind 10203`
-  (`nips#2434`) itself remains `secp256k1`-replaceable until Nostr adopts PQ-authenticated key-state events,
-  pre-compromise peer pinning remains essential for `npub1...` accounts. Moreover, pre-compromise pinning blocks
-  conflicting KeyPackages and external Welcomes at admission, whereas inside an already-joined group deterministic MLS
-  validation applies an otherwise-valid Commit adding or replacing a leaf with a mismatched PQ key (preserving G4
-  convergence) while surfacing a high-severity key-substitution alert for active-admin leaf removal ([SC-088](#sc-088)).
+- `0x8011` protects existing `npub1...` accounts against live `secp256k1` leaf forgery ONLY when peers locally pin each
+  account's `ML-DSA-44` public key (`account_identity -> pq_sig_alg, pq_pubkey`) upon pre-compromise contact.
+- Pre-compromise pinning blocks conflicting `KeyPackage`s and external `Welcome`s at admission (or holds them for
+  explicit out-of-band confirmation), while deterministic MLS `Commit` validation avoids relay or local-pin
+  dependencies (preserving G4 convergence) and surfaces a high-severity key-substitution alert when an `Add`,
+  `Update`, or `UpdatePath` presents an unpinned PQ key change ([SC-088](#sc-088)).
 
 Outer NIP-59 Welcome envelopes, push notifications, `0x8009` classical account proofs, and the MLS ciphersuite layer of
-`0x0001` groups still remain classical (a `0x0001` group MAY require `0x8011`, in which case its account proof is
-post-quantum while its MLS suite remains classical); and native off-curve `pq_only` accounts cannot publish classical
-`v0` `kind 30443` events or receive classical NIP-59 Welcomes over Nostr until PQ Nostr event signing and post-quantum
-Welcome outer envelopes (`#539`) land under [#413](https://github.com/marmot-protocol/marmot/issues/413). The current
-constructions are owned
-by [MLS profile](foundation/mls-protocol.md#ciphersuite-profile), [Identity](foundation/identity.md),
-[account proof v2](app-components/account-identity-proof-v2.md),
-[account proof v3](app-components/account-identity-proof-v3.md), and
-[account PQ anchor v1](app-components/account-pq-anchor-v1.md).
+`0x0001` groups (a `0x0001` group MAY require `0x8011`, in which case its account proof is hybrid post-quantum while
+its MLS suite remains classical) still remain classical under
+[#413](https://github.com/marmot-protocol/marmot/issues/413). The current constructions are owned by
+[MLS profile](foundation/mls-protocol.md#ciphersuite-profile), [Identity](foundation/identity.md),
+[account proof v2](app-components/account-identity-proof-v2.md), and
+[account proof v3](app-components/account-identity-proof-v3.md).
 
 ## Intended properties and limits
 
@@ -386,7 +379,7 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 | [SC-085](#sc-085) | Push record replay after a device leaf is removed. |
 | [SC-086](#sc-086) | Legacy preview data reaching a client that follows the retirement rules. |
 | [SC-087](#sc-087) | Downgrade, unauthorized creator substitution, or silent roster drift across `ReInit`. |
-| [SC-088](#sc-088) | Post-quantum account key substitution, cross-mode downgrade, or anchor hijacking. |
+| [SC-088](#sc-088) | Post-quantum account proof downgrade or unpinned key substitution. |
 
 <a id="sc-001"></a>
 
@@ -1334,19 +1327,15 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   (`0x0020`) leaves `0x8009` account proofs, NIP-59 Welcome envelopes, and push tokens classical.
 - **Mitigations:** Keep the MLS vs. account/envelope security boundary explicit, prefer `0x0020` for new groups so
   new MLS traffic and secrets are hybrid-PQ protected against HNDL, adopt draft `0x8011`
-  ([account proof v3](app-components/account-identity-proof-v3.md)) and `0x8012`
-  ([account PQ anchor v1](app-components/account-pq-anchor-v1.md)) with pre-compromise key-state pinning or `pq_only`
-  off-curve identities ([SC-088](#sc-088)), and keep remaining envelope/push upgrades tracked under
-  [#413](https://github.com/marmot-protocol/marmot/issues/413).
-- **Residual risk:** Groups still requiring `0x8009`, unpinned `npub1...` accounts whose Nostr `kind 10203` event can be
-  overwritten after a live `secp256k1` break, outer NIP-59 Welcome metadata, push notification tokens, `0x8009` classical
-  proofs, and the MLS ciphersuite layer of `0x0001` groups remain quantum-vulnerable (and native `pq_only` accounts
-  cannot yet authenticate classical `v0` Nostr `kind 30443` events or decrypt classical NIP-59 Welcomes) until the
-  remaining upgrades under [#413](https://github.com/marmot-protocol/marmot/issues/413) land.
+  ([account proof v3](app-components/account-identity-proof-v3.md)) with pre-compromise key pinning ([SC-088](#sc-088)),
+  and keep remaining envelope/push upgrades tracked under [#413](https://github.com/marmot-protocol/marmot/issues/413).
+- **Residual risk:** Groups still requiring `0x8009`, unpinned `npub1...` first contacts after a live `secp256k1`
+  break, outer NIP-59 Welcome metadata, push notification tokens, `0x8009` classical proofs, and the MLS ciphersuite
+  layer of `0x0001` groups remain quantum-vulnerable until remaining upgrades under
+  [#413](https://github.com/marmot-protocol/marmot/issues/413) land.
 - **Normative owners:** [Identity](foundation/identity.md), [Account proof
   v2](app-components/account-identity-proof-v2.md), [Account proof v3](app-components/account-identity-proof-v3.md),
-  [Account PQ anchor v1](app-components/account-pq-anchor-v1.md), [MLS
-  profile](foundation/mls-protocol.md#ciphersuite-profile).
+  [MLS profile](foundation/mls-protocol.md#ciphersuite-profile).
 - **Verification status:** External assumption — review the complete trust chain and #413 separately; no local
   test proves resistance to future cryptanalytic capability.
 
@@ -2191,51 +2180,40 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 
 <a id="sc-088"></a>
 
-### SC-088. Post-quantum account key substitution, cross-mode downgrade, or anchor hijacking
+### SC-088. Post-quantum account proof downgrade or unpinned key substitution
 
-- **Attacker and prerequisites:** A live `secp256k1` adversary targeting an `npub1...` account (`hybrid_transition`), an
-  insider or inviter attempting to downgrade `0x8011` or bypass `is_valid_secp256k1_point`, a compromised linked sibling
-  in a PQ device group (`0x800e`), or a relay serving conflicting `kind 10203` / key-state views across peers.
-- **Attack sequence:** After `secp256k1` breaks, the attacker generates a new PQ keypair, signs a rogue `kind 490` proof
-  and overwrites the victim's replaceable `kind 10203` event; OR attempts to satisfy `0x8009` with an off-curve `pq_only`
-  commitment, drop `0x8011` from a group, or downgrade a `pq_only` account leaf to `hybrid_transition`; OR a stolen
-  device-group sibling tries to overwrite `GroupContext[0x8012]` or sync PQ anchor material in a `0x0001` device group;
-  OR peers evaluate non-deterministic relay fetches during MLS Commit validation and fork group convergence.
-- **Affected property and assumptions:** A1–A3 and G2–G4: live `secp256k1` breaks defeat unpinned classical anchors,
-  cross-mode collisions defeat G2 account binding, sibling hijacks defeat A3/G3 account authority, and external relay
-  dependencies inside MLS Commit validation would break G4 deterministic convergence.
-- **Mitigations:** Gate relaxing `is_valid_secp256k1_point` strictly behind `0x8011` `pq_only` capability negotiation
-  and canonical minimal off-curve commitments ([Identity](foundation/identity.md#mls-credential-identity)), require
-  both `kind 490` and PQ signatures in `hybrid_transition` with `0x8011` anti-downgrade, `two_tier_root_v1`
-  root-epoch/delegation/fork guards, and `marmot_pq_anchor_v1` epoch-floor preservation + self-contained
-  `PqAnchorRefV3.rotation_chain` continuity ([Account proof v3](app-components/account-identity-proof-v3.md)), isolate
-  external Nostr key-state and local pin verification to discovery/invite/join trust policy while keeping MLS Commit
-  validation purely deterministic over MLS bytes (with high-severity alerts on both conflicting `Add` and `Update` /
-  `UpdatePath` replacement leaves), and enforce PQ-signed predecessor or pre-committed standby rotation on `0x8012`
-  exclusively inside `cipher_suite != 0x0001` device groups ([Account PQ anchor v1](app-components/account-pq-anchor-v1.md)).
-- **Residual risk:** For existing `npub1...` accounts, a peer with **no** pre-compromise pinned key-state (`kind 10203`,
-  two-tier key-state, `0x8012` anchor, or prior `0x8011` leaf) still cannot distinguish a genuine first-contact
-  `hybrid_transition` PQ key from one forged after `secp256k1` falls; `kind 10203` (`nips#2434`) itself remains
-  `secp256k1`-replaceable; `PqAnchorRefV3.rotation_chain` embeds at most `8` links, so peers missing `> 8` intermediate
-  rotations fall back to explicit out-of-band confirmation; and because deterministic MLS Commits cannot query local pin
-  stores, an intra-group Commit adding or replacing a leaf with a mismatched `pq_pubkey` relies on high-severity user
-  alerting and active-admin leaf removal rather than automatic MLS rejection. PQ keys derived from raw `nsec` instead of a
-  256-bit seed or independent entropy offer zero post-quantum security.
+- **Attacker and prerequisites:** A live `secp256k1` adversary targeting an `npub1...` account, an insider or inviter
+  attempting to downgrade `0x8011` from a group or `ReInit`, or a peer trying to trigger divergent local pin evaluations
+  inside MLS Commit validation.
+- **Attack sequence:** After `secp256k1` breaks, the attacker generates a fresh `ML-DSA-44` keypair, signs a rogue
+  `kind 490` event and `AccountIdentityProofV3TBS`, and publishes a bogus `kind 30443` KeyPackage; OR an active member or
+  insider attempts to strip `0x8011` from `GroupContext` `app_components` or drop it across `ReInit`; OR peers consult
+  varying local pin stores inside MLS Commit validation and fork group convergence.
+- **Affected property and assumptions:** A1–A3 and G2–G4: live `secp256k1` breaks defeat unpinned `hybrid` proofs,
+  component stripping defeats PQ account binding, and local-pin checks inside MLS Commit validation would break G4
+  deterministic convergence.
+- **Mitigations:** Require both local `kind 490` `secp256k1` and Pure `ML-DSA-44` signatures over identical
+  `signer_pubkey` and `created_at` in `0x8011` with `nsec` key-derivation independence, enforce `0x8011` anti-downgrade
+  across epochs and `ReInit` ([Account proof v3](app-components/account-identity-proof-v3.md)), enforce pre-compromise
+  local pinning (`account_identity -> pq_sig_alg, pq_pubkey`) at KeyPackage selection and external Welcome acceptance,
+  and keep MLS Commit validation purely deterministic over MLS bytes while surfacing a high-severity key-substitution
+  alert on conflicting `Add`, `Update`, or `UpdatePath` leaves so an active admin can remove the suspect leaf.
+- **Residual risk:** A peer with no prior pre-compromise pin for an `npub1...` account cannot distinguish a genuine
+  first-contact `ML-DSA-44` key from one forged after `secp256k1` falls; total account device loss without an exported
+  key or 256-bit seed causes a legitimate PQ key change that requires out-of-band confirmation before updating peer pins;
+  and an in-group Commit introducing or updating a mismatched `pq_pubkey` relies on high-severity alerting and
+  active-admin removal rather than automatic MLS rejection. PQ keys derived from raw `nsec` instead of a 256-bit seed or
+  independent entropy offer zero post-quantum security.
 - **Normative owners:** [Identity](foundation/identity.md),
   [Authorization proofs](foundation/authorization-proofs.md#post-quantum-authorization-proofs),
   [Registries](foundation/registries.md#post-quantum-account-signature-algorithms),
   [Account proof v3](app-components/account-identity-proof-v3.md),
-  [Account PQ anchor v1](app-components/account-pq-anchor-v1.md),
-  [Group setup](protocol-core/group-setup.md),
-  [Device group](features/device-group.md#creating-the-device-group).
-- **Verification status:** Unverified — candidate check: test non-minimal `nonce` rejection on `marmot_off_curve_v1` /
-  `nip81_v1` / `two_tier_root_v1`, rejection of off-curve identities in `0x8009` groups and `hybrid_transition` mode,
-  rejection of `0x8011` removal or `pq_only -> hybrid_transition` downgrade, `two_tier_root_v1` root-epoch/delegation
-  rollback and same-epoch root-fork refusal, `marmot_pq_anchor_v1` drop/rollback refusal, `PqAnchorRefV3.rotation_chain`
-  pin advancement (`<= 8` vs. `> 8` links), rejection of `0x8012` in `0x0001` or non-device groups, `0x8012` epoch
-  rollback and unauthorized sibling hijack refusal, and pre-compromise pin conflict blocking at KeyPackage/Welcome
-  selection vs. deterministic Commit convergence with alert surfacing on both `Add` and `Update`/`UpdatePath`
-  replacements.
+  [Group setup](protocol-core/group-setup.md).
+- **Verification status:** Unverified — candidate check: test rejection of `kind 490` / `AccountIdentityProofV3TBS`
+  `signer_pubkey` or `created_at` mismatches, invalid Pure `ML-DSA-44` `sigDecode` encodings, `0x8011` removal or
+  `ReInit` downgrade refusal, unknown `pq_sig_alg` / `0x0000` rejection, pre-compromise pin conflict blocking at
+  KeyPackage/Welcome selection, and deterministic Commit convergence with alert surfacing on conflicting `Add` and
+  `Update` / `UpdatePath` leaves.
 
 ## Questions for maintainer review
 
@@ -2265,7 +2243,7 @@ the document indexes; non-normative [ideas](ideas/README.md) are not adopted sec
 
 | Surface and documents | Boundaries covered here |
 | --- | --- |
-| [Identity](foundation/identity.md), [authorization proofs](foundation/authorization-proofs.md), [current account proof](app-components/account-identity-proof-v2.md), [draft PQ account proof v3](app-components/account-identity-proof-v3.md), [draft PQ account anchor v1](app-components/account-pq-anchor-v1.md), [legacy account proof](foundation/account-identity-proof-v1.md) | A1–A3, G2–G3, T3–T5, T11; [SC-047](#sc-047), [SC-088](#sc-088); legacy v1 proof is superseded. |
+| [Identity](foundation/identity.md), [authorization proofs](foundation/authorization-proofs.md), [current account proof](app-components/account-identity-proof-v2.md), [draft PQ account proof v3](app-components/account-identity-proof-v3.md), [legacy account proof](foundation/account-identity-proof-v1.md) | A1–A3, G2–G3, T3–T5, T11; [SC-047](#sc-047), [SC-088](#sc-088); legacy v1 proof is superseded. |
 | [KeyPackages](foundation/key-packages.md), [MLS profile](foundation/mls-protocol.md) | A1–A3, T3–T4; cryptographic inheritance and retained join exposure. |
 | [Canonical encoding](foundation/canonical-encoding.md), [app payloads](foundation/application-messages.md), [wire envelopes](foundation/wire-envelopes.md), [registries](foundation/registries.md), [errors](foundation/errors.md), [conformance](foundation/conformance.md) | G2–G5, T2, T5, T7; exact identities, validation, dispositions and observable equivalence; [SC-080](#sc-080)–[SC-081](#sc-081). |
 | [Group setup](protocol-core/group-setup.md), [joining](protocol-core/joining.md), [group messaging](protocol-core/group-messaging.md), [member departure](protocol-core/member-departure.md), [group reinitialization](protocol-core/reinit.md), [group state](protocol-core/group-state.md) | G2–G6, T3–T5, T7; admission, policy, membership, `ReInit` upgrade continuity, and lifecycle gates; [SC-087](#sc-087). |

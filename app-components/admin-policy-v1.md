@@ -21,11 +21,11 @@ struct {
 } MarmotAdminPolicyV1;
 ```
 
-`admins` is a sorted list of unique 32-byte Marmot account identities ([../foundation/identity.md](../foundation/identity.md)).
+`admins` is a sorted list of unique 32-byte x-only secp256k1 public keys.
 
-Each admin key is a Marmot account identity: the same 32-byte value carried as a member's MLS `BasicCredential` identity
-(an x-only `secp256k1` public key in `0x8009`-required groups, or also a 32-byte post-quantum account identity
-commitment in `0x8011`-only groups). It is not a separate authorization key.
+Each admin key is a Marmot account identity: the same raw 32-byte x-only Nostr public key carried as a member's MLS
+`BasicCredential` identity (see [../foundation/identity.md](../foundation/identity.md)). It is not a separate
+authorization key.
 
 ## Active admins
 

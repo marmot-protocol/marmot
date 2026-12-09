@@ -418,21 +418,10 @@ characters for 32-byte `SHA-256` suites such as `0x0001`, or `96` hex characters
 Receivers MUST accept variable `Nh`-byte `KeyPackageRef` lengths rather than rejecting references longer than 32 bytes
 and MUST verify the decoded `i` tag bytes against the decoded `KeyPackageRef`.
 
-For classical NIP-01 `v0` (`secp256k1`-signed) `kind 30443` KeyPackage events, the `app_components` tag MUST include
-`0x8009` (`marmot.member.account-identity-proof.v2`), and `v3`-capable classical accounts include both `0x8009` and
-`0x8011` (`marmot.member.account-identity-proof.v3`) for `hybrid_transition`. On a `v0` `kind 30443` event, receivers
-MUST still validate the decoded KeyPackage LeafNode's support list and proof data and MUST reject any KeyPackage whose
-`BasicCredential.identity` is off-curve or does not match the `secp256k1`-authenticated `event.pubkey`; the transport
-tag is only an advertisement and fetch filter. The current profile does not require legacy extension type `0xf2f1` in
-`mls_extensions`.
-
-Publishing `kind 30443` events and delivering Welcomes over Nostr relays for native off-curve `pq_only` accounts
-(`0x8011` without `0x8009`, which lack a `secp256k1` signing/ECDH key) are not supported by classical NIP-01 `v0`
-event signatures or classical NIP-59 (`secp256k1` NIP-44) gift wraps. End-to-end Nostr operation for off-curve
-`pq_only` accounts requires a post-quantum Nostr event-signing transport extension (such as `nostr-protocol/nips#2575`
-NIP-81 `v1` events or `nips#2566` Phase 3) to authenticate the off-curve `kind 30443` author alongside a post-quantum
-Welcome outer envelope (tracked under `#539` / `#413`) encrypting to a recipient post-quantum KEM key rather than a
-`secp256k1` public key.
+The `app_components` tag MUST include the value `0x8009` for `marmot.member.account-identity-proof.v2`, and `v3`-capable
+clients also include `0x8011` for `marmot.member.account-identity-proof.v3`. Receivers MUST still validate the decoded
+KeyPackage LeafNode's support list and proof data; the transport tag is only an advertisement and fetch filter. The
+current profile does not require legacy extension type `0xf2f1` in `mls_extensions`.
 
 KeyPackage publication is account transport. It helps other users find fresh KeyPackages. It does not create group
 state.

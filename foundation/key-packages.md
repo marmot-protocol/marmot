@@ -22,12 +22,11 @@ This document does not define new group state. It defines account/device readine
 
 ## Behavior
 
-Each Marmot account is identified by a 32-byte Marmot account identity ([identity.md](./identity.md)). The MLS
-credential identity is that raw 32-byte account identifier, not hex text and not an `npub` / `nid` / `npq`
-presentation string.
+Each Marmot account is identified by a Nostr public key. The MLS credential identity is the raw 32-byte x-only public
+key, not hex text and not an `npub`.
 
-Each MLS leaf has its own MLS signing key. That signing key proves the leaf. It is separate from the account identity in
-the credential.
+Each MLS leaf has its own MLS signing key. That signing key proves the leaf. It is separate from the Nostr account
+identity in the credential.
 
 A KeyPackage belongs to the account named by its credential identity and to the device that generated it
 ([identity.md](./identity.md), "Devices").
@@ -36,10 +35,10 @@ Every Marmot KeyPackage MUST carry a valid account identity proof in the `app_da
 `marmot.member.account-identity-proof.v2` (`0x8009`,
 [../app-components/account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md)),
 `marmot.member.account-identity-proof.v3` (`0x8011`,
-[../app-components/account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md)), or both (`0x8009` and
-`0x8011` `hybrid_transition` for `v3`-capable classical accounts; `0x8011` `pq_only` without `0x8009` for native
-32-byte post-quantum identities). The proof binds the credential identity to that LeafNode's MLS signature public key. A
-KeyPackage without a valid required proof is malformed.
+[../app-components/account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md)), or both (`v3`-capable
+clients emit both `0x8009` and `0x8011` on KeyPackages for compatibility with `0x8009`-only groups). The proof binds the
+credential identity to that LeafNode's MLS signature public key. A KeyPackage without a valid required proof is
+malformed.
 
 When a KeyPackage is published through a transport object, the transport binding defines how the outer author or sender
 is checked against the credential identity.

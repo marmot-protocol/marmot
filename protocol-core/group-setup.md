@@ -34,8 +34,7 @@ component — `marmot.member.account-identity-proof.v3` (`0x8011`), `marmot.memb
 or both — together with `marmot.group.admin-policy.v1` and every other component required by the selected feature set,
 including any required component whose data appears only in member LeafNodes rather than in the GroupContext dictionary.
 The creator SHOULD require `{0x8011}` (without `0x8009`) whenever the creator and every selected initial invitee
-advertise `0x8011` and carry valid `LeafNode[0x8011]` proofs, and MUST require `{0x8011}` without `0x8009` whenever any
-selected participant uses a `pq_only` identity.
+advertise `0x8011` and carry valid `LeafNode[0x8011]` proofs, and otherwise falls back to `{0x8009}`.
 
 Newly created groups MUST also require component id `0x800c` and contain
 `marmot.group.lifecycle.v1 = active`. Groups created before adoption of that

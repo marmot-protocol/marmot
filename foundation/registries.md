@@ -29,7 +29,10 @@ Marmot app components use MLS private-use component ids.
 | `0x800f`     | `marmot.member.device-tag.v1`                   | [doc](../app-components/device-tag-v1.md)                           |
 | `0x8010`     | `marmot.group.reinit.v1`                        | [doc](../app-components/group-reinit-v1.md)                         |
 | `0x8011`     | `marmot.member.account-identity-proof.v3`       | [doc](../app-components/account-identity-proof-v3.md)               |
-| `0x8012`     | `marmot.account.pq-anchor.v1`                   | [doc](../app-components/account-pq-anchor-v1.md)                    |
+
+`0x8011` is a draft required-capable `LeafNode` component binding the account's `secp256k1` Nostr identity and an
+account-level `ML-DSA-44` key to the leaf signature key
+([../app-components/account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md)).
 
 `0x8006` is retired, still supported for existing groups. Clients no longer add it to new groups, but many existing
 groups require it, so clients keep supporting it as its
@@ -89,21 +92,15 @@ added to this table before emission on the wire.
 ## Post-quantum account signature algorithms
 
 Registered `uint16 PqSignatureAlgorithm` identifiers for post-quantum account authorization proofs
-([authorization-proofs.md](./authorization-proofs.md#post-quantum-authorization-proofs),
-[account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md), and
-[account-pq-anchor-v1.md](../app-components/account-pq-anchor-v1.md)):
+([authorization-proofs.md](./authorization-proofs.md#post-quantum-authorization-proofs) and
+[account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md)):
 
 | Algorithm id | Name | Standard | Public key bytes | Signature bytes | Mode & context | Status |
 | --- | --- | --- | ---: | ---: | --- | --- |
-| `0x0001` | `ml-dsa-44` | FIPS 204 (Pure ML-DSA-44) | `1,312` | `2,420` | Pure, required non-empty `ctx` (`1..255` B) | `RECOMMENDED` (draft) |
-| `0x0002` | `ml-dsa-65` | FIPS 204 (Pure ML-DSA-65) | `1,952` | `3,309` | Pure, required non-empty `ctx` (`1..255` B) | `RECOMMENDED` (draft) |
-| `0x0003` | `ml-dsa-87` | FIPS 204 (Pure ML-DSA-87) | `2,592` | `4,627` | Pure, required non-empty `ctx` (`1..255` B) | `RECOMMENDED` (draft) |
-| `0x0004` | `slh-dsa-sha2-256s` | FIPS 205 (Pure SLH-DSA-SHA2-256s) | `64` | `29,792` | Pure, required non-empty `ctx` (`1..255` B) | `REQUIRED` verifier / `OPTIONAL` signer (draft) |
+| `0x0001` | `ml-dsa-44` | FIPS 204 (Pure ML-DSA-44) | `1,312` | `2,420` | Pure, required non-empty `ctx` (`1..255` B) | `REQUIRED` (draft under `0x8011`) |
 
-Algorithm id `0x0000` is reserved and invalid. Every client advertising `0x8011`
-(`marmot.member.account-identity-proof.v3`) MUST verify all four registered algorithms (`0x0001`–`0x0004`) so MLS
-`LeafNode` validation remains deterministic across all peers. Future algorithm ids MUST NOT be emitted under `0x8011`
-without explicit capability negotiation or a new component id.
+Algorithm id `0x0000` is reserved and invalid, and `0x0002`–`0xffff` are unassigned for future registration. Future
+algorithm ids MUST NOT be emitted under `0x8011` without explicit capability negotiation or a new component id.
 
 ## Marmot custom MLS extension types
 
@@ -151,8 +148,7 @@ The table includes Marmot-allocated kinds and standard app-event kinds to which 
 Standard transport kinds that the Nostr binding reuses unchanged — kind `1059` (NIP-59 gift wrap), kind `13` (NIP-59
 seal), kind `5` (NIP-09 deletion request, for KeyPackage slot deletion), kind `10002` (NIP-65 relay list), kind
 `10050` (NIP-17 DM inbox relay list), and kind `30078` (NIP-78 application data, for the backup pointer) — remain
-defined in [../transports/nostr.md](../transports/nostr.md). Draft Nostr replaceable post-quantum key-state events (such
-as `kind 10203` in `nostr-protocol/nips#2434` and `#2566`) are external Nostr kinds, not Marmot-allocated.
+defined in [../transports/nostr.md](../transports/nostr.md).
 
 | Kind    | Name                                | Layer                               | Document                                                |
 | ------- | ----------------------------------- | ----------------------------------- | ------------------------------------------------------- |
@@ -182,7 +178,6 @@ as `kind 10203` in `nostr-protocol/nips#2434` and `#2566`) are external Nostr ki
 | `476`   | Small-state broadcast request       | Marmot app payload                  | [account-sync.md](../features/account-sync.md)          |
 | `477`   | Post-link chat inventory            | Marmot app payload                  | [device-group.md](../features/device-group.md#post-link-chat-inventory-kind-477) |
 | `490`   | Account identity proof v3 hybrid event | Local signing template, not relayed | [account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md) |
-| `491`   | PQ account anchor binding event     | Local signing template, not relayed | [account-pq-anchor-v1.md](../app-components/account-pq-anchor-v1.md) |
 | `1009`  | Message edit                        | Marmot app payload                  | [application-messages.md](application-messages.md)      |
 | `1018`  | Poll response (NIP-88)              | Marmot app payload                  | [application-messages.md](application-messages.md)      |
 | `1068`  | Poll (NIP-88)                       | Marmot app payload                  | [application-messages.md](application-messages.md)      |
@@ -212,13 +207,11 @@ Kind `451` is the local signing event for current push token-record and removal 
 distinct `d` tags and are defined by [push-notifications.md](../features/push-notifications.md). Its signature-only
 carrier is feature-specific and does not use `MarmotAuthorizationProof`.
 
-Kinds `450`, `451`, `490`, and `491` are local signing templates, not transport objects. Clients MUST NOT publish them
-to relays. Legacy-group verification of push signatures created with kind `450` does not change the current allocation:
-clients MUST NOT produce a new push owner proof with kind `450`. Kinds `490` and `491` use the 104-byte
-`MarmotAuthorizationProof` envelope and validation rules in [authorization-proofs.md](./authorization-proofs.md) for
-the classical `secp256k1` counter-signatures of [account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md)
-(`0x8011`, `hybrid_transition` mode) and [account-pq-anchor-v1.md](../app-components/account-pq-anchor-v1.md) (`0x8012`),
-respectively.
+Kinds `450`, `451`, and `490` are local signing templates, not transport objects. Clients MUST NOT publish them to relays.
+Legacy-group verification of push signatures created with kind `450` does not change the current allocation: clients
+MUST NOT produce a new push owner proof with kind `450`. Kind `490` uses the 104-byte `MarmotAuthorizationProof`
+envelope and validation rules in [authorization-proofs.md](./authorization-proofs.md) for the classical `secp256k1`
+counter-signature of [account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md) (`0x8011`).
 
 The `d` tag strings in these local signing events are fixed proof-domain labels, not component names. Implementations
 MUST use the exact `d` value in each owning proof document and MUST NOT derive it from the component name.

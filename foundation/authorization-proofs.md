@@ -9,7 +9,7 @@ The signed event is a local signing template. It is not a transport event and MU
 
 This document defines both the classical proof envelope (`MarmotAuthorizationProof`, using local Nostr event signing for
 external `secp256k1` signers) and the post-quantum proof envelope (`MarmotPqAuthorizationProof`, using canonical binary
-signing with explicit FIPS 204/205 domain separation). Each proof class owns a separate event kind or signing context and
+signing with explicit FIPS 204 domain separation). Each proof class owns a separate event kind or signing context and
 defines the exact event or binary TBS fields, the authority the signer must possess, the values bound by the proof, the
 carrier, and any class-specific freshness or replay rules.
 
@@ -117,7 +117,7 @@ Post-quantum account authorization proofs use the following Marmot binary profil
 uint16 PqSignatureAlgorithm;
 
 struct {
-  opaque signer_identity[32];
+  opaque signer_pubkey[32];
   uint64 created_at;
   PqSignatureAlgorithm pq_sig_alg;
   opaque pq_pubkey<1..8192>;
@@ -127,11 +127,8 @@ struct {
 
 Common decoding and verification rules:
 
-1. `signer_identity` is the 32-byte raw Marmot account identity ([identity.md](./identity.md)) and MUST NOT be all-zero
-   (`0x00 * 32`). Unlike classical `MarmotAuthorizationProof`, common PQ envelope decoding does not unconditionally
-   enforce `is_valid_secp256k1_point(signer_identity)`; relaxing `is_valid_secp256k1_point` is strictly gated by the
-   owning proof class's `v3` (`0x8011`) capability negotiation and identity commitment rules (`hybrid_transition` still
-   enforces `is_valid_secp256k1_point`, whereas `pq_only` enforces a registered 32-byte PQ identity commitment).
+1. `signer_pubkey` is the 32-byte raw x-only `secp256k1` Nostr account public key ([identity.md](./identity.md)) and
+   MUST satisfy `is_valid_secp256k1_point(signer_pubkey) == true`.
 2. `created_at` MUST be at least `1` and at most `9007199254740991` (`2^53 - 1`), and protocol validity MUST NOT depend
    on comparing `created_at` with a receiver's local wall clock unless the owning proof class explicitly defines a
    bounded-time rule and a deterministic evaluation point.
@@ -141,11 +138,10 @@ Common decoding and verification rules:
 4. `pq_pubkey` and `pq_signature` MUST match the exact public key and signature byte lengths for `pq_sig_alg` and satisfy
    canonical algorithm decoding rules (including full FIPS 204 `sigDecode` canonical `HintBitUnpack` index ordering and
    zero padding).
-5. Signing uses **Pure** FIPS 204 (`ML-DSA`) or **Pure** FIPS 205 (`SLH-DSA`) — NEVER pre-hash modes (`HashML-DSA` /
-   `HashSLH-DSA`) — with a proof-class-owned, unique, non-empty ASCII context string `ctx` (`1..255` bytes) over the
-   owning proof class's exact canonical binary TBS message `M`. Different authority classes MUST use distinct `ctx`
-   strings.
-6. Signers SHOULD use hedged (randomized) signing by default per FIPS 204/205; verifiers MUST NOT require deterministic
+5. Signing uses **Pure** FIPS 204 (`ML-DSA`) — NEVER pre-hash `HashML-DSA` — with a proof-class-owned, unique,
+   non-empty ASCII context string `ctx` (`1..255` bytes) over the owning proof class's exact canonical binary TBS message
+   `M`. Different authority classes MUST use distinct `ctx` strings.
+6. Signers SHOULD use hedged (randomized) signing by default per FIPS 204; verifiers MUST NOT require deterministic
    signatures. Cryptographic modules that expose a FIPS 204 Section 6.2 precomputed-`mu` (`EXTERNAL_MU`) interface MAY
    produce wire-identical Pure `ML-DSA` signatures over
    `mu = SHAKE256(SHAKE256(pq_pubkey, 512) || 0x00 || uint8(len(ctx)) || ctx || M, 512)`.
@@ -153,14 +149,14 @@ Common decoding and verification rules:
    `pq_signature` match the expected key and lengths and verify `pq_signature` over the exact reconstructed `M` and `ctx`.
 8. Key-derivation independence: post-quantum signing keys MUST NOT be derived from a classical `secp256k1` private key
    (`nsec`). They MUST be derived either as one-way siblings from a master seed with at least 256 bits of entropy (such as
-   a 24-word BIP-39 mnemonic via domain-separated HKDF) or from independent 256-bit CSPRNG entropy.
+   a 24-word mnemonic) or from independent 256-bit CSPRNG entropy.
 
 ## Versioning
 
 Changing the common envelope, an event's kind, ordered tags, content, encoding, binary TBS fields, `ctx` domain
-separator, commitment formula, signature algorithm, signed bindings, signer authority, or validation semantics is a
-breaking proof-class change. The owning construction MUST allocate a new component id or other carrier version and, when
-the event schema or authority class changes, a new event kind or signing context `ctx`.
+separator, signature algorithm, signed bindings, signer authority, or validation semantics is a breaking proof-class
+change. The owning construction MUST allocate a new component id or other carrier version and, when the event schema or
+authority class changes, a new event kind or signing context `ctx`.
 
 A newer proof class MUST NOT reinterpret or silently fall back to an older proof's carrier bytes, and post-quantum proof
 classes MUST NOT silently fall back to classical `MarmotAuthorizationProof`.

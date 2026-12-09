@@ -13,55 +13,33 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
-## 2026-12-09: Post-quantum account identity proofs v3 (`0x8011`), 32-byte PQ identities, and device-group PQ anchor (`0x8012`)
+## 2026-12-09: Hybrid post-quantum account identity proof v3 (`0x8011`)
 
 Pull request: [marmot#554](https://github.com/marmot-protocol/marmot/pull/554) ([#538](https://github.com/marmot-protocol/marmot/issues/538), part of
 [#413](https://github.com/marmot-protocol/marmot/issues/413)). Adds
-[app-components/account-identity-proof-v3.md](./app-components/account-identity-proof-v3.md) and
-[app-components/account-pq-anchor-v1.md](./app-components/account-pq-anchor-v1.md). Changes
+[app-components/account-identity-proof-v3.md](./app-components/account-identity-proof-v3.md). Changes
 [foundation/registries.md](./foundation/registries.md),
-[foundation/identity.md](./foundation/identity.md),
 [foundation/authorization-proofs.md](./foundation/authorization-proofs.md#post-quantum-authorization-proofs),
-[foundation/application-messages.md](./foundation/application-messages.md#receiver-authentication),
 [foundation/key-packages.md](./foundation/key-packages.md),
 [foundation/mls-protocol.md](./foundation/mls-protocol.md),
-[app-components/README.md](./app-components/README.md#resolved-direction),
 [app-components/account-identity-proof-v2.md](./app-components/account-identity-proof-v2.md),
-[app-components/admin-policy-v1.md](./app-components/admin-policy-v1.md),
 [protocol-core/group-setup.md](./protocol-core/group-setup.md),
-[protocol-core/convergence.md](./protocol-core/convergence.md#branch-selection),
-[features/device-group.md](./features/device-group.md),
-[features/account-sync.md](./features/account-sync.md#invitation-decisions),
 [transports/nostr.md](./transports/nostr.md#keypackage-publication), and
 [security-considerations.md](./security-considerations.md#sc-088).
 
 Do:
 
-- Register `uint16 PqSignatureAlgorithm` (`0x0001` `ml-dsa-44`, `0x0002` `ml-dsa-65`, `0x0003` `ml-dsa-87`, `0x0004`
-  `slh-dsa-sha2-256s`), draft LeafNode component `0x8011` (`marmot.member.account-identity-proof.v3`), draft device-group
-  GroupContext component `0x8012` (`marmot.account.pq-anchor.v1`), and local-only signing event kinds `490` and `491`.
-- Gate relaxing `is_valid_secp256k1_point` on 32-byte `BasicCredential.identity`, `admin-policy-v1`, convergence
-  tie-breakers, inner app `pubkey`, and `SiblingWelcomeV3`/`V4` `inviter` strictly behind `0x8011` `pq_only` capability
-  negotiation (`marmot_off_curve_v1`, provisional `nip81_v1` tracking `nostr-protocol/nips#2575`, and `two_tier_root_v1`
-  tracking `nostr-protocol/nips#2566`), enforcing canonical minimal off-curve `nonce` selection and rejecting non-point
-  identities in all `0x8009`-required groups and `hybrid_transition` leaves.
-- Support both `hybrid_transition` (kind `490` `secp256k1` + Pure FIPS 204/205 PQ proof for `npub1...` accounts,
-  docking with Nostr `kind 10203` / two-tier key-state events with mandatory `pop` verification and pre-compromise peer
-  pinning, or `0x8012` carrying self-contained `PqAnchorRefV3.rotation_chain` links) and `pq_only` proofs in
-  `LeafNode[0x8011]`, enforce `0x8011` anti-downgrade, `two_tier_root_v1` root-epoch / per-`delegated_key_id` and same-leaf `delegation_seq` /
-  root-fork guards, and `marmot_pq_anchor_v1` floor preservation across reference changes, and isolate external
-  key-state checks outside deterministic MLS Commit validation while alerting on both conflicting `Add` and
-  `Update`/`UpdatePath` replacement leaves.
-- Support `0x8012` (`marmot.account.pq-anchor.v1`) strictly for `hybrid_secp256k1` accounts inside post-quantum
-  (`cipher_suite != 0x0001`) `0x800e` device groups as the Marmot-scoped PQ anchor fallback (both Epoch-0 founding and
-  later activation), requiring `kind 491` + PQ PoP at `anchor_epoch == 1` and PQ-authenticated
-  (`signed_by_predecessor` or `precommitted_standby`) monotonic rotations thereafter (forbidding `0x8012` in `0x0001`
-  device groups, non-device groups, native `pq_only` accounts, or raw `nsec`-derived PQ keys).
-- Update `SiblingWelcomeV3`/`V4` forwarded `inviter` syntactic validation for `0x8011`-only groups, update KeyPackage
-  `app_components` advertisement (`0x8009`, or `0x8009` + `0x8011` on classical NIP-01 `v0` `kind 30443` events, noting
-  that native off-curve `pq_only` Nostr publication and Welcome delivery require PQ Nostr event signing and PQ Welcome
-  outer envelopes), and require at least one of `{0x8009, 0x8011}` in every group's `GroupContext` (`{0x8011}` without
-  `0x8009` when all initial invitees support `0x8011` or any participant is `pq_only`).
+- Register `uint16 PqSignatureAlgorithm` (`0x0001` `ml-dsa-44`), draft LeafNode component `0x8011`
+  (`marmot.member.account-identity-proof.v3`), and local-only signing event kind `490`.
+- Support hybrid `secp256k1` (local `kind 490`) + Pure FIPS 204 `ML-DSA-44` proofs on `npub1...` KeyPackages and member
+  leaves alongside `0x8009` for pre-activation compatibility, forbid deriving PQ keys from raw `nsec`, and encourage
+  linked devices of an account to share one account-level `ML-DSA-44` keypair.
+- Require at least one of `{0x8009, 0x8011}` in every group's `GroupContext` (`{0x8011}` without `0x8009` when the creator
+  and all initial invitees advertise and carry `0x8011`), enforce `0x8011` anti-downgrade across epochs and `ReInit`,
+  and update `kind 30443` `app_components` tag guidance for `0x8011`.
+- Enforce pre-compromise peer pinning (`account_identity -> pq_sig_alg, pq_pubkey`) at KeyPackage selection and
+  Welcome acceptance while keeping MLS Commit validation strictly deterministic over MLS bytes and surfacing
+  high-severity key-substitution alerts on conflicting `Add` and `Update`/`UpdatePath` leaves.
 
 ## 2026-12-06: Existing group ciphersuite upgrades via ReInit and resumption PSK
 
