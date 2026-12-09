@@ -93,6 +93,16 @@ enum {
 } PqAnchorRefTypeV3;
 
 struct {
+  uint64 anchor_epoch;                        // target epoch e (>= 2, <= 2^53 - 1)
+  uint64 created_at;                          // >= 1, <= 2^53 - 1
+  PqSignatureAlgorithm new_pq_sig_alg;
+  opaque new_pq_account_pubkey<1..8192>;
+  optional<Digest32> new_next_pq_pubkey_hash; // pq_key_fingerprint(next_alg, next_pk)
+  opaque pq_pop_signature<1..32768>;          // Pure PQ sig over AccountPqAnchorPopTBSV1 (hybrid_secp256k1)
+  AnchorRotationProofV1 rotation_proof;       // signed_by_predecessor(1) or precommitted_standby(2)
+} AnchorRotationLinkV1;
+
+struct {
   PqAnchorRefTypeV3 ref_type;
   select (ref_type) {
     case none_or_external_keystate:
@@ -100,6 +110,7 @@ struct {
     case marmot_pq_anchor_v1:
       uint64 anchor_epoch;                    // >= 1, <= 2^53 - 1
       optional<Digest32> next_pq_pubkey_hash;
+      AnchorRotationLinkV1 rotation_chain<V>; // 0..8 consecutive links ending at anchor_epoch
   };
 } PqAnchorRefV3;
 
@@ -213,7 +224,31 @@ Field rules:
 - `pq_key_fingerprint`: `pq_key_fingerprint(pq_proof.pq_sig_alg, pq_proof.pq_pubkey)`.
 - `mode_binding_hash`:
   - For `hybrid_transition(1)`:
-    `anchor_ref_hash = SHA-256(ASCII("marmot.pq-anchor-ref.v3") || 0x00 || canonical_encode(hybrid.anchor_ref))`.
+    `anchor_ref_hash = SHA-256(ASCII("marmot.pq-anchor-ref.v3") || 0x00 || canonical_encode(hybrid.anchor_ref))`
+    (note that `none_or_external_keystate(0)` encodes as the single byte `0x00`).
+    When `hybrid.anchor_ref.ref_type == marmot_pq_anchor_v1(1)`:
+    - `anchor_epoch` and each link's `created_at` MUST satisfy `1 <= value <= 9007199254740991`.
+    - When `anchor_epoch == 1`, `rotation_chain` MUST be empty (`0` items).
+    - When `anchor_epoch > 1`, producers using `0x8012` SHOULD include all consecutive `AnchorRotationLinkV1` records
+      from epoch `2` through `anchor_epoch` (up to the `8`-link maximum; if more than `8` rotations have occurred, the
+      latest `8` consecutive links ending at `anchor_epoch`).
+    - Whenever `rotation_chain` is non-empty (`1..8` items; more than `8` items MUST be rejected as `invalid_encoding`):
+      - `anchor_epoch` MUST be `>= 2`, and link epochs MUST be strictly consecutive `e_0, e_0 + 1, ..., anchor_epoch` with
+        `e_0 >= 2`;
+      - the final link MUST match `anchor_ref.anchor_epoch`, `pq_proof.pq_sig_alg`, `pq_proof.pq_pubkey`, and
+        `anchor_ref.next_pq_pubkey_hash`;
+      - every link's `new_pq_sig_alg` MUST be registered (`0x0001`–`0x0004`), `new_pq_account_pubkey` MUST match that
+        algorithm's exact length, `rotation_proof.type` MUST be `signed_by_predecessor(1)` or `precommitted_standby(2)`
+        (`none(0)` is invalid), and `pq_pop_signature` MUST verify as a Pure signature under
+        `(link.new_pq_sig_alg, link.new_pq_account_pubkey)` with `ctx = "marmot.account-pq-anchor.v1.pop"` over
+        `AccountPqAnchorPopTBSV1` (`anchor_kind = hybrid_secp256k1(1)`, `account_identity = BasicCredential.identity`,
+        see [account-pq-anchor-v1.md](./account-pq-anchor-v1.md#state-and-update));
+      - for each consecutive pair `(link[j - 1], link[j])` (`j >= 1`), `link[j]` MUST verify against `link[j - 1]`:
+        either `signed_by_predecessor(1)` verifying `link[j].rotation_proof.predecessor_pq_signature` under
+        `(link[j - 1].new_pq_sig_alg, link[j - 1].new_pq_account_pubkey)` with
+        `ctx = "marmot.account-pq-anchor.v1.rotate"` over `AccountPqAnchorRotateTBSV1`, OR `precommitted_standby(2)`
+        requiring `link[j - 1].new_next_pq_pubkey_hash` present (`0x01`) and equal to
+        `pq_key_fingerprint(link[j].new_pq_sig_alg, link[j].new_pq_account_pubkey)`.
   - For `pq_only(2)`:
     `SHA-256(ASCII("marmot.pq-identity-scheme.v3") || 0x00 || uint8(pq_only.scheme) || canonical_encode(scheme_body))`,
     where `scheme_body` is the canonical binary encoding of the selected branch (`marmot_off_curve`, `nip81`, or
@@ -438,14 +473,38 @@ as a required component.
 - An existing member MAY update its `0x8011` component only as part of an MLS-authenticated replacement of its own
   `LeafNode` (`Update` or Commit `UpdatePath`).
 - The replacement `LeafNode`'s `BasicCredential.identity` MUST equal the member's prior `BasicCredential.identity`.
-- **Candidate-parent consistency rules (deterministic intra-group downgrade protection):**
-  1. If account `A` has any current non-blank leaf in the candidate parent state using `pq_only` mode, any replacement
-     leaf (`Update` / `UpdatePath`) or newly added leaf (`Add`) for account `A` MUST use `pq_only` mode; a Commit
-     introducing a `hybrid_transition` leaf for `A` MUST be rejected (`authorization_failed`).
-  2. If account `A` has any current non-blank leaf in the candidate parent state using `hybrid_transition` with
-     `anchor_ref.ref_type == marmot_pq_anchor_v1(1)` at `anchor_epoch == E`, any replacement leaf or newly added leaf for
-     `A` carrying `marmot_pq_anchor_v1` MUST satisfy `anchor_epoch >= E`; regressions (`anchor_epoch < E`) MUST be
-     rejected (`authorization_failed`).
+- **Candidate-parent consistency rules (deterministic intra-group anti-downgrade & anti-rollback):**
+  1. **Mode lock and `two_tier_root_v1` epoch / delegation monotonicity:**
+     - If account `A` has any current non-blank leaf in the candidate parent state using `pq_only` mode, any replacement
+       leaf (`Update` / `UpdatePath`) or newly added leaf (`Add`) for account `A` MUST use `pq_only` mode; a Commit
+       introducing a `hybrid_transition` leaf for `A` MUST be rejected (`authorization_failed`).
+     - If any current non-blank leaf of account `A` in the candidate parent state uses `two_tier_root_v1(3)`, let
+       `E_max` be the highest `two_tier_root.root_epoch` across all current leaves of `A` in the candidate parent state:
+       - Any replacement or newly added leaf for `A` MUST also use `two_tier_root_v1(3)` with
+         `two_tier_root.root_epoch >= E_max`; any lower `root_epoch` or switch to another `PqIdentitySchemeV3` MUST be
+         rejected (`authorization_failed`).
+       - If any current leaf of `A` in the candidate parent state is at `two_tier_root.root_epoch == R`, any replacement
+         or newly added leaf for `A` at `root_epoch == R` MUST resolve to the identical active root key
+         `(active_alg, active_pk)` (rejecting same-epoch root forks as `authorization_failed`).
+       - For an in-place leaf replacement (`Update` / `UpdatePath`) whose `two_tier_root.root_epoch` equals the replaced
+         parent leaf's `root_epoch`, `two_tier_root.delegation_seq` MUST satisfy
+         `delegation_seq >= replaced_parent_leaf.delegation_seq` (preserving distinct sibling device sequence spaces at
+         the same `root_epoch` while preventing same-leaf delegation rollback; when
+         `root_epoch > replaced_parent_leaf.root_epoch`, any `delegation_seq >= 1` is valid).
+  2. **`marmot_pq_anchor_v1` floor preservation and parent-chain continuity:**
+     - If account `A` has any current non-blank leaf in the candidate parent state using `hybrid_transition` with
+       `anchor_ref.ref_type == marmot_pq_anchor_v1(1)`, let `E_max` be the highest `anchor_epoch` across all current
+       leaves of `A` in the candidate parent state:
+       - Any replacement (`Update` / `UpdatePath`) or newly added (`Add`) leaf for `A` in `hybrid_transition` mode MUST
+         keep `anchor_ref.ref_type == marmot_pq_anchor_v1(1)` with `anchor_epoch >= E_max`; dropping `anchor_ref` back
+         to `none_or_external_keystate(0)` or regressing `anchor_epoch < E_max` MUST be rejected
+         (`authorization_failed`).
+       - If a replacement or newly added leaf advances `anchor_epoch > E_max` AND its `anchor_ref.rotation_chain`
+         includes the link for `E_max + 1`, deterministic validation MUST additionally verify link `E_max + 1` against
+         a parent leaf of `A` at `E_max` (`signed_by_predecessor` under that parent leaf's `pq_proof` key, or
+         `precommitted_standby` matching that parent leaf's `anchor_ref.next_pq_pubkey_hash`); a failing or forked link
+         MUST be rejected (`invalid_signature` / `authorization_failed`). (When `anchor_epoch == E_max`, all leaves of
+         `A` at `E_max` carry the same `marmot_pq_anchor_v1` epoch.)
 - Component `0x8011` and its data MUST NOT be removed from a non-blank leaf while the group requires `0x8011`; its data
   disappears only when the leaf itself is removed from the ratchet tree.
 - `0x8011` defines no `AppEphemeral` or `SafeAAD` payloads; any `AppEphemeral` or `SafeAAD` item under `0x8011` MUST be
@@ -464,7 +523,7 @@ A client MUST reject a `KeyPackage`, proposed `LeafNode`, resulting group state,
 2. The `LeafNode` advertises `0x8011` in `app_components` without carrying exactly one `0x8011` dictionary entry, or
    carries a `0x8011` entry without advertising `0x8011`, or carries more than one `0x8011` entry -> `invalid_encoding`.
 3. `ComponentData.data` fails canonical decoding as one `AccountIdentityProofV3` with zero trailing bytes, or contains
-   any reserved enum value, out-of-range `created_at` / `delegation_seq`, or unregistered `pq_sig_alg` ->
+   any reserved enum value, out-of-range `created_at` / `delegation_seq` / `anchor_epoch`, or unregistered `pq_sig_alg` ->
    `invalid_encoding`.
 4. `BasicCredential.identity` is not 32 bytes or is all-zero (`0x00 * 32`) -> `invalid_encoding`.
 5. `pq_proof.signer_identity != BasicCredential.identity` -> `invalid_encoding`.
@@ -472,7 +531,11 @@ A client MUST reject a `KeyPackage`, proposed `LeafNode`, resulting group state,
    - `is_valid_secp256k1_point(BasicCredential.identity)` is `false` -> `invalid_encoding`;
    - `classical_proof.signer_pubkey != BasicCredential.identity` or
      `classical_proof.created_at != pq_proof.created_at` -> `invalid_encoding`;
-   - if `anchor_ref.ref_type == marmot_pq_anchor_v1`, `anchor_epoch == 0` or `> 2^53 - 1` -> `invalid_encoding`;
+   - `anchor_ref` (`marmot_pq_anchor_v1`) has `anchor_epoch == 0` or `> 2^53 - 1`, `> 8` `rotation_chain` items,
+     non-empty `rotation_chain` at `anchor_epoch == 1`, non-consecutive epochs, mismatch at the final link, or any
+     `rotation_proof.type == none(0)` -> `invalid_encoding`;
+   - any `AnchorRotationLinkV1` in `rotation_chain` fails `pq_pop_signature` verification or consecutive-link
+     `signed_by_predecessor` / `precommitted_standby` chaining -> `invalid_signature` or `authorization_failed`;
    - the reconstructed `kind 490` NIP-01 event id or BIP-340 signature fails verification under
      `classical_proof.signer_pubkey` -> `invalid_signature`.
 7. For `pq_only`:
@@ -486,7 +549,10 @@ A client MUST reject a `KeyPackage`, proposed `LeafNode`, resulting group state,
    - the resulting `GroupContext` requires neither `0x8009` nor `0x8011` -> `invalid_encoding`;
    - the Commit drops `0x8011` from a parent `GroupContext` that required it -> `authorization_failed`;
    - any non-blank resulting member leaf lacks a valid `0x8011` entry when `0x8011` is required -> `invalid_encoding`;
-   - any replacement or newly added leaf violates the candidate-parent consistency rules above -> `authorization_failed`.
+   - any replacement (`Update` / `UpdatePath`) or newly added (`Add`) leaf violates the candidate-parent consistency rules
+     above (`pq_only` mode lock, `two_tier_root_v1` root-epoch / same-leaf `delegation_seq` / active-root equality checks,
+     `marmot_pq_anchor_v1` floor preservation across reference changes, or contiguous parent-to-child `rotation_chain`
+     verification) -> `authorization_failed` or `invalid_signature`.
 
 ## Nostr PQ key-state docking and fallback anchor verification
 
@@ -544,19 +610,43 @@ admin policy (`0x8003`), or device groups (`0x800e`).
 ### Fallback Path 2: Marmot-scoped PQ Account Anchor (`0x8012`)
 
 When no standard Nostr PQ key-state event is published or supported for an account, `hybrid_transition` leaves reference
-`anchor_ref = marmot_pq_anchor_v1(anchor_epoch, next_pq_pubkey_hash)` matching the account's `GroupContext[0x8012]` state
-([account-pq-anchor-v1.md](./account-pq-anchor-v1.md)) synced across linked devices inside a post-quantum
-(`cipher_suite != 0x0001`) device group:
+`anchor_ref = marmot_pq_anchor_v1(anchor_epoch, next_pq_pubkey_hash, rotation_chain)` matching the account's
+`GroupContext[0x8012]` state ([account-pq-anchor-v1.md](./account-pq-anchor-v1.md)) synced across linked devices inside a
+post-quantum (`cipher_suite != 0x0001`) device group:
 
 1. **KeyPackage selection and Welcome trust:** Peers pin `(account_identity -> pq_sig_alg, pq_pubkey, anchor_epoch,
-   next_pq_pubkey_hash)` upon first verified contact (existing group leaf, prior verified `0x8011` KeyPackage, or
-   verified serialized `AccountPqAnchorV1` record). While a pin exists for `account_identity`, peers MUST reject KeyPackages
-   or external Welcomes carrying a different `pq_pubkey` unless accompanied by a valid PQ-authenticated anchor rotation
-   (`AccountPqAnchorV1` with `signed_by_predecessor` or `precommitted_standby` matching the pinned key/hash and
-   `anchor_epoch` matching `LeafNode[0x8011].anchor_ref`) or explicit out-of-band user confirmation.
-2. **Intra-group Commit conflict handling:** If a valid MLS Commit adds a leaf whose `hybrid_transition` `pq_pubkey` or
-   `anchor_ref` disagrees with a member's local pin or fetched key-state, the member still applies the Commit (preserving
-   G4 convergence) and surfaces a high-severity key-substitution alert so an active admin can remove the suspect leaf.
+   next_pq_pubkey_hash)` upon first verified pre-compromise contact (existing group leaf, prior verified `0x8011`
+   KeyPackage, or verified serialized `AccountPqAnchorV1` record). While a pin `(PK_pinned, E_pinned, next_hash_pinned)`
+   exists for `account_identity`, if an incoming KeyPackage or external Welcome carries a different `pq_pubkey`:
+   - If `anchor_ref.anchor_epoch > E_pinned` and `anchor_ref.rotation_chain` includes `AnchorRotationLinkV1` for
+     `E_pinned + 1` through `anchor_ref.anchor_epoch`: the peer verifies `E_pinned -> E_pinned + 1` against its pin
+     (`signed_by_predecessor` under `PK_pinned` over `AccountPqAnchorRotateTBSV1` or `precommitted_standby` matching
+     `next_hash_pinned`) and verifies every subsequent consecutive link in `rotation_chain` through `anchor_epoch` (the
+     embedded `PqAnchorRefV3` validation checks all PoPs and final key equality). On success, the peer advances its
+     local pin to `(pq_sig_alg, pq_pubkey, anchor_epoch, next_pq_pubkey_hash)`.
+   - If `anchor_epoch <= E_pinned`, `anchor_epoch - E_pinned > 8` without an independently obtained intermediate anchor
+     chain, `rotation_chain` omits `E_pinned + 1`, or rotation verification fails, peers MUST reject that KeyPackage or
+     external Welcome unless the user explicitly confirms the key change out of band.
+
+### Intra-group Commit conflict handling
+
+Across all docking paths (`kind 10203`, two-tier key-state events, and `0x8012`), if a deterministically valid MLS
+Commit either **adds** a new leaf (`Add`) OR **replaces** an existing member leaf (`Update` or Commit `UpdatePath`) whose
+`LeafNode[0x8011]` presents a `pq_pubkey`, `anchor_ref`, or `two_tier_root_v1` root/delegation state that conflicts with
+a member's local pin or fetched key-state without a verified post-quantum rotation chain, the member still applies the
+Commit (preserving G4 convergence) and MUST surface a high-severity key-substitution alert naming the conflicting leaf
+and account so an active admin can remove the suspect leaf.
+
+### Transport applicability note
+
+`marmot.member.account-identity-proof.v3` (`0x8011`) supports `pq_only` identities across the MLS and foundation layers,
+including unpublished intra-group KeyPackages (such as `ReInit` offers and private sibling KeyPackages) and transports
+whose outer envelopes and event signatures support post-quantum or off-curve identities. On the classical Nostr
+transport ([../transports/nostr.md#keypackage-publication](../transports/nostr.md#keypackage-publication)), NIP-01 `v0`
+(`secp256k1`-signed) `kind 30443` publication and classical NIP-59 (`secp256k1` NIP-44) Welcome delivery support
+`hybrid_transition` accounts (`{0x8009, 0x8011}`); end-to-end Nostr discovery and Welcome delivery for off-curve
+`pq_only` accounts additionally require PQ Nostr event signatures (such as NIP-81 `nips#2575` or `nips#2566` Phase 3)
+and post-quantum Welcome outer envelopes (tracked under `#539` / `#413`).
 
 ## Test vectors
 
@@ -669,7 +759,13 @@ Verifiers MUST reject:
 4. a `pq_only` KeyPackage or leaf added to a group whose `GroupContext` still requires `0x8009`;
 5. a Commit removing `0x8011` from `GroupContext` `app_components`, or leaving neither `0x8009` nor `0x8011`;
 6. a `hybrid_transition` leaf added or updated for an account that already holds a `pq_only` leaf in the parent state;
-7. trailing bytes, non-canonical QUIC varints, unknown `pq_sig_alg` / `0x0000`, or `0x8011` in `GroupContext` /
+7. a `two_tier_root_v1` leaf rolling back `root_epoch` below a parent leaf of the same account, using a conflicting
+   active root at the same `root_epoch`, or rolling back `delegation_seq` on an in-place replacement at the same
+   `root_epoch`;
+8. a `hybrid_transition` replacement or added leaf dropping `marmot_pq_anchor_v1` back to `none_or_external_keystate`,
+   regressing `anchor_epoch` below a parent leaf, carrying non-empty `rotation_chain` at `anchor_epoch == 1`, or
+   carrying a broken `AnchorRotationLinkV1` signature/hash;
+9. trailing bytes, non-canonical QUIC varints, unknown `pq_sig_alg` / `0x0000`, or `0x8011` in `GroupContext` /
    `GroupInfo` / `AppEphemeral` / `SafeAAD`.
 
 ## Migration from v2

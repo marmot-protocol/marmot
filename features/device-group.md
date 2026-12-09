@@ -1680,9 +1680,13 @@ is the approving device's ([Adding the new device to chats](#adding-the-new-devi
 A receiver uses `inviter` and `confirmed` only from a sibling Welcome whose Welcome author account, as
 [joining](../protocol-core/joining.md#receiving-flow) identifies it from the GroupInfo signer leaf, is its own account;
 from any other, it treats both as absent. Both apply only to the copy that Welcome installs, including a later install
-from retention; a copy the Welcome did not install is left unchanged. It treats an `inviter` that is not a valid
-32-byte Marmot account identity for the joined group's proof requirements
-([../foundation/identity.md](../foundation/identity.md)) or is its own account as absent: it stores, shows, matches
+from retention; a copy the Welcome did not install is left unchanged. When validating `inviter` against the joined chat
+group's identity requirements ([../foundation/identity.md](../foundation/identity.md)): if the joined group requires
+`0x8009`, it requires `is_valid_secp256k1_point(inviter) == true`; if the joined group requires `0x8011` without
+`0x8009`, because a genuine `pq_only` inviter may have departed before the sibling Add (so its `LeafNode[0x8011]` proof
+is no longer in the group's ratchet tree), any non-zero 32-byte `inviter` (`inviter != 0x00 * 32`) other than the
+receiver's own account is accepted as the trusted sibling's forwarded assertion so local block/presentation policy still
+applies. Any `inviter` failing that check or matching its own account is treated as absent: it stores, shows, matches
 and forwards no inviter for it. It keeps an `inviter` that remains with the copy it installs, durably and recoverably
 with the successful admission, including a Welcome it installs later from retention, and presents it as the invitation's
 original sender as its sibling reported it; the authenticated Welcome author stays its own account. It applies its local

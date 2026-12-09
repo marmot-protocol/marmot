@@ -47,16 +47,21 @@ Do:
   identities in all `0x8009`-required groups and `hybrid_transition` leaves.
 - Support both `hybrid_transition` (kind `490` `secp256k1` + Pure FIPS 204/205 PQ proof for `npub1...` accounts,
   docking with Nostr `kind 10203` / two-tier key-state events with mandatory `pop` verification and pre-compromise peer
-  pinning, or `0x8012`) and `pq_only` proofs in `LeafNode[0x8011]`, enforce `0x8011` anti-downgrade and deterministic
-  candidate-parent mode/anchor-epoch monotonicity, and isolate external key-state checks outside deterministic MLS Commit
-  validation.
-- Support `0x8012` (`marmot.account.pq-anchor.v1`) strictly inside post-quantum (`cipher_suite != 0x0001`) `0x800e`
-  device groups as the Marmot-scoped PQ anchor fallback, requiring `kind 491` + PQ PoP at `anchor_epoch == 1` and
-  PQ-authenticated (`signed_by_predecessor` or `precommitted_standby`) monotonic rotations thereafter (forbidding `0x8012`
-  in `0x0001` device groups, non-device groups, or raw `nsec`-derived PQ keys).
-- Update KeyPackage `app_components` advertisement (`0x8009`, `0x8011`, or both) and require at least one of
-  `{0x8009, 0x8011}` in every group's `GroupContext` (`{0x8011}` without `0x8009` when all initial invitees support
-  `0x8011` or any participant is `pq_only`).
+  pinning, or `0x8012` carrying self-contained `PqAnchorRefV3.rotation_chain` links) and `pq_only` proofs in
+  `LeafNode[0x8011]`, enforce `0x8011` anti-downgrade, `two_tier_root_v1` root-epoch / same-leaf `delegation_seq` /
+  root-fork guards, and `marmot_pq_anchor_v1` floor preservation across reference changes, and isolate external
+  key-state checks outside deterministic MLS Commit validation while alerting on both conflicting `Add` and
+  `Update`/`UpdatePath` replacement leaves.
+- Support `0x8012` (`marmot.account.pq-anchor.v1`) strictly for `hybrid_secp256k1` accounts inside post-quantum
+  (`cipher_suite != 0x0001`) `0x800e` device groups as the Marmot-scoped PQ anchor fallback (both Epoch-0 founding and
+  later activation), requiring `kind 491` + PQ PoP at `anchor_epoch == 1` and PQ-authenticated
+  (`signed_by_predecessor` or `precommitted_standby`) monotonic rotations thereafter (forbidding `0x8012` in `0x0001`
+  device groups, non-device groups, native `pq_only` accounts, or raw `nsec`-derived PQ keys).
+- Update `SiblingWelcomeV3`/`V4` forwarded `inviter` syntactic validation for `0x8011`-only groups, update KeyPackage
+  `app_components` advertisement (`0x8009`, or `0x8009` + `0x8011` on classical NIP-01 `v0` `kind 30443` events, noting
+  that native off-curve `pq_only` Nostr publication and Welcome delivery require PQ Nostr event signing and PQ Welcome
+  outer envelopes), and require at least one of `{0x8009, 0x8011}` in every group's `GroupContext` (`{0x8011}` without
+  `0x8009` when all initial invitees support `0x8011` or any participant is `pq_only`).
 
 ## 2026-12-06: Existing group ciphersuite upgrades via ReInit and resumption PSK
 

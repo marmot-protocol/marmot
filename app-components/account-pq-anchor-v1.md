@@ -18,8 +18,8 @@ supports post-quantum routine and pre-committed standby rotation even after `sec
 - Valid component location: ONLY `GroupContext` `app_data_dictionary` of a post-quantum (`cipher_suite != 0x0001`, e.g.
   `0x0020`) device group that requires `0x800e`
 - Classical binding event kind: `491` (local signing template; MUST NOT be published to relays)
-- PQ signing contexts (`ctx`): `"marmot.account-pq-anchor.v1.pop"` (29 ASCII bytes) and
-  `"marmot.account-pq-anchor.v1.rotate"` (32 ASCII bytes)
+- PQ signing contexts (`ctx`): `"marmot.account-pq-anchor.v1.pop"` (`31` ASCII bytes) and
+  `"marmot.account-pq-anchor.v1.rotate"` (`34` ASCII bytes)
 
 Any `0x8012` entry in a `LeafNode`, `KeyPackage`, `GroupInfo`, `AppEphemeral` proposal, or `SafeAAD` item MUST be
 rejected (`invalid_encoding`). Requiring or storing `0x8012` in any non-device group (lacking `0x800e`) or any classical
@@ -39,7 +39,7 @@ opaque Digest32[32];
 enum {
   reserved(0),
   hybrid_secp256k1(1),
-  pq_native(2),
+  // 2..255 reserved; native pq_only accounts use LeafNode[0x8011] commitments rather than 0x8012
   (255)
 } AccountAnchorKindV1;
 
@@ -157,19 +157,19 @@ the following hold:
    - The `GroupContext` requires BOTH `0x800e` (`marmot.account.device-roster.v1`) and `0x8012`, and the group's
      `cipher_suite != 0x0001`.
    - `ComponentData.data` decodes canonically as one `AccountPqAnchorV1` with zero trailing bytes.
-   - `anchor_kind` is `hybrid_secp256k1(1)` or `pq_native(2)`; `account_identity` is non-zero and equals the single
-     account identity shared by all leaves of the `0x800e` device group; `anchor_epoch` and `created_at` satisfy
-     `1 <= value <= 9007199254740991`.
+   - `anchor_kind` MUST be `hybrid_secp256k1(1)` (`0` and `2..255` MUST be rejected as `invalid_encoding`; single-key
+     `pq_only` accounts bind `BasicCredential.identity` immutably to one key and `two_tier_root_v1` accounts carry their
+     rotation chain inside `LeafNode[0x8011]`).
+   - `account_identity` is non-zero, satisfies `is_valid_secp256k1_point(account_identity) == true`, and equals the
+     single account identity shared by all leaves of the `0x800e` device group (at Epoch-0 creation, against the
+     creator's founding `LeafNode`; on activation or later Commits, against the device group's single
+     `BasicCredential.identity`). `anchor_epoch` and `created_at` satisfy `1 <= value <= 9007199254740991`.
    - `pq_sig_alg` is registered (`0x0001`–`0x0004`) and `pq_account_pubkey` matches its exact length;
      `pq_pop_signature` verifies under `(pq_sig_alg, pq_account_pubkey)` over `AccountPqAnchorPopTBSV1` with
      `ctx = "marmot.account-pq-anchor.v1.pop"`.
-2. **Initial anchor state (`anchor_epoch == 1`, no prior `0x8012` entry in candidate parent):**
+2. **Initial anchor state (`anchor_epoch == 1`, no prior `0x8012` entry in candidate parent — Epoch-0 founding state or activation Commit):**
    - `rotation_proof.type` MUST be `none(0)`.
-   - If `anchor_kind == hybrid_secp256k1(1)`: `is_valid_secp256k1_point(account_identity)` MUST be `true` AND
-     `classical_binding` MUST be present and valid under `kind 491`.
-   - If `anchor_kind == pq_native(2)`: `classical_binding` MUST be absent (`0x00`), the device group MUST NOT require
-     `0x8009`, AND `pq_account_pubkey` MUST equal the committing leaf's validated
-     `LeafNode[0x8011].pq_proof.pq_pubkey`.
+   - `classical_binding` MUST be present (`0x01`) and valid under `kind 491`.
 3. **Monotonic rotation (`anchor_epoch == parent.anchor_epoch + 1`, prior `0x8012` present in candidate parent):**
    - `anchor_kind` and `account_identity` MUST equal the parent anchor's values (immutable across epochs).
    - `rotation_proof.type` MUST be either:
@@ -179,10 +179,8 @@ the following hold:
      - `precommitted_standby(2)` where `parent.next_pq_pubkey_hash` is present (`0x01`) AND equals
        `pq_key_fingerprint(pq_sig_alg, pq_account_pubkey)` (emergency recovery without needing the compromised
        predecessor key).
-   - If `anchor_kind == hybrid_secp256k1(1)`: `classical_binding` is OPTIONAL at `anchor_epoch > 1` (if present, it MUST
-     validate under `kind 491`). Omitting `classical_binding` ensures PQ key rotation keeps functioning even after
-     `secp256k1` compromise or deprecation.
-   - If `anchor_kind == pq_native(2)`: `classical_binding` MUST be absent (`0x00`).
+   - `classical_binding` is OPTIONAL at `anchor_epoch > 1` (if present, it MUST validate under `kind 491`). Omitting
+     `classical_binding` ensures PQ key rotation keeps functioning even after `secp256k1` compromise or deprecation.
 4. Any `0x8012` update whose `anchor_epoch <= parent.anchor_epoch` or `anchor_epoch > parent.anchor_epoch + 1`, or whose
    `rotation_proof` is `none(0)` when parent already carries `0x8012`, MUST be rejected (`authorization_failed`).
 
@@ -219,11 +217,19 @@ the following hold:
   group, NEVER over a `0x0001` device group or classical NIP-59 envelope.
 - Linked devices verify every `0x8011` proof they or their siblings publish against their trusted `GroupContext[0x8012]`
   anchor.
+- **Rotation-chain delivery to external peers:** When emitting `LeafNode[0x8011]` (`hybrid_transition`,
+  `anchor_ref.ref_type = marmot_pq_anchor_v1`) on published KeyPackages or group leaves while `GroupContext[0x8012]` is at
+  `anchor_epoch > 1`, linked devices MUST project each retained `0x8012` rotation state (`anchor_epoch = 2, 3, ...`,
+  carrying no device-group roster data or private material) into an `AnchorRotationLinkV1` record
+  (`anchor_epoch`, `created_at`, `pq_sig_alg`, `pq_account_pubkey`, `next_pq_pubkey_hash`, `pq_pop_signature`,
+  `rotation_proof`) and embed up to the latest `8` consecutive links ending at `anchor_epoch` inside
+  `PqAnchorRefV3.rotation_chain`
+  ([account-identity-proof-v3.md#component-data](./account-identity-proof-v3.md#component-data)).
 - External peers using `0x8012` as their anchor for an `npub1...` account (`anchor_ref.ref_type == marmot_pq_anchor_v1`)
   pin `(account_identity -> pq_sig_alg, pq_account_pubkey, anchor_epoch, next_pq_pubkey_hash)` upon first verified
-  pre-compromise contact and accept key changes only upon verifying a valid `AccountPqAnchorV1` rotation chain
-  (`signed_by_predecessor` or `precommitted_standby`) or explicit user override
-  ([account-identity-proof-v3.md#fallback-path-2-marmot-scoped-pq-account-anchor-0x8012](./account-identity-proof-v3.md#fallback-path-2-marmot-scoped-pq-account-anchor-0x8012)).
+  pre-compromise contact and advance their pin across `PqAnchorRefV3.rotation_chain` (or require out-of-band confirmation
+  if `> 8` intermediate rotations were missed) per
+  [account-identity-proof-v3.md#fallback-path-2-marmot-scoped-pq-account-anchor-0x8012](./account-identity-proof-v3.md#fallback-path-2-marmot-scoped-pq-account-anchor-0x8012).
 
 ## Test vectors
 
@@ -264,8 +270,8 @@ AccountPqAnchorPopTBSV1 (116 bytes) =
 SHA-256(AccountPqAnchorPopTBSV1) =
 8a811e9ef44c6bfbf2653b09bd21b5540bc48857442dd58392f1b867b9d7a078
 
-matching_0x8011_anchor_ref_hash (ref_type = marmot_pq_anchor_v1, anchor_epoch = 1) =
-1919fe98524a63e5f6d627e8f831b9e991182253f40256a627421f8a9fcd8387
+matching_0x8011_anchor_ref_hash (ref_type = marmot_pq_anchor_v1, anchor_epoch = 1, empty rotation_chain) =
+182efd8b67e55dfaa8d4b2ab16da190ac704d5589715337f8a050f50bc9b68b0
 ```
 
 Negative validation cases that MUST fail:

@@ -91,10 +91,17 @@ account-to-leaf binding:
   forgery ONLY when peers verify and pin the account's post-quantum key (via a standard Nostr PQ key-state event such
   as `kind 10203` or the `0x8012` PQ device-group anchor) **before** `secp256k1` compromise; because `kind 10203`
   (`nips#2434`) itself remains `secp256k1`-replaceable until Nostr adopts PQ-authenticated key-state events,
-  pre-compromise peer pinning remains essential for `npub1...` accounts.
+  pre-compromise peer pinning remains essential for `npub1...` accounts. Moreover, pre-compromise pinning blocks
+  conflicting KeyPackages and external Welcomes at admission, whereas inside an already-joined group deterministic MLS
+  validation applies an otherwise-valid Commit adding or replacing a leaf with a mismatched PQ key (preserving G4
+  convergence) while surfacing a high-severity key-substitution alert for active-admin leaf removal ([SC-088](#sc-088)).
 
-Outer NIP-59 Welcome envelopes, push notifications, and `0x0001` groups/proofs still remain classical pending the
-remaining tracks under [#413](https://github.com/marmot-protocol/marmot/issues/413). The current constructions are owned
+Outer NIP-59 Welcome envelopes, push notifications, `0x8009` classical account proofs, and the MLS ciphersuite layer of
+`0x0001` groups still remain classical (a `0x0001` group MAY require `0x8011`, in which case its account proof is
+post-quantum while its MLS suite remains classical); and native off-curve `pq_only` accounts cannot publish classical
+`v0` `kind 30443` events or receive classical NIP-59 Welcomes over Nostr until PQ Nostr event signing and post-quantum
+Welcome outer envelopes (`#539`) land under [#413](https://github.com/marmot-protocol/marmot/issues/413). The current
+constructions are owned
 by [MLS profile](foundation/mls-protocol.md#ciphersuite-profile), [Identity](foundation/identity.md),
 [account proof v2](app-components/account-identity-proof-v2.md),
 [account proof v3](app-components/account-identity-proof-v3.md), and
@@ -1332,9 +1339,10 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   off-curve identities ([SC-088](#sc-088)), and keep remaining envelope/push upgrades tracked under
   [#413](https://github.com/marmot-protocol/marmot/issues/413).
 - **Residual risk:** Groups still requiring `0x8009`, unpinned `npub1...` accounts whose Nostr `kind 10203` event can be
-  overwritten after a live `secp256k1` break, outer NIP-59 Welcome metadata, push notification tokens, and classical
-  `0x0001` groups/proofs remain quantum-vulnerable until the remaining upgrades under
-  [#413](https://github.com/marmot-protocol/marmot/issues/413) land.
+  overwritten after a live `secp256k1` break, outer NIP-59 Welcome metadata, push notification tokens, `0x8009` classical
+  proofs, and the MLS ciphersuite layer of `0x0001` groups remain quantum-vulnerable (and native `pq_only` accounts
+  cannot yet authenticate classical `v0` Nostr `kind 30443` events or decrypt classical NIP-59 Welcomes) until the
+  remaining upgrades under [#413](https://github.com/marmot-protocol/marmot/issues/413) land.
 - **Normative owners:** [Identity](foundation/identity.md), [Account proof
   v2](app-components/account-identity-proof-v2.md), [Account proof v3](app-components/account-identity-proof-v3.md),
   [Account PQ anchor v1](app-components/account-pq-anchor-v1.md), [MLS
@@ -2198,18 +2206,21 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   dependencies inside MLS Commit validation would break G4 deterministic convergence.
 - **Mitigations:** Gate relaxing `is_valid_secp256k1_point` strictly behind `0x8011` `pq_only` capability negotiation
   and canonical minimal off-curve commitments ([Identity](foundation/identity.md#mls-credential-identity)), require
-  both `kind 490` and PQ signatures in `hybrid_transition` with `0x8011` anti-downgrade and candidate-parent mode/epoch
-  monotonicity ([Account proof v3](app-components/account-identity-proof-v3.md)), isolate external Nostr key-state and
-  local pin verification to discovery/invite/join trust policy while keeping MLS Commit validation purely deterministic
-  over MLS bytes, and enforce PQ-signed predecessor or pre-committed standby rotation on `0x8012` exclusively inside
-  `cipher_suite != 0x0001` device groups ([Account PQ anchor v1](app-components/account-pq-anchor-v1.md)).
+  both `kind 490` and PQ signatures in `hybrid_transition` with `0x8011` anti-downgrade, `two_tier_root_v1`
+  root-epoch/same-leaf-delegation/fork guards, and `marmot_pq_anchor_v1` epoch-floor preservation + self-contained
+  `PqAnchorRefV3.rotation_chain` continuity ([Account proof v3](app-components/account-identity-proof-v3.md)), isolate
+  external Nostr key-state and local pin verification to discovery/invite/join trust policy while keeping MLS Commit
+  validation purely deterministic over MLS bytes (with high-severity alerts on both conflicting `Add` and `Update` /
+  `UpdatePath` replacement leaves), and enforce PQ-signed predecessor or pre-committed standby rotation on `0x8012`
+  exclusively inside `cipher_suite != 0x0001` device groups ([Account PQ anchor v1](app-components/account-pq-anchor-v1.md)).
 - **Residual risk:** For existing `npub1...` accounts, a peer with **no** pre-compromise pinned key-state (`kind 10203`,
   two-tier key-state, `0x8012` anchor, or prior `0x8011` leaf) still cannot distinguish a genuine first-contact
   `hybrid_transition` PQ key from one forged after `secp256k1` falls; `kind 10203` (`nips#2434`) itself remains
-  `secp256k1`-replaceable; and because deterministic MLS Commits cannot query local pin stores, an intra-group Commit
-  introducing a mismatched `pq_pubkey` relies on high-severity user alerting and active-admin leaf removal rather than
-  automatic MLS rejection. PQ keys derived from raw `nsec` instead of a 256-bit seed or independent entropy offer zero
-  post-quantum security.
+  `secp256k1`-replaceable; `PqAnchorRefV3.rotation_chain` embeds at most `8` links, so peers missing `> 8` intermediate
+  rotations fall back to explicit out-of-band confirmation; and because deterministic MLS Commits cannot query local pin
+  stores, an intra-group Commit adding or replacing a leaf with a mismatched `pq_pubkey` relies on high-severity user
+  alerting and active-admin leaf removal rather than automatic MLS rejection. PQ keys derived from raw `nsec` instead of a
+  256-bit seed or independent entropy offer zero post-quantum security.
 - **Normative owners:** [Identity](foundation/identity.md),
   [Authorization proofs](foundation/authorization-proofs.md#post-quantum-authorization-proofs),
   [Registries](foundation/registries.md#post-quantum-account-signature-algorithms),
@@ -2219,9 +2230,12 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   [Device group](features/device-group.md#creating-the-device-group).
 - **Verification status:** Unverified — candidate check: test non-minimal `nonce` rejection on `marmot_off_curve_v1` /
   `nip81_v1` / `two_tier_root_v1`, rejection of off-curve identities in `0x8009` groups and `hybrid_transition` mode,
-  rejection of `0x8011` removal or `pq_only -> hybrid_transition` downgrade, rejection of `0x8012` in `0x0001` or
-  non-device groups, `0x8012` epoch rollback and unauthorized sibling hijack refusal, and pre-compromise pin conflict
-  blocking at KeyPackage/Welcome selection vs. deterministic Commit convergence with alert surfacing.
+  rejection of `0x8011` removal or `pq_only -> hybrid_transition` downgrade, `two_tier_root_v1` root-epoch/delegation
+  rollback and same-epoch root-fork refusal, `marmot_pq_anchor_v1` drop/rollback refusal, `PqAnchorRefV3.rotation_chain`
+  pin advancement (`<= 8` vs. `> 8` links), rejection of `0x8012` in `0x0001` or non-device groups, `0x8012` epoch
+  rollback and unauthorized sibling hijack refusal, and pre-compromise pin conflict blocking at KeyPackage/Welcome
+  selection vs. deterministic Commit convergence with alert surfacing on both `Add` and `Update`/`UpdatePath`
+  replacements.
 
 ## Questions for maintainer review
 
