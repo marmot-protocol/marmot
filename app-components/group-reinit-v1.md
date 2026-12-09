@@ -124,7 +124,8 @@ Every Marmot client implementing group reinitialization MUST:
 
 - include `0x0006` (`app_data_dictionary`) in `LeafNode.capabilities.extensions` and `0x0008` (`app_data_update`) in
   `LeafNode.capabilities.proposals` on its `C_old` group leaves and on `C_new` `ReInit` `KeyPackage`s;
-- include `0x8010` (alongside required components such as `0x0001`, `0x0002`, `0x8009`, and `0x800c`) in the `LeafNode`'s
+- include `0x8010` (alongside required components such as `0x0001`, `0x0002`, `0x8009` and/or `0x8011`, and `0x800c`)
+  in the `LeafNode`'s
   `app_components` (`0x0001`) support list inside `LeafNode` `app_data_dictionary` on its `C_old` group leaves and on
   `C_new` `ReInit` `KeyPackage`s; and
 - list `0x8010` in `GroupContext`'s required `app_components` (`0x0001`) list inside `ReInit.extensions` and `G_new`'s

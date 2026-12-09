@@ -27,27 +27,45 @@ Pull request: [marmot#553](https://github.com/marmot-protocol/marmot/pull/553) (
 
 Do:
 
-- Register optional never-required `KeyPackage` component `0x8014` (`marmot.transport.nostr.welcome-wrap-key.v1`, valid
-  only in `KeyPackage.extensions[app_data_dictionary]`, listed in `LeafNode.app_components` on `kind 30443` and
-  `kind 463` KeyPackages, omitted from `kind 460` private sibling KeyPackages) carrying a fresh per-KeyPackage CSPRNG
-  `X-Wing` (`0x647a`, `1,216`-byte) wrap public key (`1,220` bytes canonical, adding `~+1,632`–`+1,640` bytes base64 on
-  `kind 30443` KeyPackages) with zero external Nostr key discovery (`kind 10203` not used) and deletion bounds for
-  `wrap_sk` matching `init_key` (including FIPS 203 `< 3329` and non-all-zero X25519 validation).
-- Specify `MarmotPqWelcomeWrapV1` on `kind 1059` (`0xf0 || 0x01 || u16_be(kem_id) || enc || HPKE_Seal` over raw NIP-44
-  v2 bytes using RFC 9180 HPKE Base Mode with `HKDF-SHA384` / `ChaCha20Poly1305`), omitting any `KeyPackage` identifier
-  header so relays cannot correlate wraps to `kind 30443` slots, binding `SHA-256(wrap_pk)` and `SHA-256(key_package_ref)`
-  in `hpke_info`, checking `e`/`i` tag correspondence to the opening KeyPackage, preserving NIP-44 v2 extended lengths
-  and unmodified NIP-46/NIP-55/NIP-07 decryption, and adding exact `+1,520 B` outer overhead (`~15.3 KB` total for
-  `0x0020` external-tree Welcomes).
-- Omit the `kind 444` `relays` tag when targeting a `0x8014` KeyPackage (reading canonical group relays solely from
-  MLS-encrypted `GroupInfo` `0x8004`, while keeping `e`/`i`, `ratchet_tree`, and `kind 13` seal inside
-  `MarmotPqWelcomeWrapV1`), and accept omitted `relays` as a `0x8014` receiver.
-- Enforce fail-closed anti-downgrade: senders MUST NOT silently fall back to classical `0x02` when a KeyPackage carries
-  malformed/unsupported `0x8014` data or advertises `0x8014` without an entry (rejecting `kind 30443` candidates, and
-  holding or aborting Phase-1 `ReInit` rather than omitting any surviving leaf); senders SHOULD query `>= 2` independent
-  `kind 10002` write relays for `kind 30443` when available and MUST reject stale non-`0x8014` KeyPackage replays older
-  than observed `0x8014` publications in the same slot; support transitional mixed-device `0x02` acceptance alongside an
-  opt-in strict PQ-only receiver policy.
+- Placeholder entry to be updated in Step 6.
+
+## 2026-12-09: Hybrid post-quantum account identity proof v3 (`0x8011`)
+
+Pull request: [marmot#554](https://github.com/marmot-protocol/marmot/pull/554) ([#538](https://github.com/marmot-protocol/marmot/issues/538), part of
+[#413](https://github.com/marmot-protocol/marmot/issues/413)). Adds
+[app-components/account-identity-proof-v3.md](./app-components/account-identity-proof-v3.md). Changes
+[app-components/account-identity-proof-v2.md](./app-components/account-identity-proof-v2.md),
+[app-components/group-reinit-v1.md](./app-components/group-reinit-v1.md),
+[foundation/identity.md](./foundation/identity.md#account-identity-proof),
+[foundation/registries.md](./foundation/registries.md),
+[foundation/key-packages.md](./foundation/key-packages.md),
+[foundation/mls-protocol.md](./foundation/mls-protocol.md),
+[protocol-core/group-setup.md](./protocol-core/group-setup.md),
+[protocol-core/reinit.md](./protocol-core/reinit.md),
+[features/group-reinit.md](./features/group-reinit.md),
+[transports/nostr.md](./transports/nostr.md#keypackage-publication), and
+[security-considerations.md](./security-considerations.md#sc-088).
+
+Do:
+
+- Register draft LeafNode component `0x8011` (`marmot.member.account-identity-proof.v3`) and local-only signing event
+  kind `490` using a fixed `3,836`-byte payload (`104`-byte `MarmotAuthorizationProof` + `1,312`-byte FIPS 204
+  `ML-DSA-44` public key + `2,420`-byte Pure `ML-DSA-44` signature over `AccountIdentityProofV3TBS`).
+- Keep `0x8009` on every KeyPackage with `v3`-capable clients adding `0x8011`, allow replacement leaves in `{0x8011}`-only
+  groups to omit `0x8009` data while continuing to advertise `0x8009` support, scope `v2` / `ReInit` `0x8009` leaf
+  checks cleanly so `{0x8011}`-only groups do not fail `0x8009` validation, validate staged `ReInit` offers against
+  `ReInit.extensions` and regenerate retained offers when required or advertised proof components advance, forbid
+  deriving `ML-DSA-44` keys from raw `nsec`, and encourage linked devices to share one account-level `ML-DSA-44`
+  keypair.
+- Require at least one of `{0x8009, 0x8011}` in every group's `GroupContext` (`{0x8011}` without `0x8009` when the creator
+  and all initial invitees advertise and carry `0x8011`), check `marmot-push-v2` readiness or warn before requiring
+  `0x8011` in push-enabled groups, enforce `0x8011` anti-downgrade across epochs and `ReInit`, and update `kind 30443`
+  `app_components` tag guidance for `0x8011`.
+- Enforce pre-compromise peer pinning (`account_identity -> pq_pubkey`) at KeyPackage selection and across every leaf in
+  incoming external Welcome ratchet trees (rejecting or holding both mismatched PQ keys and `0x8009`-only downgrades
+  for out-of-band confirmation) while keeping MLS Commit validation deterministic over MLS bytes and surfacing
+  high-severity key-substitution / PQ-downgrade alerts on conflicting leaves, newly added `0x8009`-only leaves for a
+  pinned account, or replacements dropping `0x8011`.
 
 ## 2026-12-09: Push Notifications v2 (marmot-push-v2) with hybrid KEM, MLS leaf proofs, and leaf-instance binding (draft)
 

@@ -90,13 +90,16 @@ authority.
 
 ## Negotiation and presence
 
-Every Marmot KeyPackage and every current Marmot member LeafNode MUST:
+Every Marmot KeyPackage and every current Marmot member LeafNode in a group whose `GroupContext` requires `0x8009` MUST:
 
 - advertise component id `0x8009` in its LeafNode `app_components` support list; and
 - contain exactly one `0x8009` component data entry in that LeafNode's `app_data_dictionary`.
 
-Every Marmot GroupContext MUST require component id `0x8009` in its `app_components` required-component list. A support
-list entry does not substitute for the required proof data entry.
+Every Marmot GroupContext MUST require component id `0x8009` in its `app_components` required-component list unless the
+group instead requires `marmot.member.account-identity-proof.v3` (`0x8011`,
+[account-identity-proof-v3.md](./account-identity-proof-v3.md)) without `0x8009`. A support list entry does not
+substitute for the required proof data entry. In a group requiring `0x8011` without `0x8009`, replacement member leaves
+MAY advertise `0x8009` in their `app_components` support list while omitting the `0x8009` component data entry.
 
 ## Lifecycle, authorization, and removal
 
@@ -109,18 +112,27 @@ leaf still requires the membership authorization defined by the applicable join 
 
 An existing member may replace this component only as part of an MLS-authenticated replacement of its own LeafNode.
 The replacement leaf's `BasicCredential.identity` MUST equal the member's prior account identity. It MUST contain a
-valid proof for the replacement leaf signature key and other signed inputs. A change of account identity is not a
-self-update; it requires removing the old membership and separately authorizing a new membership.
+valid proof for the replacement leaf signature key and other signed inputs whenever `0x8009` is carried or required. A
+change of account identity is not a self-update; it requires removing the old membership and separately authorizing a
+new membership.
 
-Component id `0x8009` and its data MUST NOT be removed from a non-blank Marmot member leaf. The data disappears only
-when the member leaf itself is removed from the tree.
+While the group requires `0x8009`, component id `0x8009` and its data MUST NOT be removed from a non-blank Marmot member
+leaf; the data disappears only when the member leaf itself is removed from the tree. Dropping `0x8009` from
+`GroupContext` `app_components` once `0x8011` is required in the resulting epoch
+([account-identity-proof-v3.md](./account-identity-proof-v3.md)) is an explicit exception to the general non-removal
+rule in [./README.md#enabling-a-component-in-an-existing-group](./README.md#enabling-a-component-in-an-existing-group).
 
 ## Validation
 
-A client MUST reject a KeyPackage, proposed LeafNode, resulting group state, or received group member leaf if:
+When validating a KeyPackage, when `0x8009` is required by the group (in the Commit's resulting `GroupContext`, or the
+candidate parent `GroupContext` when validating a standalone proposal), or whenever a `0x8009` component data entry
+appears on any LeafNode, a client MUST reject the KeyPackage, proposed LeafNode, resulting group state, or received
+group member leaf if:
 
 - component id `0x8009` is absent from the LeafNode's support list;
-- the LeafNode has no `0x8009` component data entry or has more than one such dictionary entry;
+- the LeafNode has no `0x8009` component data entry (when validating a KeyPackage or when `0x8009` is required by the
+  Commit's resulting `GroupContext`, or candidate parent `GroupContext` for a standalone proposal) or has more than one
+  `0x8009` dictionary entry;
 - the component appears at an invalid location;
 - the component data is not exactly one valid `MarmotAuthorizationProof`;
 - `proof.signer_pubkey` is not exactly equal to the 32-byte `BasicCredential.identity`;
@@ -129,8 +141,9 @@ A client MUST reject a KeyPackage, proposed LeafNode, resulting group state, or 
 - the signed MLS signature key is not exactly the signature key in that LeafNode;
 - the event id or BIP-340 signature does not verify under `proof.signer_pubkey`.
 
-A Marmot group is invalid if its GroupContext does not require component id `0x8009`, if a current member does not
-advertise support for it, or if a current member lacks valid component data.
+A Marmot group requiring `0x8009` is invalid if a current member does not advertise support for `0x8009` or lacks valid
+`0x8009` component data; see [account-identity-proof-v3.md](./account-identity-proof-v3.md) for groups that require
+`0x8011` without `0x8009`.
 
 ## Signing test vector
 
