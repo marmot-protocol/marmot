@@ -953,7 +953,9 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 - **Residual risk:** Obtaining MLS Welcome bytes through Nostr may require outer-unwrapping material, but that is not
   an extra universal secrecy premise for every transport or attacker; conversely, for `0x8014` KeyPackages, a compromised
   `wrap_sk` before deletion exposes recorded `MarmotPqWelcomePayloadV1` fields (`delivery_kind`, `kp_event_id`,
-  `mls_welcome`, and `ratchet_tree`) for that package across the same retention/grace window.
+  `mls_welcome`, and `ratchet_tree`) for that package across the same retention/grace window once the outer NIP-59
+  `kind 1059` / `kind 13` NIP-44 layers are unwrapped or broken (`wrap_sk` compromise alone does not decrypt raw `kind
+  1059` bytes without the relevant NIP-44 key material or a `secp256k1` break).
 - **Normative owners:** [KeyPackages](foundation/key-packages.md#selection-and-lifecycle),
   [KeyPackages](foundation/key-packages.md#failure-behavior),
   [Welcome wrap key](app-components/nostr-welcome-wrap-key-v1.md#lifecycle-replacement-and-deletion-bounds),
@@ -1463,7 +1465,10 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   device groups remain pinned to `0x0001` until compatible device components are specified, historical `0x0001` groups
   require `ReInit` migration under [reinit](protocol-core/reinit.md), and mixed-device accounts holding both `0x8014`
   and legacy `non-0x8014` KeyPackages still receive legacy `kind 444` Welcome copies for the legacy devices unless strict
-  PQ-only sender/receiver policy is enabled.
+  PQ-only sender/receiver policy is enabled. Additionally, if every relay an inviter queries serves only a still-valid
+  pre-`0x8014` KeyPackage for an upgraded device (withholding the newer `0x8014` publication), stale-slot rejection
+  cannot trigger and default transitional delivery can send legacy `kind 444` unless strict PQ-only sender or receiver
+  policy is enabled.
 - **Normative owners:** [MLS profile](foundation/mls-protocol.md#ciphersuite-profile),
   [Registries](foundation/registries.md#ciphersuites),
   [Identity](foundation/identity.md#capability-negotiation), [Component

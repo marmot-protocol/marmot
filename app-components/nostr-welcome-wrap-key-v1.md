@@ -45,13 +45,16 @@ Registered HPKE KEM identifiers (`kem_id`) for `NostrWelcomeWrapKeyV1`:
 
 For `kem_id = 0x647a`, `public_key` MUST decode as exactly `1,216` raw bytes (`1,184`-byte `ML-KEM-768` encapsulation key
 followed by a `32`-byte `X25519` public key), every 12-bit coefficient of the `ML-KEM-768` component MUST satisfy the
-FIPS 203 §7.2 modulus check (`< 3329`), and the `32`-byte `X25519` component MUST NOT be all-zero (`0x00 * 32`). With the
+FIPS 203 §7.2 modulus check (`< 3329`), and the `32`-byte `X25519` component MUST NOT be a low-order Curve25519 point
+(including all-zero and `u = 1` — i.e., any input producing an all-zero X25519 shared secret under RFC 7748 §6.1 / RFC
+9180 §7.1.1, verified before KeyPackage selection or `ReInit` Commit construction so an invalid `kind 463` offer never
+reaches Welcome delivery). With the
 2-byte big-endian `kem_id` and 2-byte QUIC variable-length prefix (`0x44c0`), canonical `NostrWelcomeWrapKeyV1` data for
 `0x647a` is exactly **`1,220` bytes**. Future registered HPKE post-quantum KEMs MAY be added to the table above by
 updating this document.
 
 **Canonical encoding test vector (`0x647a`):** for `kem_id = 0x647a` and synthetic `public_key = 0x01` repeated `1,216`
-times (whose 12-bit coefficients satisfy `< 3329` and X25519 component is non-zero), the serialized
+times (whose 12-bit coefficients satisfy `< 3329` and X25519 component is non-low-order), the serialized
 `NostrWelcomeWrapKeyV1` entry is `1,220` bytes beginning with `647a44c001010101` (`SHA-256` =
 `9c4dfd3fcc36f80cfba9a6dc555e8fcc6b342c33957ddbebd0c08f1623751292`).
 
@@ -85,7 +88,10 @@ never be published or exported to another device.
     ciphersuite slots (`derive_suite_slot(d_primary, cs)`).
   - *In-group `kind 463` `ReInit` KeyPackage offers:* Every `0x8014`-capable device includes `NostrWelcomeWrapKeyV1` under
     `0x8014` in `KeyPackage.extensions[app_data_dictionary]` (`../features/group-reinit.md`), enabling `kind 442`
-    (`delivery_kind = 2`) PQ delivery for Epoch-1 `ReInit` Welcomes.
+    (`delivery_kind = 2`) PQ delivery for Epoch-1 `ReInit` Welcomes; when a device gains `0x8014` support while holding
+    a pre-upgrade non-`0x8014` `kind 463` offer, it generates and broadcasts a fresh `0x8014`-bearing `kind 463` offer
+    on the next `kind 462` request (retaining any prior unexpired offer private keys for already-started `ReInit`
+    operations per `../features/group-reinit.md`).
   - *Private sibling KeyPackages (`kind 460`):* Producers MUST NOT place `0x8014` data in private sibling KeyPackages
     (`kind 460`), because sibling Welcomes (`kind 461`) travel inside the encrypted device group rather than over NIP-59
     `kind 1059` gift wraps.
@@ -127,7 +133,7 @@ downgrading to legacy classical `kind 444` Welcomes) and reject the candidate or
 - `LeafNode.app_components` lists `0x8014`, yet `KeyPackage.extensions[app_data_dictionary]` lacks `0x8014`;
 - `0x8014` data fails canonical Marmot binary decoding, has trailing bytes, or exceeds bounds;
 - `kem_id` is not a supported registered `0x8014` KEM (`0x647a`);
-- `public_key` fails the exact byte-length check, FIPS 203 modulus check (`< 3329`), or non-all-zero `X25519` key check.
+- `public_key` fails the exact byte-length check, FIPS 203 modulus check (`< 3329`), or low-order X25519 point rejection check.
 
 **MLS consensus safety:** Because `KeyPackage.extensions` do not enter the MLS ratchet tree on `Add`, and `0x8014` is
 never required in `GroupContext`, an unexpected or malformed `0x8014` entry inside an active group `LeafNode` or

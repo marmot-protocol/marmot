@@ -86,12 +86,13 @@ remaining-lifetime floor:
   `LeafNode[0x8010]` (`ReInitLeafProofV1`) still matches `(old_leaf_index, current_pk_old)`, whose `LeafNode` still
   satisfies every currently required extension, proposal, and `GroupContext` `app_components` entry of `G_old` AND
   carries a valid `LeafNode[0x8011]` whenever `G_old` requires `0x8011` or the member's own current `G_old` leaf
-  advertises `0x8011`, and whose `Lifetime.not_after >= now + 604_800`, it **MUST** re-advertise that exact retained
+  advertises `0x8011`, carries a valid `KeyPackage.extensions[0x8014]` whenever the member's local client supports
+  `0x8014`, and whose `Lifetime.not_after >= now + 604_800`, it **MUST** re-advertise that exact retained
   `KeyPackage` inside a fresh `kind 463` message carrying the current `sending_epoch` rather than generating an extra
   keypair (preventing newly joined admins at `E_join` from stalling while keeping retained keypairs O(1) across
   repeated requests);
 - Otherwise (no matching local `KeyPackage` exists yet, leaf self-update rotated `pk_old`, `G_old`'s required
-  capabilities/components or the member's advertised account proof components outgrew the retained offer, or the prior
+  capabilities/components or the member's advertised account proof components or `0x8014` support outgrew the retained offer, or the prior
   offer's remaining lifetime fell below `604_800` seconds), it creates one fresh single-use non-last-resort `C_new`
   `KeyPackage` (never published to `kind 30443` relays), embeds `LeafNode[0x8010]` (`ReInitLeafProofV1`), sets
   `Lifetime` with `not_before <= now` and `not_after >= now + 604_800` (RECOMMENDED default `7,261,200` seconds per

@@ -574,7 +574,7 @@ MUST surface one generic transport unwrapping failure without distinguishing sub
 - `rumor_pubkey (E2) = 11` repeated 32 times (`32` bytes)
 - `recipient_secp_pk = 22` repeated 32 times (`32` bytes)
 - `wrap_pk = 01` repeated 1,216 times (`1,216` bytes; synthetic value whose 12-bit coefficients pass `< 3329` and
-  X25519 key is non-zero)
+  X25519 key is non-low-order)
 - `key_package_ref = 33` repeated 48 times (`48` bytes; synthetic `SHA-384` `KeyPackageRef`)
 - `enc = 02` repeated 1,120 times (`1,120` bytes; synthetic ciphertext fixture)
 - `delivery_kind = 0x01`, `kp_event_id = 44` repeated 32 times (`32` bytes), synthetic 6-byte `mls_welcome = 00010003abcd`, `has_ratchet_tree = 0x00`

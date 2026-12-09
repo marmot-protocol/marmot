@@ -33,7 +33,7 @@ Do:
   `kind 463` KeyPackages, omitted from `kind 460` private sibling KeyPackages) carrying a fresh per-KeyPackage CSPRNG
   `X-Wing` (`0x647a`, `1,216`-byte) wrap public key (`1,220` bytes canonical, adding `~+1,632`–`+1,640` bytes base64 on
   `kind 30443` KeyPackages) with zero external Nostr key discovery (`kind 10203` not used) and deletion bounds for
-  `wrap_sk` matching `init_key` (including FIPS 203 `< 3329` and non-all-zero X25519 validation).
+  `wrap_sk` matching `init_key` (including FIPS 203 `< 3329` and low-order X25519 rejection).
 - Register unsigned Nostr rumor kind `442` (`MarmotPqWelcomeV1`) carried inside standard NIP-59 gift wraps (`kind 1059`
   with ephemeral key `E1` -> `kind 13` seal with distinct ephemeral key `E2`, keeping 100% standard `0x02` NIP-44 v2
   framing, `kind 10050` relay admission, NIP-42 AUTH, unmodified NIP-17 client compatibility, and zero remote-signer
