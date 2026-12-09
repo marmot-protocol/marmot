@@ -15,7 +15,7 @@ The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlie
 
 ## 2026-12-09: Post-quantum Welcome outer envelopes in Nostr transport
 
-Pull request: pending ([#539](https://github.com/marmot-protocol/marmot/issues/539), part of
+Pull request: [marmot#553](https://github.com/marmot-protocol/marmot/pull/553) ([#539](https://github.com/marmot-protocol/marmot/issues/539), part of
 [#413](https://github.com/marmot-protocol/marmot/issues/413)). Changes
 [transports/nostr.md](./transports/nostr.md#post-quantum-welcome-outer-envelope),
 [foundation/registries.md](./foundation/registries.md#marmot-custom-mls-extension-types),
