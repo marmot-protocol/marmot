@@ -1334,12 +1334,16 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 - **Attacker and prerequisites:** An attacker can defeat the classical account signature or `X25519` assumptions,
   including via a future cryptographically relevant quantum computer.
 - **Attack sequence:** Even in a group running hybrid PQ `0x0020` (where MLS epoch secrets, application content,
-  exporter keys, and `ML-DSA-44` leaf signatures resist quantum attack), if the group still relies on `0x8009` the
-  attacker breaks `secp256k1` to forge `0x8009` account identity proofs, impersonate accounts in KeyPackage/routing
-  publications, strip NIP-59 `kind 1059` / `kind 13` encryption on recorded Welcome or push-trigger deliveries to
-  expose `kind 444` rumor metadata (inviter seal pubkey, `e` tag, `relays`) or `kind 446` server routing metadata, or
-  break classical `marmot-push-v1` token encryption (`EncryptedToken`) / `kind 451` owner proofs or classical
-  pairing/backup exchanges.
+  exporter keys, and `ML-DSA-44` leaf signatures resist quantum attack):
+  - if the group still relies on `0x8009`, an attacker who breaks `secp256k1` can forge `0x8009` account identity
+    proofs;
+  - if the group uses only `0x8011` or allows `0x8009`, an attacker who breaks `secp256k1` can still forge `0x8011`
+    proofs for unpinned first contacts and impersonate accounts in Nostr KeyPackage or routing publications; and
+  - regardless of whether the group requires `0x8009` or `0x8011`, the classical outer layers remain exposed: an attacker
+    can strip NIP-59 `kind 1059` / `kind 13` encryption on recorded Welcome or push-trigger deliveries to expose
+    `kind 444` rumor metadata (inviter seal pubkey, `e` tag, `relays`) or `kind 446` server routing metadata, break
+    classical pairing/backup exchanges, and (where `marmot-push-v1` remains permitted) break classical `marmot-push-v1`
+    token encryption (`EncryptedToken`) / `kind 451` owner proofs.
 - **Affected property and assumptions:** A1 and A3 underpin G2–G3 and outer G7; upgrading only the MLS ciphersuite
   (`0x0020`) leaves `0x8009` account proofs, NIP-59 metadata, and `marmot-push-v1` classical.
 - **Mitigations:** Keep the MLS vs. account/envelope security boundary explicit, prefer `0x0020` for new groups so

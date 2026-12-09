@@ -131,9 +131,9 @@ list:
 
 ### New group creation
 
-- When the creator and every selected initial invitee advertise `0x8011` and carry valid `LeafNode[0x8011]` proofs, the
-  creator SHOULD require `{0x8011}` (without `0x8009`).
-- Otherwise, the creator falls back to `{0x8009}`.
+New-group selection follows [../protocol-core/group-setup.md](../protocol-core/group-setup.md): when the creator and
+every selected initial invitee advertise `0x8011` and carry valid `LeafNode[0x8011]` proofs, the creator SHOULD require
+`{0x8011}` (without `0x8009`); otherwise, the creator falls back to `{0x8009}`.
 
 ### Enabling `0x8011` in an existing `0x8009` group
 
@@ -147,7 +147,19 @@ to the following `LeafNode`-population preconditions:
    non-blank leaf in the resulting state BOTH advertises `0x8011` AND carries a valid `LeafNode[0x8011]`.
 3. An active admin MAY remove `0x8009` from `GroupContext` `app_components` in the same activating Commit or in a later
    Commit, ONLY while `0x8011` remains required in the resulting epoch and every resulting non-blank leaf carries a
-   valid `LeafNode[0x8011]`.
+   valid `LeafNode[0x8011]`. This `0x8009` removal once `0x8011` is required is an explicit component-level exception to
+   the general non-removal rule in
+   [./README.md#enabling-a-component-in-an-existing-group](./README.md#enabling-a-component-in-an-existing-group).
+
+**Push-notification readiness note:** Requiring `0x8011` in `GroupContext` immediately forbids `marmot-push-v1` in groups
+that use push notifications
+([../features/push-notifications.md#coexistence-anti-downgrade-and-migration-from-v1](../features/push-notifications.md#coexistence-anti-downgrade-and-migration-from-v1)).
+Deterministic MLS validation does not depend on optional push capabilities (clients not implementing push notifications
+require no extra check). However, clients implementing push notifications SHOULD check `marmot-push-v2` readiness
+(`0xf2e3` capability advertisement on member leaves and, where locally known, active `marmot-push-v2` notification
+server support) or warn the creator/admin before creating a `{0x8011}` group or enabling `0x8011` on an existing group
+whose members still rely on `marmot-push-v1`, keeping the group on `{0x8009}` until push migration completes if push
+continuity is desired first.
 
 ### Anti-downgrade
 

@@ -117,17 +117,22 @@ change of account identity is not a self-update; it requires removing the old me
 new membership.
 
 While the group requires `0x8009`, component id `0x8009` and its data MUST NOT be removed from a non-blank Marmot member
-leaf; the data disappears only when the member leaf itself is removed from the tree.
+leaf; the data disappears only when the member leaf itself is removed from the tree. Dropping `0x8009` from
+`GroupContext` `app_components` once `0x8011` is required in the resulting epoch
+([account-identity-proof-v3.md](./account-identity-proof-v3.md)) is an explicit exception to the general non-removal
+rule in [./README.md#enabling-a-component-in-an-existing-group](./README.md#enabling-a-component-in-an-existing-group).
 
 ## Validation
 
-When validating a KeyPackage, when `0x8009` is required by the group, or whenever a `0x8009` component data entry
+When validating a KeyPackage, when `0x8009` is required by the group (in the Commit's resulting `GroupContext`, or the
+candidate parent `GroupContext` when validating a standalone proposal), or whenever a `0x8009` component data entry
 appears on any LeafNode, a client MUST reject the KeyPackage, proposed LeafNode, resulting group state, or received
 group member leaf if:
 
 - component id `0x8009` is absent from the LeafNode's support list;
 - the LeafNode has no `0x8009` component data entry (when validating a KeyPackage or when `0x8009` is required by the
-  group) or has more than one `0x8009` dictionary entry;
+  Commit's resulting `GroupContext`, or candidate parent `GroupContext` for a standalone proposal) or has more than one
+  `0x8009` dictionary entry;
 - the component appears at an invalid location;
 - the component data is not exactly one valid `MarmotAuthorizationProof`;
 - `proof.signer_pubkey` is not exactly equal to the 32-byte `BasicCredential.identity`;
