@@ -39,9 +39,12 @@ Do:
 - Omit the `kind 444` `relays` tag when targeting a `0xf2e2` KeyPackage (reading canonical group relays solely from
   MLS-encrypted `GroupInfo` `0x8004`, while keeping `e`/`i`, `ratchet_tree`, and `kind 13` seal inside
   `MarmotPqWelcomeWrapV1`), and accept omitted `relays` as a `0xf2e2` receiver.
-- Enforce fail-closed anti-downgrade: never silently fall back to classical `0x02` when a `0xf2e2` KeyPackage lacks a
-  valid compatible `kind 10203` or has a `(root_epoch, seq)` fork conflict; query `>= 2` `kind 10002` write relays and
-  reject stale non-`0xf2e2` KeyPackage replays older than observed `0xf2e2` publications in the same slot; support
+- Enforce fail-closed anti-downgrade: senders MUST NOT silently fall back to classical `0x02` when a `0xf2e2`
+  KeyPackage lacks a valid compatible `kind 10203` or has a `(root_epoch, seq)` fork conflict (holding or aborting
+  Phase-1 `ReInit` rather than omitting any surviving leaf); senders SHOULD query `>= 2` independent `kind 10002` write
+  relays for `kind 30443` when available and MUST reject stale non-`0xf2e2` KeyPackage replays older than observed
+  `0xf2e2` publications in the same slot; coordinate routine `kind 10203` KEM rotation across all `0xf2e2`-advertising
+  devices (with immediate `0xf2e2` withdrawal on mismatch and separate emergency compromise handling); and support
   transitional mixed-device `0x02` acceptance alongside an opt-in strict PQ-only receiver policy.
 
 ## 2026-12-06: Existing group ciphersuite upgrades via ReInit and resumption PSK

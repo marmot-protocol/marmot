@@ -151,9 +151,12 @@ Validation and retention rules for every member/admin processing a `kind 463` of
   `e` tag), adding a `ratchet_tree` tag when required by the 64 KiB threshold in
   [../transports/nostr.md#welcome-delivery](../transports/nostr.md#welcome-delivery). When a leaf's `kind 463`
   `KeyPackage` advertises capability marker `0xf2e2`, `primary_creator` follows
-  [../transports/nostr.md#post-quantum-welcome-outer-envelope](../transports/nostr.md#post-quantum-welcome-outer-envelope),
-  pre-fetching and validating the recipient's `kind 10203` PQ encryption keys before committing Phase-1 `ReInit` and
-  holding/retrying rather than silently downgrading to classical `0x02` if `kind 10203` is transiently unavailable.
+  `[../transports/nostr.md#post-quantum-welcome-outer-envelope](../transports/nostr.md#post-quantum-welcome-outer-envelope)`,
+  pre-fetching and validating the recipient's `kind 10203` PQ encryption keys before committing Phase-1 `ReInit`: if any
+  surviving leaf's `kind 463` `KeyPackage` advertises `0xf2e2` and lacks a valid compatible `kind 10203`, `primary_creator`
+  MUST NOT omit that leaf from `ReInit` and MUST hold or abort `ReInit` until `kind 10203` is available (or until an
+  active admin removes that leaf in a separate prior `Remove` Commit on `G_old`, or the leaf issues a valid replacement
+  `kind 463` offer without `0xf2e2`), and in Phase 2 MUST hold/retry rather than silently downgrading to classical `0x02`.
 - `ReInit` and non-`ReInit` `Welcome` deferral and successor-id guard rules, `accepted_reinit_welcomes` deduplication,
   transferring consumed `LeafNode` private keys into active `G_new` state while deleting `init_key`, unused `G_old`
   offer private keys, and `resumption_psk_secret`, and the predecessor abandonment deadline (including user-dismissed

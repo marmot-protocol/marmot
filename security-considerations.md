@@ -76,20 +76,24 @@ confidentiality for MLS Welcome join secrets, group epoch secrets, application c
 group-event/media keys against harvest-now-decrypt-later adversaries, and `ML-DSA-44` provides post-quantum in-group
 authenticity for Commits, Proposals, `GroupInfo`, and application messages.
 
-For Welcome delivery targeting KeyPackages that advertise `0xf2e2` (`marmot.transport.nostr.pq_welcome_envelope.v1`),
-[Nostr Welcome delivery](transports/nostr.md#post-quantum-welcome-outer-envelope) upgrades the outer `kind 1059` gift
-wrap to `MarmotPqWelcomeWrapV1` (`X-Wing` `0x647a` or `ML-KEM-1024` `0x0042` HPKE Base Mode wrapping raw NIP-44 v2 to
-the recipient's `kind 10203` PQ encryption key) and moves group relay hints exclusively into MLS-encrypted `GroupInfo`
-(`0x8004`), protecting `kind 13` seal pubkeys, `e`/`i` tags, `relays`, and `ratchet_tree` reference metadata against
-harvest-now-decrypt-later observers. However, classical `0x02` Welcome fallback for unupgraded `non-0xf2e2` devices,
-account identity proofs (`marmot.member.account-identity-proof.v2` `0x8009`, BIP-340 Schnorr), Nostr transport event
-signatures (`kind 30443`, `kind 5`, `kind 10002`, `kind 10050`, `kind 10203`), push notification envelopes and owner
-proofs (`kind 446`, `kind 451`), and classical `X25519` pairing/backup exchanges (as well as device groups pinned to
-`0x0001` under [device group](features/device-group.md#creating-the-device-group)) remain classical `secp256k1` /
-`X25519` / `Ed25519` constructions (and static `kind 10203` KEM keys lack per-Welcome forward secrecy if the KEM private
-key itself is later compromised, and remain exposed to live quantum `kind 10203` replacement until root-signed
-key-state and PQ account proofs land). Changing only the MLS ciphersuite (or Welcome envelope) therefore makes **no
-end-to-end post-quantum claim** until the remaining identity, push, and multi-device layers are upgraded under
+When a Welcome delivery uses `MarmotPqWelcomeWrapV1` (`0xf0 0x01`, negotiated via `0xf2e2` and recipient `kind 10203`
+PQ KEM keys under [Nostr Welcome delivery](transports/nostr.md#post-quantum-welcome-outer-envelope)), the outer
+`kind 1059` gift wrap (`X-Wing` `0x647a` or `ML-KEM-1024` `0x0042` HPKE Base Mode over raw NIP-44 v2) protects
+`kind 13` seal pubkeys, `e`/`i` tags, and `ratchet_tree` reference metadata against harvest-now-decrypt-later observers;
+when the sender also omits the `kind 444` `relays` tag (as recommended for `0xf2e2` targets), group relay hints live
+solely inside MLS-encrypted `GroupInfo` (`0x8004`, which is post-quantum encrypted under `0x0020` groups; if a sender
+includes `relays`, later recovery of the wrapped rumor exposes those hints even though canonical `0x8004` state remains
+encrypted). By contrast, any delivery using classical NIP-44 v2 (`0x02`) — including pre-`0xf2e2` inviters sending to a
+`0xf2e2` KeyPackage (accepted by default under transitional receiver policy), explicit user-confirmed classical
+overrides, and deliveries to unupgraded `non-0xf2e2` devices — exposes invitation metadata to a later `secp256k1` break.
+Likewise, account identity proofs (`marmot.member.account-identity-proof.v2` `0x8009`, BIP-340 Schnorr), Nostr
+transport event signatures (`kind 30443`, `kind 5`, `kind 10002`, `kind 10050`, `kind 10203`), push notification
+envelopes and owner proofs (`kind 446`, `kind 451`), and classical `X25519` pairing/backup exchanges (as well as device
+groups pinned to `0x0001` under [device group](features/device-group.md#creating-the-device-group)) remain classical
+`secp256k1` / `X25519` / `Ed25519` constructions (and static `kind 10203` KEM keys lack per-Welcome forward secrecy if
+the KEM private key itself is later compromised, and remain exposed to live quantum `kind 10203` replacement until
+root-signed key-state and PQ account proofs land). Changing only the MLS ciphersuite (or Welcome envelope) therefore
+makes **no end-to-end post-quantum claim** until the remaining identity, push, and multi-device layers are upgraded under
 [#413](https://github.com/marmot-protocol/marmot/issues/413). The current constructions are owned by
 [MLS protocol](foundation/mls-protocol.md#ciphersuite-profile),
 [Nostr transport](transports/nostr.md#post-quantum-welcome-outer-envelope), and
@@ -1334,29 +1338,32 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 - **Attacker and prerequisites:** An attacker can defeat the classical account signature or `X25519` assumptions,
   including via a future cryptographically relevant quantum computer.
 - **Attack sequence:** Even in a group running hybrid PQ `0x0020` (where MLS epoch secrets, application content,
-  exporter keys, and `ML-DSA-44` leaf signatures resist quantum attack) and `MarmotPqWelcomeWrapV1` (`0xf2e2`, where
-  `kind 1059` wraps protect `kind 13` seal pubkeys, `e`/`i` tags, and `ratchet_tree` metadata and omit `relays` into
-  MLS-encrypted `GroupInfo` `0x8004`), the attacker breaks `secp256k1` to forge `0x8009` account identity proofs,
-  impersonate accounts in KeyPackage/routing/`kind 10203` publications (redirecting future Welcomes), strip any
-  classical `0x02` Welcome gift wraps sent to non-`0xf2e2` devices on a mixed-device account, or read classical
-  pairing/push exchanges. Separately, if an attacker later compromises the account's static `kind 10203` PQ KEM private
-  key, it can unwrap past `MarmotPqWelcomeWrapV1` outer envelopes to read `kind 13`/`kind 444` invitation metadata (though
-  not `GroupInfo` `0x8004` relays or `0x0020` MLS secrets once the consumed KeyPackage's `init_key` has been deleted).
+  exporter keys, and `ML-DSA-44` leaf signatures resist quantum attack) and for Welcome deliveries wrapped in
+  `MarmotPqWelcomeWrapV1` (`0xf0 0x01`, protecting `kind 13` seal pubkeys, `e`/`i` tags, and `ratchet_tree` metadata,
+  and keeping group relay hints solely in MLS-encrypted `GroupInfo` `0x8004` when `relays` is omitted), the attacker
+  breaks `secp256k1` to forge `0x8009` account identity proofs, impersonate accounts in KeyPackage/routing/`kind 10203`
+  publications (redirecting future Welcomes), strip any classical `0x02` Welcome gift wraps (sent to `non-0xf2e2`
+  devices, sent by pre-`0xf2e2` inviters to `0xf2e2` KeyPackages under default transitional receiver acceptance, or sent
+  under an explicit user-confirmed classical override), or read classical pairing/push exchanges. Separately, if an
+  attacker later compromises the account's static `kind 10203` PQ KEM private key, it can unwrap past
+  `MarmotPqWelcomeWrapV1` outer envelopes to read `kind 13`/`kind 444` invitation metadata (including any included
+  `relays` tag, though not `GroupInfo` `0x8004` relays or `0x0020` MLS secrets once the consumed KeyPackage's
+  `init_key` has been deleted).
 - **Affected property and assumptions:** A1–A3 underpin G2–G3 and outer G7; adopting `0x0020` plus
-  `MarmotPqWelcomeWrapV1` closes HNDL exposure for MLS payloads and `0xf2e2` Welcome metadata, but makes no end-to-end
-  post-quantum guarantee across identity proofs, live `kind 10203` replacement without PQ root verification, classical
-  `0x02` fallback deliveries, pairing, or push.
+  `MarmotPqWelcomeWrapV1` closes HNDL exposure for MLS payloads and `MarmotPqWelcomeWrapV1`-wrapped Welcome metadata,
+  but makes no end-to-end post-quantum guarantee across identity proofs, live `kind 10203` replacement without PQ root
+  verification, classical `0x02` deliveries, pairing, or push.
 - **Mitigations:** Keep the MLS vs. outer-envelope vs. account-identity security boundary explicit; prefer `0x0020` for
-  new groups and `0xf2e2` (`MarmotPqWelcomeWrapV1`) for Welcome deliveries; derive `kind 10203` PQ KEM keys independently
+  new groups and `MarmotPqWelcomeWrapV1` (`0xf2e2`) for Welcome deliveries; derive `kind 10203` PQ KEM keys independently
   of `nsec` (from a >= 256-bit master seed or independent CSPRNG); omit `relays` from `0xf2e2` `kind 444` rumors so
-  group relay lists stay inside per-KeyPackage `0x0020` MLS encryption; and keep identity, push, and multi-device
+  group relay lists stay solely inside per-KeyPackage `0x0020` MLS encryption; and keep identity, push, and multi-device
   upgrades scoped under [#413](https://github.com/marmot-protocol/marmot/issues/413).
 - **Residual risk:** Account authentication (`secp256k1`), live `kind 10203` overwrite/interception under a quantum
-  signature break (absent PQ root/identity verification), classical `0x02` Welcome metadata sent to non-`0xf2e2` devices,
-  lack of forward secrecy on static `kind 10203` KEM keys for outer invitation metadata, push notification tokens,
-  classical `X25519` pairing/backup exchanges, and `0x0001`-pinned device groups remain exposed or quantum-vulnerable
-  until subsequent identity, push, and multi-device upgrades tracked under
-  [#413](https://github.com/marmot-protocol/marmot/issues/413) land.
+  signature break (absent PQ root/identity verification), classical `0x02` Welcome metadata (including legacy-inviter
+  or user-overridden `0x02` wraps and `non-0xf2e2` devices), lack of forward secrecy on static `kind 10203` KEM keys for
+  outer invitation metadata, push notification tokens, classical `X25519` pairing/backup exchanges, and `0x0001`-pinned
+  device groups remain exposed or quantum-vulnerable until subsequent identity, push, and multi-device upgrades tracked
+  under [#413](https://github.com/marmot-protocol/marmot/issues/413) land.
 - **Normative owners:** [Identity](foundation/identity.md), [Account proof
   v2](app-components/account-identity-proof-v2.md), [MLS
   profile](foundation/mls-protocol.md#ciphersuite-profile), [Nostr PQ Welcome
@@ -1407,9 +1414,12 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   `(root_epoch, seq)` fork fail-closed rejection, private-use `0xf0` separation from future NIP-44 `0x03..0xef`
   versions, and component/proof version rules.
 - **Residual risk:** Availability or PQ protection can drop back to `0x0001` when some participants lack PQ support,
-  device groups remain pinned to `0x0001` until compatible device components are specified, and mixed-device accounts
-  holding both `0xf2e2` and legacy `non-0xf2e2` KeyPackages still receive classical `0x02` Welcome copies for the legacy
-  devices unless strict PQ-only sender/receiver policy is enabled.
+  device groups remain pinned to `0x0001` until compatible device components are specified, routine `kind 10203` KEM
+  rotation requires coordinating `K2` availability (or withdrawing `0xf2e2`) across an account's active `0xf2e2`
+  devices, emergency compromise rotation can leave un-updated siblings unable to unwrap new `K2` Welcomes until they
+  obtain `K2` or republish without `0xf2e2`, and mixed-device accounts holding both `0xf2e2` and legacy `non-0xf2e2`
+  KeyPackages still receive classical `0x02` Welcome copies for the legacy devices unless strict PQ-only sender/receiver
+  policy is enabled.
 - **Normative owners:** [MLS profile](foundation/mls-protocol.md#ciphersuite-profile),
   [Registries](foundation/registries.md#ciphersuites),
   [Identity](foundation/identity.md#capability-negotiation), [Component

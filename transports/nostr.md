@@ -272,11 +272,12 @@ The inner kind `444` rumor `relays` tag handling depends on whether the target K
 - **Target KeyPackage lacks `0xf2e2`:** the sender MUST include exactly one `relays` tag listing one or more unique
   relay URLs, using the relay URL profile above, where the new member SHOULD fetch group messages.
 - **Target KeyPackage advertises `0xf2e2`:** the sender SHOULD omit the `relays` tag, because canonical group relays
-  are already authenticated and post-quantum encrypted inside MLS `GroupInfo` via `marmot.transport.nostr.routing.v1`
-  (`0x8004`). A `0xf2e2`-capable receiver MUST accept a `kind 444` rumor with zero `relays` tags and use the canonical
-  `0x8004` relay list recovered from `GroupInfo` to fetch group messages. When a `relays` tag is present on a `kind 444`
-  rumor, every receiver MUST validate its cardinality and relay URL profile, and MUST treat it as a non-authoritative
-  hint superseded by `0x8004`.
+  are already authenticated and encrypted inside MLS `GroupInfo` via `marmot.transport.nostr.routing.v1` (`0x8004`)
+  (post-quantum encrypted under `0x0020` groups; for classical `0x0001` groups, `MarmotPqWelcomeWrapV1` provides the outer
+  post-quantum layer). A `0xf2e2`-capable receiver MUST accept a `kind 444` rumor with zero `relays` tags and use the
+  canonical `0x8004` relay list recovered from `GroupInfo` to fetch group messages. When a `relays` tag is present on a
+  `kind 444` rumor, every receiver MUST validate its cardinality and relay URL profile, and MUST treat it as a
+  non-authoritative hint superseded by `0x8004`.
 
 The inner kind `444` rumor MAY include one `ratchet_tree` tag, the delivery's ratchet tree reference
 ([../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md), "Reference"). It carries the
@@ -339,11 +340,12 @@ it belongs inside MLS-encrypted `GroupInfo` or must stay in the outer Welcome de
   Nostr-routed group already carries its canonical signed `relays` list inside `GroupInfo`
   (`GroupContext` `app_data_dictionary` entry `0x8004`,
   [../app-components/nostr-routing-v1.md](../app-components/nostr-routing-v1.md)), encrypted under the invitee's
-  KeyPackage `init_key`. A joiner cannot fetch group messages before decrypting `GroupInfo` because `nostr_group_id` lives
-  exclusively inside `0x8004`, and external ratchet-tree blobs fetch from `ratchet_tree` Blossom locators rather than
-  Nostr group relays. Omitting `relays` on `kind 444` for `0xf2e2` KeyPackages eliminates redundant metadata exposure
-  with no new `GroupInfo` extension, and ensures group relay lists benefit from per-KeyPackage forward secrecy (surviving
-  even a later compromise of the account's static `kind 10203` PQ KEM key).
+  KeyPackage `init_key` (giving per-KeyPackage forward secrecy, and post-quantum confidentiality under `0x0020` groups;
+  for `0x0001` groups, `MarmotPqWelcomeWrapV1` provides the outer post-quantum layer). A joiner cannot fetch group
+  messages before decrypting `GroupInfo` because `nostr_group_id` lives exclusively inside `0x8004`, and external
+  ratchet-tree blobs fetch from `ratchet_tree` Blossom locators rather than Nostr group relays. When the sender omits
+  `relays` on `kind 444` for `0xf2e2` KeyPackages, redundant relay metadata exposure is eliminated with no new `GroupInfo`
+  extension and group relay hints survive even a later compromise of the account's static `kind 10203` PQ KEM key.
 - **`e` / `i` tag — remains in `kind 444`:** On a multi-device account, a device needs the consumed `kind 30443` event
   id (`e`) or `kind 463` `KeyPackageRef` (`i`) before attempting full Welcome consumption so non-target sibling devices skip
   the delivery without touching KeyPackage state; `GroupInfo` is shared across every invitee of a Commit and stays
@@ -448,10 +450,23 @@ Recognized `kind 10203` KEM algorithms for `MarmotPqWelcomeWrapV1`:
     two distinct valid events share equal `(root_epoch, seq)` with differing tags/content (a key-state fork signal), the
     sender MUST reject both and treat `kind 10203` lookup as failed without downgrading. Otherwise, NIP-01 replaceable
     ordering applies (highest `created_at`, with lowest `id` tie-breaking).
-  - On routine KEM rotation (`KEM_k -> KEM_{k+1}`), devices SHOULD retain superseded KEM private keys for a grace window
-    of at least 24 hours (or re-derive prior keys from the master seed) so in-flight Welcomes encrypted to a prior
-    `kem_key_id` still decrypt. On suspected KEM key compromise, devices SHOULD publish a rotated `kind 10203` event
-    immediately and MAY discard the compromised private key without keeping a grace window.
+  - **KEM rotation and multi-device coordination:**
+    - *Routine rotation (`K1 -> K2`):* Retaining superseded `K1` for at least 24 hours (or re-deriving prior keys from
+      the master seed) protects in-flight Welcomes encrypted to `K1` by inviters holding stale `kind 10203` views, but
+      does NOT let a sibling device lacking `K2` unwrap new Welcomes encrypted to `K2`. An account MUST NOT publish a
+      routine replacement `kind 10203` (`K1 -> K2`) until every active `0xf2e2`-advertising device of that account
+      either (a) holds or can invoke decapsulation under `K2` (via shared >= 256-bit deterministic seed derivation,
+      shared signer, or authenticated provisioning), or (b) has stopped advertising `0xf2e2` (replacing its `kind 30443`
+      KeyPackages without `0xf2e2` or deleting its slots). In addition, every `0xf2e2`-advertising device SHOULD check
+      its account's current `kind 10203` alongside its slot monitoring (at startup and periodically), and whenever it
+      observes a valid `kind 10203` whose published KEM key(s) it cannot match locally or via its signer, it MUST
+      immediately replace its published `kind 30443` KeyPackages without `0xf2e2` until it obtains the matching private
+      key.
+    - *Suspected KEM compromise (emergency rotation):* On suspected KEM key compromise, an account SHOULD publish a
+      rotated `kind 10203` (`K2`) immediately without waiting for offline siblings and MAY discard compromised `K1`
+      immediately without keeping a grace window. Any un-updated `0xf2e2` sibling device will fail to unwrap new
+      `K2`-encrypted Welcomes until it obtains `K2` or observes the rotated `kind 10203` and replaces its KeyPackages
+      without `0xf2e2` (and clients SHOULD surface an explicit prompt to re-provision or unlink un-updated devices).
 
 #### Envelope format (`MarmotPqWelcomeWrapV1`)
 
@@ -569,9 +584,17 @@ KeyPackage's decoded `LeafNode.capabilities.extensions` for `0xf2e2` and resolve
    - The inviter MUST NOT downgrade that delivery to classical NIP-44 v2 (`0x02`).
 2. **`0xf2e2` present in KeyPackage AND NO valid compatible `kind 10203` found (missing, withheld, malformed, conflicted fork, or unsupported KEM):**
    - **Fail closed — NO silent downgrade:** The inviter MUST NOT silently fall back to classical `0x02`.
-   - Before committing, the inviter omits that KeyPackage from the Commit (or aborts the invitation if no eligible
-     KeyPackage remains) and reports an explicit discovery/transport error (`transport_rejected`).
-   - For an already-committed Welcome obligation (or `ReInit` Phase 2), the inviter retains the obligation and retries
+   - **Before an ordinary Add Commit (or founding creation):** omit that KeyPackage from the Commit (or abort the
+     invitation if no eligible KeyPackage remains) and report an explicit discovery/transport error
+     (`transport_rejected`).
+   - **Before Phase-1 `ReInit`:** Because
+     [../protocol-core/reinit.md#allowed-ciphersuite-transitions](../protocol-core/reinit.md#allowed-ciphersuite-transitions)
+     requires every surviving non-creator leaf of `G_old` to be represented and forbids mixing `Remove` into a `ReInit`
+     Commit, `primary_creator` MUST NOT omit that surviving leaf from `ReInit`; instead, it MUST hold or abort Phase-1
+     `ReInit` until a valid compatible `kind 10203` is available (or until an active admin removes that leaf in a
+     separate prior `Remove` Commit on `G_old`, or the leaf supplies a valid replacement `kind 463` offer without
+     `0xf2e2`).
+   - **For an already-committed Welcome obligation (or `ReInit` Phase 2):** retain the obligation and retry
      `kind 10203` resolution across relays rather than sending a downgraded classical `0x02` wrap. A client MAY allow an
      explicit, non-default user-confirmed classical override only if it clearly warns that Welcome metadata will be exposed
      to harvest-now-decrypt-later attacks.
@@ -1052,8 +1075,9 @@ Relays see only transport-envelope metadata, never plaintext or MLS secrets:
   (`0x02`) wrapping, the inner `kind 13` seal pubkey, consumed KeyPackage `e` / `i` tag, `relays` tag, and `ratchet_tree`
   reference remain exposed to a future quantum adversary that records the wrap and breaks `secp256k1`. Under
   `MarmotPqWelcomeWrapV1` (`0xf0 0x01`, `0xf2e2`), the `kind 13` seal pubkey, `e` / `i` tag, and `ratchet_tree` tag stay
-  protected against harvest-now-decrypt-later observers, and omitting `relays` keeps group relay lists solely inside
-  MLS-encrypted `GroupInfo` (`0x8004`); relays still see the `0xf0` leading byte, 2-byte `kem_id`, 8-byte `kem_key_id`,
+  protected against harvest-now-decrypt-later observers, and when the sender omits `relays`, group relay lists stay
+  solely inside MLS-encrypted `GroupInfo` (`0x8004`); relays still see the `0xf0` leading byte, 2-byte `kem_id`,
+  8-byte `kem_key_id`,
   and constant `+1,528`–`+1,532 B` (`0x647a`) / `+2,128 B` (`0x0042`) outer size overhead, while public `kind 10203` events
   expose the account's PQ KEM key(s) and migration posture (`0xf2e2` in `kind 30443` also exposes client support). On a
   mixed-device account, any classical `0x02` wrap sent to an unupgraded device still exposes that invitation's metadata.
