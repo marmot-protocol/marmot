@@ -77,6 +77,10 @@ optional and self-declared by that member when creating or replacing its active 
 - Consuming features read a member leaf's `0x8013` entry directly from the active canonical ratchet tree. If a leaf has
   no `0x8013` entry, or its `data` is not exactly 32 bytes, or its 32 bytes are all zero, the feature MUST treat that
   leaf as having no valid membership instance.
+- Omitting `0x8013` from `KeyPackage`s ("Lifecycle and production") is a producer-side rule: verifiers reading a member
+  leaf's `LeafNode[0x8013]` from the canonical ratchet tree do NOT inspect `leaf_node_source` or reject an active leaf's
+  `0x8013` entry if an earlier `KeyPackage` improperly carried it (a buggy client reusing a `KeyPackage` with `0x8013`
+  weakens only its own prior-membership isolation until it replaces its active leaf).
 - Any `0x8013` entry appearing outside an active group member's `LeafNode` (including in a `KeyPackage` or `GroupContext`
   dictionary) MUST be ignored as unknown or inapplicable data by MLS validation
   ([README.md](./README.md#unknown-data)).

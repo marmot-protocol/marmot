@@ -310,10 +310,12 @@ and connection patterns. Under draft `marmot-push-v2` ([#540](https://github.com
 [#460](https://github.com/marmot-protocol/marmot/issues/460)), `EncryptedTokenV2` upgrades inner token confidentiality to
 hybrid HPKE `MLKEM768-X25519` (`0x647a`) bound to an authenticated server KEM key, and owner proofs authenticate via
 MLS-leaf `SignWithLabel` (`ML-DSA-44` under `0x0020`) bound to per-membership `LeafNode[0x8013]`
-([leaf instance](app-components/leaf-instance-v1.md)). However, outer `kind 446` trigger metadata carried in NIP-59
-gift wraps (`kind 1059` / `kind 13`) remains under the transport envelope boundary
-([Nostr transport](transports/nostr.md#push-notification-delivery),
-[#539](https://github.com/marmot-protocol/marmot/issues/539)), mixed v1/v2 groups retain classical `marmot-push-v1`
+([leaf instance](app-components/leaf-instance-v1.md)). However, authenticating `server_kem_pk` solely via a classical
+Nostr `secp256k1` `server_pubkey_hex` signature (without application-pinned KEM configuration) protects against
+harvest-now-decrypt-later decryption of tokens but not against an active quantum attacker at KEM-key publication time;
+outer `kind 446` trigger metadata carried in NIP-59 gift wraps (`kind 1059` / `kind 13`) remains under the transport
+envelope boundary ([Nostr transport](transports/nostr.md#push-notification-delivery),
+[#539](https://github.com/marmot-protocol/marmot/issues/539)), coexistence groups retain classical `marmot-push-v1`
 fallback where permitted, and server-side wake-capability revocation after token disclosure remains best-effort. A
 malicious member or service can generate, suppress, replay or correlate hints subject to the feature's validation rules.
 Push success or failure does not decide group state.
@@ -1673,9 +1675,12 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   `LeafNode.signature_key` and `LeafNode[0x8013]` in v2, or `kind 451` in permitted v1 groups), enforce `0x8011`/PQ-only
   anti-downgrade rules, apply `(v, SHA-256(decoded_content))` trigger replay hygiene, and keep malformed/advisory push
   handling separate from valid group messages.
-- **Residual risk:** The designated server decrypts its platform tokens and can correlate dispatch. Replay
-  prevention, removal and platform delivery are not universal availability or unlinkability guarantees; unauthenticated
-  server KEM keys could redirect encrypted tokens if an implementation bypassed server KEM key authentication.
+- **Residual risk:** The designated server decrypts its platform tokens and can correlate dispatch. Authenticating
+  `server_kem_pk` solely via classical `secp256k1` `server_pubkey_hex` signatures resists harvest-now-decrypt-later
+  token disclosure but not active quantum key substitution at KEM-key publication time (unlike application-pinned server
+  KEM keys); unauthenticated server KEM keys could redirect encrypted tokens if an implementation bypassed server KEM key
+  authentication. Replay prevention, removal and platform delivery are not universal availability or unlinkability
+  guarantees.
 - **Normative owners:** [Notification servers](features/push-notifications.md#notification-servers),
   [Owner authentication](features/push-notifications.md#owner-authentication),
   [Push v2 negotiation](features/push-notifications.md#push-v2-capability-and-version-negotiation),
@@ -1837,10 +1842,10 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   not turn advisory record state into canonical group state.
 - **Mitigations:** In `marmot-push-v2`, authenticate each entry with `SignWithLabel` under the target leaf's own
   `LeafNode.signature_key` over `PushSignedRecordV2` (binding `group_id`, `member_id`, `leaf_index`, `leaf_instance_id`,
-  and `leaf_signature_key`) and key state by the 5-tuple `(member_id_hex, leaf_index, leaf_instance_id_hex, platform,
-  server_pubkey_hex)`. In `marmot-push-v1`, verify the group-bound kind-451 proof and all bound fields, scope legacy
-  acceptance to legacy groups, and key state by account, leaf index, platform and server within the group. A carrier need
-  not be the owner.
+  and `leaf_signature_key`) and key state by the 6-tuple `(member_id_hex, leaf_index, leaf_instance_id_hex,
+  leaf_sig_key_hash_hex, platform, server_pubkey_hex)`. In `marmot-push-v1`, verify the group-bound kind-451 proof and all
+  bound fields, scope legacy acceptance to legacy groups, and key state by account, leaf index, platform and server
+  within the group. A carrier need not be the owner.
 - **Residual risk:** Under `marmot-push-v1`, account-key `kind 451` signatures do not isolate sibling devices of the same
   account that share an account signing key; `marmot-push-v2` closes sibling-leaf impersonation by binding to each leaf's
   own MLS `signature_key` (a compromised `signature_key` for that specific leaf can still sign for that leaf). Removed-leaf
@@ -2086,11 +2091,12 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   ([leaf instance](app-components/leaf-instance-v1.md)), which is omitted from `KeyPackage`s and freshly randomized on
   founding or post-join self-update while preserved across ordinary `Update`/`UpdatePath` commits. `PushSignedRecordV2`
   binds `(group_id, member_id, leaf_index, leaf_instance_id, leaf_signature_key)`, recipients validate every entry
-  against the current canonical ratchet tree, records and tombstones are keyed by the 5-tuple including
-  `leaf_instance_id_hex`, absent-instance records stay inactive within the convergence withdrawal horizon before final
-  deletion, and senders revalidate eligibility before selecting records for `kind 446` triggers. Upgraded
-  `marmot-push-v1` receivers SHOULD also reject entries whose `leaf_index` does not currently name a non-blank leaf of
-  `member_id_hex`.
+  against the current canonical ratchet tree (including `L.signature_key` and `LeafNode[0x8013]`), records and tombstones
+  are keyed by the 6-tuple including `leaf_instance_id_hex` and `leaf_sig_key_hash_hex`
+  (`SHA-256(leaf_signature_key)`), entries whose leaf/instance/signature-key binding departs from the canonical ratchet
+  tree stay inactive within the [rollback horizon](protocol-core/convergence.md#eligibility) before final deletion, and
+  senders revalidate canonical eligibility before selecting records for `kind 446` triggers. Upgraded `marmot-push-v1`
+  receivers SHOULD also reject entries whose `leaf_index` does not currently name a non-blank leaf of `member_id_hex`.
 - **Residual risk:** In existing groups using `marmot-push-v1` (where entries carry no `leaf_instance_id`), once a
   removed leaf's slot is re-occupied by the same account, a previously captured v1 record can still pass the account +
   current-leaf check until the group upgrades to `marmot-push-v2`. A compromised active device that controls its own
@@ -2217,7 +2223,7 @@ an implementation is vulnerable. Resolve a protocol change in its owning surface
 - **Push leaf lifetime ([SC-085](#sc-085)):** Draft `marmot-push-v2` and `LeafNode[0x8013]`
   ([#540](https://github.com/marmot-protocol/marmot/issues/540),
   [#460](https://github.com/marmot-protocol/marmot/issues/460)) specify the proposed membership-lifetime binding,
-  current-canonical-leaf verification, and convergence-aware inactive tombstone retention, pending maintainer adoption
+  current-canonical-leaf verification, and rollback-horizon inactive tombstone retention, pending maintainer adoption
   review. Legacy `marmot-push-v1` remains subject to same-account index-reuse replay in mixed groups because v1 entries
   omit `leaf_instance_id`.
 - **Edit ties ([SC-080](#sc-080)):** Is arrival-dependent selection acceptable for different edits with equal

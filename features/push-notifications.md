@@ -413,8 +413,9 @@ Ordinary post-compromise-security `Update` and Commit `UpdatePath` operations MU
 ([../app-components/leaf-instance-v1.md#lifecycle-and-production](../app-components/leaf-instance-v1.md#lifecycle-and-production))
 and `LeafNode.signature_key` unless the member explicitly rotates its leaf signature key, so live device push records
 remain valid across ordinary epoch advancements. If a device rotates `LeafNode.signature_key` within the same membership,
-entries signed under the previous `signature_key` no longer pass step 4 against the new leaf and the device SHOULD
-re-sign and share fresh entries using its new leaf signature key with a strictly higher ordering stamp.
+entries signed under the previous `signature_key` no longer pass step 4 against the new leaf and become inactive; the
+device SHOULD re-sign and share fresh entries using its new leaf signature key (which occupy the new
+`leaf_sig_key_hash_hex` slot of the 6-tuple record key with a higher `owner_ts`).
 
 ##### Push v2 removal signing test vector
 
@@ -649,9 +650,10 @@ distribution"):
 - `have` lists every eligible active token record and every retained tombstone the sender holds in the group **within
   that payload version's namespace** (`marmot-push-v2` or `marmot-push-v1`).
   - For `marmot-push-v2`, each element is the first 8 bytes of `record_digest_v2` ("Push v2 owner authentication"), as
-    standard base64 with padding (12 characters), covering only currently eligible v2 records and active-instance v2
-    tombstones (inactive records/tombstones whose `leaf_instance_id` is absent from the current canonical tree MUST NOT
-    be included).
+    standard base64 with padding (12 characters), covering only currently eligible v2 records and active v2 tombstones
+    matching a non-blank leaf in the current canonical ratchet tree (inactive records/tombstones whose
+    `(member_id_hex, leaf_index, leaf_instance_id_hex, leaf_sig_key_hash_hex)` binding is absent from the current
+    canonical tree MUST NOT be included).
   - For `marmot-push-v1`, each element is the first 8 bytes of `SHA-256(SignedRecord)` for the entry that wrote that
     v1 record or tombstone, as standard base64 with padding (12 characters). A v1 tombstone's digest uses the removal form
     of `SignedRecord`.
@@ -666,7 +668,7 @@ distribution"):
 
 An announce carries the sender's own current records for that version in `tokens`. A device with no record of its own
 sends `tokens: []` with `have`. Repair replies match the announce's version (`"v": "marmot-push-v2"` answers `"v":
-"marmot-push-v2"`, and in mixed v1/v2 groups `"v": "marmot-push-v1"` answers `"v": "marmot-push-v1"`).
+"marmot-push-v2"`, and when `marmot-push-v1` is permitted `"v": "marmot-push-v1"` answers `"v": "marmot-push-v1"`).
 
 A recipient applies each listed entry that passes "Owner authentication" and current membership/eligibility checks, and
 ignores the rest, so a request changes no state. A self-update normally signs over `message.sender`'s own
@@ -745,10 +747,11 @@ For `marmot-push-v1` (adopted):
   bound on `owner_ts` apply to removals; a removal beyond them is advisory-invalid.
 
 A recipient deletes the stored token record and writes a tombstone for the removal's record key (`(member_id_hex,
-leaf_index, leaf_instance_id_hex, platform, server_pubkey_hex)` in v2; `(member_id_hex, leaf_index, platform,
-server_pubkey_hex)` in v1) only when the removal passes "Owner authentication", current membership/eligibility checks,
-and the record key's ordering primitive (see "Record key and ordering primitive"). A removal that fails verification,
-names a non-member or ineligible leaf/instance, or loses the ordering race is dropped as advisory-invalid.
+leaf_index, leaf_instance_id_hex, leaf_sig_key_hash_hex, platform, server_pubkey_hex)` in v2; `(member_id_hex,
+leaf_index, platform, server_pubkey_hex)` in v1) only when the removal passes "Owner authentication", current
+membership/eligibility checks, and the record key's ordering primitive (see "Record key and ordering primitive"). A
+removal that fails verification, names a non-member or ineligible leaf/instance, or loses the ordering race is dropped as
+advisory-invalid.
 
 A removal entry is owner-signed like a token entry, so any member can relay it. To relay another member's removal, a
 sender re-sends the entry in a kind `449` of the same `v` with every field, `owner_ts`, and `owner_sig` unchanged, and
@@ -783,12 +786,14 @@ message because of a token record's age, absence, or supersession.
 
 #### Record key and ordering primitive
 
-- For **`marmot-push-v2` (draft)**, the record key is the 5-tuple:
+- For **`marmot-push-v2` (draft)**, the record key is the 6-tuple:
   ```text
-  (member_id_hex, leaf_index, leaf_instance_id_hex, platform, server_pubkey_hex)
+  (member_id_hex, leaf_index, leaf_instance_id_hex, leaf_sig_key_hash_hex, platform, server_pubkey_hex)
   ```
-  and the ordering primitive is `(owner_ts, record_digest_v2)`, compared as the integer `owner_ts` first and the
-  64-character lowercase hex `record_digest_v2` as tie-breaker.
+  where `leaf_sig_key_hash_hex` is `SHA-256(leaf_signature_key)` as 64 lowercase hexadecimal characters
+  (`leaf_signature_key` is the canonical leaf's `LeafNode.signature_key` vector verified by `PushSignedRecordV2`). The
+  ordering primitive is `(owner_ts, record_digest_v2)`, compared as the integer `owner_ts` first and the 64-character
+  lowercase hex `record_digest_v2` as tie-breaker.
 - For **`marmot-push-v1` (adopted)**, the record key is the 4-tuple:
   ```text
   (member_id_hex, leaf_index, platform, server_pubkey_hex)
@@ -798,8 +803,8 @@ message because of a token record's age, absence, or supersession.
 
 At most one active record exists per key per version per group. Including `leaf_index` prevents sibling devices from
 overwriting each other; in `marmot-push-v2`, also including `leaf_instance_id_hex` isolates two separate membership
-lifetimes that reuse the same `leaf_index` and keeps inactive tombstones from a withdrawing branch separate from any
-replacement membership at that index.
+lifetimes that reuse the same `leaf_index`, and including `leaf_sig_key_hash_hex` isolates key rotations so retired or
+compromised `LeafNode.signature_key` entries deactivate immediately and purge independently of the replacement key's slot.
 
 Each entry carries its owner's `owner_ts` and `owner_sig` (see "Owner authentication"). The `owner_ts` half is an
 owner-supplied, latest-wins clock; the digest tie-breaker makes two distinct records with an equal `owner_ts` converge
@@ -828,12 +833,14 @@ the record it revokes, or that a member relays to a leaf that never held the rec
 record when it arrives.
 
 A tombstone is durable: it persists until a strictly-greater-stamped kind `447`/`448` entry clears it (as above) or
-the owning member membership is finalized as removed from the group, as defined under "Race handling" below. It MUST NOT
-be garbage-collected on any wall-clock, `owner_ts`, or arbitrary MLS-epoch count basis. Owner authentication makes
-records relay-portable: any current member can re-emit another member's still-valid `owner_sig`/`owner_ts` record inside
-a fresh, in-window kind `448` at any later epoch. So a tombstone (and, equivalently, the stored ordering stamp for a
-live record) is the durable high-water mark that stops a relayed but stale signed record from resurrecting a revoked or
-superseded token during that membership lifetime.
+the owning leaf or binding is cleared under "Canonical membership reconciliation and cleanup" below (for `marmot-push-v1`,
+when the owning member leaf leaves the group; for `marmot-push-v2`, once departure from that
+`(leaf_index, leaf_instance_id_hex, leaf_sig_key_hash_hex)` binding passes the group's rollback horizon). It MUST NOT be
+garbage-collected on any wall-clock, `owner_ts`, or arbitrary MLS-epoch count basis. Owner authentication makes records
+relay-portable: any current member can re-emit another member's still-valid `owner_sig`/`owner_ts` record inside a fresh,
+in-window kind `448` at any later epoch. So a tombstone (and, equivalently, the stored ordering stamp for a live record)
+is the durable high-water mark that stops a relayed but stale signed record from resurrecting a revoked or superseded token
+while that leaf (or `marmot-push-v2` key-and-instance binding) stays active.
 
 #### Race handling
 
@@ -856,25 +863,28 @@ Clients MUST keep stored push records and tombstones synchronized with the canon
 application, branch convergence/withdrawal, `Welcome` installation, and crash/restart recovery:
 
 - **Pre-trigger revalidation:** Before selecting any stored token record for an outbound `kind 446` trigger, a sender
-  MUST confirm against the current canonical ratchet tree that its `leaf_index` still names a non-blank leaf belonging
-  to `member_id_hex` (and for `marmot-push-v2`, that `LeafNode[0x8013]` equals `leaf_instance_id_hex`).
+  MUST confirm against the current canonical ratchet tree that its `leaf_index` still names a non-blank leaf `L`
+  belonging to `member_id_hex` — and for `marmot-push-v2`, that `L`'s `LeafNode[0x8013]` equals `leaf_instance_id_hex`
+  and `SHA-256(L.signature_key)` equals `leaf_sig_key_hash_hex`.
 - **`marmot-push-v2` convergence-aware cleanup (`#460`):**
-  - When a `Commit` removes or replaces a leaf (or when a branch change removes/changes a leaf's `LeafNode[0x8013]`
-    `instance_id`) while that transition remains within the group's convergence withdrawal horizon
-    ([../protocol-core/convergence.md](../protocol-core/convergence.md)), clients MUST retain stored `marmot-push-v2`
-    records and tombstones for the absent `(leaf_index, leaf_instance_id_hex)` in an **inactive** state rather than
-    immediately discarding their high-water stamps. Inactive entries MUST NOT be selected for `kind 446` triggers, MUST
-    NOT be relayed in `kind 448`/`449`, and MUST NOT appear in `kind 447` `have` arrays; because `leaf_instance_id_hex`
-    is part of the 5-tuple record key, inactive entries cannot collide with or suppress a new membership's fresh
-    `leaf_instance_id` that reuses the same `leaf_index`.
-  - If convergence switches back to a branch where that `(leaf_index, leaf_instance_id_hex)` is once again present in
-    the canonical ratchet tree with the same `member_id_hex`, the stored active/tombstone state reactivates with its
-    ordering evidence intact.
-  - Once a leaf's removal (or departure from `(leaf_index, leaf_instance_id_hex)`) is finalized past the convergence
-    withdrawal horizon, clients delete every stored `marmot-push-v2` record and tombstone matching that
-    `leaf_instance_id_hex`. Because future memberships at that or any other `leaf_index` use a fresh `LeafNode[0x8013]`
-    `instance_id` (and `marmot-push-v2` verifies against the current canonical ratchet tree), replaying old signed
-    records from the removed membership cannot re-establish any active record.
+  - When a `Commit` removes or replaces a leaf — or when a branch transition removes a leaf or changes its
+    `member_id`, `LeafNode[0x8013]` `instance_id`, or `LeafNode.signature_key` — while that transition remains within the
+    group's rollback horizon ([../protocol-core/convergence.md#eligibility](../protocol-core/convergence.md#eligibility)),
+    clients MUST retain stored `marmot-push-v2` records and tombstones whose
+    `(member_id_hex, leaf_index, leaf_instance_id_hex, leaf_sig_key_hash_hex)` no longer matches a non-blank canonical
+    leaf in an **inactive** state rather than immediately discarding their high-water stamps. Inactive entries MUST NOT
+    be selected for `kind 446` triggers, MUST NOT be relayed in `kind 448`/`449`, and MUST NOT appear in `kind 447`
+    `have` arrays; because `leaf_instance_id_hex` and `leaf_sig_key_hash_hex` are part of the 6-tuple record key,
+    inactive entries cannot collide with or suppress a new membership's `leaf_instance_id` or a rotated
+    `LeafNode.signature_key`.
+  - If convergence switches back to a branch where that `(member_id_hex, leaf_index, leaf_instance_id_hex,
+    leaf_sig_key_hash_hex)` binding once again matches a non-blank leaf in the canonical ratchet tree, the stored
+    active/tombstone state reactivates with its ordering evidence intact.
+  - Once departure from that `(leaf_index, leaf_instance_id_hex, leaf_sig_key_hash_hex)` binding is finalized past the
+    rollback horizon, clients delete every stored `marmot-push-v2` record and tombstone for that retired binding. Because
+    future memberships use a fresh `LeafNode[0x8013]` `instance_id` (and rotated keys change `L.signature_key`) against the
+    current canonical ratchet tree, replaying old signed records from the removed leaf or retired signature key cannot
+    re-establish any active record.
 - **`marmot-push-v1` cleanup:** When an accepted canonical Commit removes a member leaf, clients delete every stored
   `marmot-push-v1` token record and tombstone whose `member_id_hex` and `leaf_index` match that removed leaf (presuming
   branch reconciliation if convergence withdraws that Commit). Records for another current leaf with the same account
@@ -919,12 +929,13 @@ This includes a same-account Commit that adds the committer's own devices
 
 - kind `448` events listing every eligible active token record the member holds in the group, including records it
   learned from other members; and
-- kind `449` events relaying every active-instance tombstone the member holds in the group, each as the removal entry
-  that wrote it (see "Removal (kind 449)").
+- kind `449` events relaying every tombstone the member holds in the group (`marmot-push-v2` active tombstones matching a
+  current canonical leaf only), each as the removal entry that wrote it (see "Removal (kind 449)").
 
-For `marmot-push-v2`, snapshots MUST omit any inactive records or tombstones whose `leaf_instance_id_hex` is absent
-from the current canonical ratchet tree. In mixed v1/v2 groups, a member sends separate v2 (`"v": "marmot-push-v2"`)
-and, when still applicable, v1 (`"v": "marmot-push-v1"`) snapshot events ("Push v2 capability and version negotiation").
+For `marmot-push-v2`, snapshots MUST omit any inactive records or tombstones whose
+`(member_id_hex, leaf_index, leaf_instance_id_hex, leaf_sig_key_hash_hex)` binding does not match a non-blank leaf in
+the current canonical ratchet tree. In coexistence groups, a member sends separate v2 (`"v": "marmot-push-v2"`) and, when
+applicable, v1 (`"v": "marmot-push-v1"`) snapshot events ("Coexistence, anti-downgrade, and migration from v1").
 
 A member that holds no records sends no kind `448`, and a member that holds no tombstones sends no kind `449`, so a
 member that holds neither sends nothing. The new leaf does not rely on the snapshot being complete: the announce at the
@@ -1003,11 +1014,12 @@ whose `have` is empty. The requester is the announcer, the replies are ordinary 
 sends a new kind `447` in response. Every rule in this section applies to those replies, the rate limit included.
 
 A device that receives an announce works out what the announcer lacks **in the announce's payload version `v`** (when
-that version is permitted by the group's negotiation state): the eligible active records and active-instance tombstones
-the device holds in the group for that version, after applying the announce's own entries, whose digests are not in
-`have`. Only a record or removal entry the device holds in full, with its `owner_sig`, counts, because only those can be
-relayed; inactive `marmot-push-v2` records or tombstones whose `leaf_instance_id` is absent from the current canonical
-ratchet tree MUST NOT be included. If the announcer lacks nothing, the device sends nothing, so a group whose devices
+that version is permitted by "Coexistence, anti-downgrade, and migration from v1"): the eligible active records and
+tombstones (`marmot-push-v2` active tombstones matching a current canonical leaf only) the device holds in the group for
+that version, after applying the announce's own entries, whose digests are not in `have`. Only a record or removal entry
+the device holds in full, with its `owner_sig`, counts, because only those can be relayed; inactive `marmot-push-v2`
+records or tombstones whose `(member_id_hex, leaf_index, leaf_instance_id_hex, leaf_sig_key_hash_hex)` binding does
+not match a non-blank leaf in the current canonical ratchet tree MUST NOT be included. If the announcer lacks nothing, the device sends nothing, so a group whose devices
 hold the same set sends no repair.
 
 Otherwise the device ranks every non-blank leaf of the group's ratchet tree at the epoch in which the announce was
@@ -1092,13 +1104,11 @@ differs, `leaf_index` and leaf signature keys in `G_new` may change, and `G_new`
 instance ids):
 
 - After installing or founding `G_new`:
-  - for **`marmot-push-v2`**: `primary_creator` places a fresh `LeafNode[0x8013]` `instance_id` in its founding Epoch-1
-    leaf and distributes its v2 token record on `G_new`; every non-creator surviving leaf joins `G_new` without
-    `LeafNode[0x8013]`, installs a fresh `LeafNode[0x8013]` `instance_id` in its post-join Epoch-2 self-update
-    ([../app-components/leaf-instance-v1.md#lifecycle-and-production](../app-components/leaf-instance-v1.md#lifecycle-and-production)),
+  - for **`marmot-push-v2`**: each surviving device installs a fresh `LeafNode[0x8013]` `instance_id` on `G_new` per
+    [../app-components/leaf-instance-v1.md#lifecycle-and-production](../app-components/leaf-instance-v1.md#lifecycle-and-production)
     and signs and distributes its fresh `PushSignedRecordV2` on `G_new`;
-  - for **`marmot-push-v1`** (only when `G_new` permits v1 coexistence under "Push v2 capability and version
-    negotiation"): each member device signs a fresh `kind 451` record for `(new_group_id, new_leaf_index)` and
+  - for **`marmot-push-v1`** (when `G_new` is not a strict v2-only group under "Coexistence, anti-downgrade, and
+    migration from v1"): each member device signs a fresh `kind 451` record for `(new_group_id, new_leaf_index)` and
     distributes it on `G_new`.
 - Once `G_old` is `Reinitialized`, clients stop emitting triggers for `old_group_id`, delete `G_old` push records and
   tombstones when `G_old` state is retired, and transition notification subscriptions to `new_group_id`.
@@ -1117,42 +1127,46 @@ A client supporting `marmot-push-v2`:
   [../foundation/registries.md](../foundation/registries.md#marmot-custom-mls-extension-types)) in
   `LeafNode.capabilities.extensions` on every KeyPackage and active group `LeafNode` it creates (`0xf2e3` carries no
   extension body and MUST NOT be required in `GroupContext`); and
-- lists `0x8013` (`marmot.member.leaf-instance.v1`,
-  [../app-components/leaf-instance-v1.md](../app-components/leaf-instance-v1.md)) in `LeafNode` `app_components`
-  (`0x0001`) support lists on every KeyPackage and active group `LeafNode` it creates (and carries its fresh `instance_id`
-  in active group leaves, never in KeyPackages).
+- advertises `0x8013` (`marmot.member.leaf-instance.v1`) support and manages `LeafNode[0x8013]` per
+  [../app-components/leaf-instance-v1.md](../app-components/leaf-instance-v1.md).
 
-A group is **v2-capable for every member** when every non-blank leaf in the current canonical ratchet tree advertises
-`0xf2e3` in `LeafNode.capabilities.extensions` (a leaf that wishes to send or receive `marmot-push-v2` tokens also
-carries a valid `LeafNode[0x8013]`).
+Every non-blank leaf advertising `0xf2e3` indicates client software support for `marmot-push-v2` negotiation; issuing a
+`marmot-push-v2` token record for a leaf additionally requires a valid `LeafNode[0x8013]` on that leaf and an
+authenticated `0x647a` `server_kem_pk` for its notification server.
 
 ### Coexistence, anti-downgrade, and migration from v1
 
-1. **Pure-v2 groups (anti-downgrade):**
+1. **Strict v2-only groups and policy (anti-downgrade):**
    - If the group requires `marmot.member.account-identity-proof.v3` (`0x8011`,
      [#538](https://github.com/marmot-protocol/marmot/issues/538)) in `GroupContext`, or if a client enforces a PQ-only
-     local policy forbidding classical `secp256k1` proofs, clients MUST emit ONLY `marmot-push-v2` (`447`/`448`/`449`/
-     `446`) and MUST reject incoming `marmot-push-v1` gossip as advisory-invalid (preventing downgrade to classical
-     `kind 451` proofs or `secp256k1` `EncryptedToken`).
-   - Otherwise, once every non-blank leaf in the current canonical ratchet tree advertises `0xf2e3`, upgraded clients MUST
-     emit ONLY `marmot-push-v2` for new self-updates, snapshots, repair replies, and `kind 446` triggers, and owners of
-     previously shared `marmot-push-v1` records SHOULD send `marmot-push-v1` `kind 449` removals to retire their v1
-     records.
-2. **Mixed v1/v2 groups:**
-   - In a group that does not require `0x8011` (and outside a PQ-only local policy) where at least one non-blank leaf does
-     not advertise `0xf2e3`:
-     - Upgraded clients accept both `marmot-push-v2` and `marmot-push-v1` gossip in separate events and store them in
-       separate per-version namespaces.
+     local policy forbidding classical `secp256k1` proofs and tokens, clients MUST emit ONLY `marmot-push-v2`
+     (`447`/`448`/`449`/`446`) and MUST reject incoming `marmot-push-v1` gossip as advisory-invalid (preventing
+     downgrade to classical `kind 451` proofs or `secp256k1` `EncryptedToken`).
+2. **Coexistence groups:**
+   - In any group that does not require `0x8011` (and outside a PQ-only local policy):
+     - Upgraded clients accept both `marmot-push-v2` and `marmot-push-v1` gossip in separate events and store their
+       records and tombstones in separate per-version namespaces (never rejecting valid `marmot-push-v1` gossip solely
+       because leaves advertise `0xf2e3`).
      - An upgraded device with a valid `LeafNode[0x8013]` and authenticated server `server_kem_pk` publishes its own
-       `marmot-push-v2` record. When it also possesses a `secp256k1` account signer and the notification server supports
-       v1, it MAY additionally publish a `marmot-push-v1` record in a separate event so v1-only peers can still wake it
-       until they upgrade. If it later removes a dual-published token, it emits both v2 and v1 `kind 449` removals.
-     - **Outbound trigger preference:** When selecting tokens for outbound `kind 446` triggers, if a `(member_id_hex,
-       leaf_index, platform, server_pubkey_hex)` tuple has an eligible `marmot-push-v2` record, an upgraded sender MUST
-       select ONLY that `marmot-push-v2` record and MUST NOT send an additional `marmot-push-v1` trigger for the same
-       `(leaf, platform, server)`. Only leaves without an eligible `marmot-push-v2` record fall back to an eligible
-       `marmot-push-v1` trigger (sent in a separate `["v", "marmot-push-v1"]` rumor; v1 and v2 chunks are NEVER mixed
-       in one `kind 446` rumor).
+       `marmot-push-v2` record (`kind 447`). If the device lacks `LeafNode[0x8013]` (such as before its post-join
+       self-update completes) or its notification server has not yet published an authenticated `0x647a` `server_kem_pk`
+       — or if any non-blank leaf in the current canonical ratchet tree does not advertise `0xf2e3` — and the device
+       has a `secp256k1` account signer and v1 server support, it MAY also publish a `marmot-push-v1` record in a
+       separate event so peers can still wake it.
+     - Once every non-blank leaf in the current canonical ratchet tree advertises `0xf2e3` AND the owner has published an
+       eligible `marmot-push-v2` record for a `(platform, server_pubkey_hex)` pair, the owner SHOULD stop renewing its
+       `marmot-push-v1` record for that pair and send a `marmot-push-v1` `kind 449` removal to retire it. Whenever a
+       device deletes a dual-published token, it emits both v2 and v1 `kind 449` removals.
+     - For snapshots and repair, an upgraded client sends separate v2 (`"v": "marmot-push-v2"`) and v1
+       (`"v": "marmot-push-v1"`) events covering eligible held entries for each version, and answers an announce with
+       the matching `v`.
+     - **Outbound trigger preference:** When selecting tokens for outbound `kind 446` triggers, for each target
+       `(member_id_hex, leaf_index, platform, server_pubkey_hex)` an upgraded sender MUST select ONLY an eligible active
+       `marmot-push-v2` record if one exists, and MUST NOT also send a `marmot-push-v1` trigger for that same
+       `(leaf, platform, server)`. Only targets lacking an eligible `marmot-push-v2` record (such as an un-upgraded
+       leaf, a newly added leaf awaiting `LeafNode[0x8013]`, or a server without `0x647a`) fall back to an eligible
+       `marmot-push-v1` trigger, sent in a separate `["v", "marmot-push-v1"]` rumor. `marmot-push-v2` and
+       `marmot-push-v1` chunks are NEVER mixed in one `kind 446` rumor.
 3. **Notification server migration:** Notification servers deploying `marmot-push-v2` SHOULD operate dual-stack during
    transition, handling both `["v", "marmot-push-v2"]` triggers (`2,170`-byte `EncryptedTokenV2` chunks) and
    `["v", "marmot-push-v1"]` triggers (`1,084`-byte `EncryptedToken` chunks) until `marmot-push-v1` traffic retires.

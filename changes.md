@@ -40,13 +40,15 @@ Do:
 - Replace classical `kind 451` owner proofs in `marmot-push-v2` with RFC 9420 `SignWithLabel` (`"MarmotPushRecordV2"`)
   under the current leaf's MLS `signature_key` over canonical `PushSignedRecordV2` (binding `leaf_instance_id` and
   allowing 32-byte PQ account identities under `0x8011` `#538` without a secp256k1 point check), key v2 state by
-  `(member_id_hex, leaf_index, leaf_instance_id_hex, platform, server_pubkey_hex)`, verify entries against the current
-  canonical ratchet tree, retain absent-instance v2 entries inactive within the convergence withdrawal horizon before
-  deletion, and revalidate canonical eligibility before trigger selection.
-- Enforce pure-v2 anti-downgrade (reject `marmot-push-v1` in `0x8011` or PQ-only groups; emit only v2 once all leaves
-  advertise `0xf2e3`), prefer v2 over v1 per `(member_id, leaf_index, platform, server_pubkey)` in mixed groups without
-  mixing v1 and v2 chunks in one kind `446` trigger, and keep `marmot-push-v1` current-leaf validation hardened where
-  v1 remains active.
+  `(member_id_hex, leaf_index, leaf_instance_id_hex, leaf_sig_key_hash_hex, platform, server_pubkey_hex)`, verify entries
+  against the current canonical ratchet tree (including `L.signature_key` and `LeafNode[0x8013]`), retain departed v2
+  bindings inactive within the rollback horizon before deletion, and revalidate canonical eligibility before trigger
+  selection.
+- Enforce strict v2-only anti-downgrade (reject `marmot-push-v1` and emit only v2 in `0x8011` or PQ-only groups), apply
+  uniform coexistence in other groups (fall back to v1 when a leaf lacks `0xf2e3`, lacks `LeafNode[0x8013]`, or uses a
+  v1-only server; retire own v1 via `kind 449` once all leaves advertise `0xf2e3` and own v2 is published for that server),
+  prefer eligible v2 over v1 per `(member_id, leaf_index, platform, server_pubkey)` without mixing v1 and v2 chunks in one
+  kind `446` trigger, and keep `marmot-push-v1` current-leaf validation hardened where v1 remains active.
 
 ## 2026-12-06: Existing group ciphersuite upgrades via ReInit and resumption PSK
 

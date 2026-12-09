@@ -30,9 +30,6 @@ Marmot app components use MLS private-use component ids.
 | `0x8010`     | `marmot.group.reinit.v1`                        | [doc](../app-components/group-reinit-v1.md)                         |
 | `0x8013`     | `marmot.member.leaf-instance.v1`                | [doc](../app-components/leaf-instance-v1.md)                        |
 
-`0x8011` and `0x8012` are left unassigned here for parallel `account-identity-proof-v3` work in
-[#538](https://github.com/marmot-protocol/marmot/issues/538).
-
 `0x8013` is a draft optional, never-required `LeafNode` component carrying a per-membership random instance identifier
 ([../app-components/leaf-instance-v1.md](../app-components/leaf-instance-v1.md)).
 
@@ -121,9 +118,6 @@ extension bodies.
 `0xf2e1` is a capability marker too. A KeyPackage lists it in its LeafNode `capabilities.extensions` when its client
 can join from a ratchet tree reference ([../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md));
 it is never emitted as an extension body.
-
-`0xf2e2` is left unassigned here for parallel Welcome outer-envelope work in
-[#539](https://github.com/marmot-protocol/marmot/issues/539).
 
 `0xf2e3` is a draft capability marker for `marmot-push-v2`
 ([../features/push-notifications.md#push-v2-capability-and-version-negotiation](../features/push-notifications.md#push-v2-capability-and-version-negotiation)).
