@@ -179,7 +179,7 @@ Owners: [Welcome-bootstrap trust](protocol-core/joining.md#welcome-bootstrap-tru
 [Nostr Welcome outer envelope](transports/nostr.md#post-quantum-welcome-outer-envelope),
 [Welcome wrap key](app-components/nostr-welcome-wrap-key-v1.md), and
 [KeyPackage selection](foundation/key-packages.md#selection-and-lifecycle). A ratchet tree reference is authenticated
-by its delivery's sender on legacy `kind 444` and sibling Welcomes (and sits inside `X-Wing`-encrypted
+by its delivery's sender on legacy `kind 444` and sibling Welcomes (and sits inside `MLKEM768-X25519`-encrypted
 `MarmotPqWelcomeV1` without an outer sender signature on `kind 442`), not by the Welcome's author; anyone who holds a
 recipient's Welcome bytes can carry them under
 another reference. Deriving the blob encryption key from `MLS-Exporter` binds decryption to the Welcome's join secrets,

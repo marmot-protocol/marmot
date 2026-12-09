@@ -20,7 +20,7 @@ Pull request: [marmot#553](https://github.com/marmot-protocol/marmot/pull/553) (
 [app-components/nostr-welcome-wrap-key-v1.md](./app-components/nostr-welcome-wrap-key-v1.md). Changes
 [transports/nostr.md](./transports/nostr.md#post-quantum-welcome-outer-envelope),
 [foundation/registries.md](./foundation/registries.md#app-component-ids),
-[features/ratchet-tree-reference.md](./features/ratchet-tree-reference.md#privacy),
+[features/ratchet-tree-reference.md](./features/ratchet-tree-reference.md),
 [features/group-reinit.md](./features/group-reinit.md#delivery-and-post-join-continuity),
 [features/device-group.md](./features/device-group.md#upgrading-a-chat-group-with-linked-siblings-reinit), and
 [security-considerations.md](./security-considerations.md#sc-047).
@@ -44,7 +44,8 @@ Do:
   `MarmotPqWelcomePayloadV1` (`mls_welcome` and `RatchetTreeReferenceV1` when `has_ratchet_tree == 1`; wire-size
   accounting in [transports/nostr.md](./transports/nostr.md#wire-size-accounting)); omit `relays` tags (canonical group
   relays read solely from MLS-encrypted `GroupInfo` `0x8004`) and defer pre-Blossom outer inviter visibility to a future
-  envelope version.
+  envelope version; enforce a dedicated per-account and per-KeyPackage held-delivery sub-bound for identity-free
+  `kind 442` external ratchet-tree deliveries so they cannot evict sender-identified deliveries.
 - Enforce fail-closed anti-downgrade: senders MUST NOT silently fall back to legacy classical `kind 444` when a
   KeyPackage carries malformed/unsupported `0x8014` data or advertises `0x8014` without an entry (rejecting `kind 30443`
   candidates, and holding or aborting Phase-1 `ReInit` rather than omitting any surviving leaf); under the per-slot

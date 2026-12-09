@@ -550,10 +550,12 @@ KeyPackage's decoded `KeyPackage.extensions` and `LeafNode.app_components` for `
      MUST NOT select an older pre-`0x8014` candidate in slot `(author, kind 30443, d)` when it has observed a newer valid
      `0x8014`-bearing candidate in that slot, and MAY query multiple write-capable relays from the account's `kind
      10002` list to reduce single-relay withholding risk.
-   - If the slot's selected valid KeyPackage still genuinely omits `0x8014`, under default transitional policy the inviter
-     MAY deliver a legacy classical `kind 444` Welcome (including `relays`) for that non-`0x8014` KeyPackage only (never
-     downgrading sibling `0x8014` deliveries of the same Commit). Under a strict PQ-Welcome-required local policy, the
-     inviter MUST exclude non-`0x8014` KeyPackages before committing.
+   - If the selected valid KeyPackage (`kind 30443` slot or `kind 463` `ReInit` offer) still genuinely omits `0x8014`,
+     under default transitional policy the inviter MAY deliver a legacy classical `kind 444` Welcome (including `relays`)
+     for that non-`0x8014` KeyPackage only (never downgrading sibling `0x8014` deliveries of the same Commit). Under a
+     strict PQ-Welcome-required local policy, the inviter MUST exclude non-`0x8014` `kind 30443` KeyPackages before
+     committing, and for a non-`0x8014` `kind 463` `ReInit` offer MUST hold or abort Phase-1 `ReInit` rather than
+     omitting a surviving leaf.
 
 When retrying or repairing a `kind 442` (`MarmotPqWelcomeV1`) delivery for a given consumed KeyPackage, the sender
 constructs a fresh NIP-59 `kind 1059` (`E1`), fresh ephemeral `kind 13` (`E2`), fresh `kind 442` randomized `created_at`,
@@ -578,18 +580,24 @@ KeyPackages untouched so a valid `kind 442` delivery of the same Welcome can sti
   `kind 442`).
 - **Inline `64 KiB` threshold:** The largest raw `MLSMessage(mls_welcome)` fitting within `65,536` serialized `kind 1059`
   bytes is `~21.2 KB` (`~20.7 KiB`) for legacy `kind 444` vs `~16.4 KB` (`~16.0 KiB`) for `kind 442`
-  (`MarmotPqWelcomeV1`), above which `0xf2e1` external ratchet-tree delivery triggers automatically.
+  (`MarmotPqWelcomeV1`). Above this threshold, an inviter SHOULD use `0xf2e1` external ratchet-tree delivery when every
+  added KeyPackage advertises `0xf2e1`, and MUST stay inline when any added KeyPackage lacks `0xf2e1`
+  ([../features/ratchet-tree-reference.md#choosing-the-tree-source](../features/ratchet-tree-reference.md#choosing-the-tree-source)).
 
-Approximate serialized `kind 1059` event sizes for a single-invitee external-ratchet-tree (`0xf2e1`) Welcome across any
-group size in registered suites:
+Approximate serialized `kind 1059` event sizes for a single-invitee external-ratchet-tree (`0xf2e1`) Welcome in
+registered suites, independent of ratchet-tree member count and assuming a typical `~1 KB` `GroupContext` (modest group
+metadata, relay list, and admin list):
 
 | Group MLS ciphersuite | Legacy `kind 444` (`0x02`) | `kind 442` (`MarmotPqWelcomeV1`, `0x647a`) |
 | --- | ---: | ---: |
 | `0x0001` (classical MLS) | ~4.4 KB | **~7.2 KB** |
 | `0x0020` (`MLKEM768-X25519` + `ML-DSA-44`) | ~14.0 KB | **~19.5 KB** |
 
-Every single-invitee external-tree `kind 442` Welcome stays well below the `64 KiB` (`65,536`-byte) conservative relay
-threshold.
+With a typical `GroupContext`, single-invitee external-tree `kind 442` Welcomes stay well below the `64 KiB`
+(`65,536`-byte) conservative relay threshold regardless of group member count. Because an external-tree Welcome still
+carries `GroupInfo`, large `GroupContext` component state (such as a very large admin list) adds to every Welcome and
+remains subject to the same Welcome size limits as any other delivery
+([../features/ratchet-tree-reference.md#choosing-the-tree-source](../features/ratchet-tree-reference.md#choosing-the-tree-source)).
 
 ## Push notification delivery
 

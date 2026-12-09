@@ -212,7 +212,7 @@ A joiner fetches the blob only for a delivery it would otherwise process: the de
 validation and its reference is well formed; `available_until` has not passed, allowing a small clock skew; it names
 a KeyPackage this device holds; it is not from a sender the client refuses when an outer sender identity is present
 (legacy `kind 444` or sibling Welcomes; `kind 442` `MarmotPqWelcomeV1` uses an ephemeral `kind 13` seal so there is
-no outer inviter identity prior to `GroupInfo.signer` verification) and has not been declined; and a non-consuming
+no outer inviter identity before `GroupInfo.signer` verification) and has not been declined; and a non-consuming
 inspection of the Welcome — decrypting its `EncryptedGroupSecrets` and `GroupInfo` without mutating or deleting
 KeyPackage material — shows that the `GroupInfo` lacks the `ratchet_tree` extension and names a group id the client would
 accept (including feature link/invite checks such as sibling Welcome checks). During that inspection, the joiner derives
@@ -263,6 +263,12 @@ Welcome.
 A joiner MUST bound the deliveries it holds as unavailable, per account and per sender, the fetches it runs at once,
 the bytes it downloads and caches, its retries, and how long it holds a delivery whatever its `available_until`. A
 delivery a bound refuses is discarded without a validity claim, oldest first, with the KeyPackage untouched.
+
+For deliveries without an authenticated outer sender identity (`kind 442` `MarmotPqWelcomeV1`, whose ephemeral `kind 13`
+seal varies per delivery), no per-sender grouping applies before tree verification. A joiner MUST enforce a dedicated
+sub-bound on held identity-free deliveries (bounded per account and per target KeyPackage) separate from
+sender-identified deliveries, evicting oldest-first within that identity-free sub-bound so a flood of identity-free
+deliveries cannot evict held deliveries from identified senders.
 
 An inviter cannot observe a joiner's fetch, as it cannot observe Welcome processing.
 
