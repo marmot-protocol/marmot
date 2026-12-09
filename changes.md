@@ -48,7 +48,7 @@ Do:
 - Support both `hybrid_transition` (kind `490` `secp256k1` + Pure FIPS 204/205 PQ proof for `npub1...` accounts,
   docking with Nostr `kind 10203` / two-tier key-state events with mandatory `pop` verification and pre-compromise peer
   pinning, or `0x8012` carrying self-contained `PqAnchorRefV3.rotation_chain` links) and `pq_only` proofs in
-  `LeafNode[0x8011]`, enforce `0x8011` anti-downgrade, `two_tier_root_v1` root-epoch / same-leaf `delegation_seq` /
+  `LeafNode[0x8011]`, enforce `0x8011` anti-downgrade, `two_tier_root_v1` root-epoch / per-`delegated_key_id` and same-leaf `delegation_seq` /
   root-fork guards, and `marmot_pq_anchor_v1` floor preservation across reference changes, and isolate external
   key-state checks outside deterministic MLS Commit validation while alerting on both conflicting `Add` and
   `Update`/`UpdatePath` replacement leaves.

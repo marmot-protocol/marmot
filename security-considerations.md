@@ -2207,7 +2207,7 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 - **Mitigations:** Gate relaxing `is_valid_secp256k1_point` strictly behind `0x8011` `pq_only` capability negotiation
   and canonical minimal off-curve commitments ([Identity](foundation/identity.md#mls-credential-identity)), require
   both `kind 490` and PQ signatures in `hybrid_transition` with `0x8011` anti-downgrade, `two_tier_root_v1`
-  root-epoch/same-leaf-delegation/fork guards, and `marmot_pq_anchor_v1` epoch-floor preservation + self-contained
+  root-epoch/delegation/fork guards, and `marmot_pq_anchor_v1` epoch-floor preservation + self-contained
   `PqAnchorRefV3.rotation_chain` continuity ([Account proof v3](app-components/account-identity-proof-v3.md)), isolate
   external Nostr key-state and local pin verification to discovery/invite/join trust policy while keeping MLS Commit
   validation purely deterministic over MLS bytes (with high-severity alerts on both conflicting `Add` and `Update` /

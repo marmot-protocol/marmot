@@ -480,16 +480,27 @@ as a required component.
        introducing a `hybrid_transition` leaf for `A` MUST be rejected (`authorization_failed`).
      - If any current non-blank leaf of account `A` in the candidate parent state uses `two_tier_root_v1(3)`, let
        `E_max` be the highest `two_tier_root.root_epoch` across all current leaves of `A` in the candidate parent state:
-       - Any replacement or newly added leaf for `A` MUST also use `two_tier_root_v1(3)` with
-         `two_tier_root.root_epoch >= E_max`; any lower `root_epoch` or switch to another `PqIdentitySchemeV3` MUST be
-         rejected (`authorization_failed`).
-       - If any current leaf of `A` in the candidate parent state is at `two_tier_root.root_epoch == R`, any replacement
-         or newly added leaf for `A` at `root_epoch == R` MUST resolve to the identical active root key
-         `(active_alg, active_pk)` (rejecting same-epoch root forks as `authorization_failed`).
-       - For an in-place leaf replacement (`Update` / `UpdatePath`) whose `two_tier_root.root_epoch` equals the replaced
-         parent leaf's `root_epoch`, `two_tier_root.delegation_seq` MUST satisfy
-         `delegation_seq >= replaced_parent_leaf.delegation_seq` (preserving distinct sibling device sequence spaces at
-         the same `root_epoch` while preventing same-leaf delegation rollback; when
+       - Any replacement (`Update` / `UpdatePath`) or newly added (`Add`) leaf for `A` MUST also use
+         `two_tier_root_v1(3)` with `two_tier_root.root_epoch >= E_max`; any lower `root_epoch` or switch to another
+         `PqIdentitySchemeV3` MUST be rejected (`authorization_failed`).
+       - For any `root_epoch == R`, all current parent leaves and candidate replacement/added leaves of `A` at
+         `root_epoch == R` MUST resolve to the identical active root key `(active_alg, active_pk)` (rejecting same-epoch
+         root forks as `authorization_failed`).
+       - **Per-`(root_epoch, delegated_key_id)` delegation monotonicity (covering both `Add` and replacement):** For any
+         replacement (`Update` / `UpdatePath`) or newly added (`Add`) leaf of `A` with `root_epoch == R` and
+         `delegated_key_id == D`, let `S_max(A, R, D)` be the highest `two_tier_root.delegation_seq` across all current
+         non-blank parent leaves of `A` with `(R, D)` AND all replacement/added leaves of `A` in the same Commit with
+         `(R, D)`. Every replacement or newly added leaf of `A` at `(R, D)` MUST satisfy
+         `two_tier_root.delegation_seq >= S_max(A, R, D)` (rejecting stale delegations on either `Add` or replacement as
+         `authorization_failed` while preserving independent `delegation_seq` spaces for distinct sibling devices
+         `D2 != D` at the same `root_epoch`). Furthermore, any two leaves of `A` across the candidate parent and
+         resulting states sharing the identical `(R, D, delegation_seq)` MUST carry the identical
+         `(pq_proof.pq_sig_alg, pq_proof.pq_pubkey)` (rejecting hot-key equivocation at the same
+         `(root_epoch, delegated_key_id, delegation_seq)` as `authorization_failed`).
+       - **In-place leaf replacement monotonicity:** Additionally, for an in-place leaf replacement
+         (`Update` / `UpdatePath`) whose `two_tier_root.root_epoch` equals the replaced parent leaf's `root_epoch`,
+         `two_tier_root.delegation_seq` MUST satisfy `delegation_seq >= replaced_parent_leaf.delegation_seq` (preventing
+         in-place delegation downgrade even if `delegated_key_id` changes; when
          `root_epoch > replaced_parent_leaf.root_epoch`, any `delegation_seq >= 1` is valid).
   2. **`marmot_pq_anchor_v1` floor preservation and parent-chain continuity:**
      - If account `A` has any current non-blank leaf in the candidate parent state using `hybrid_transition` with
@@ -550,9 +561,9 @@ A client MUST reject a `KeyPackage`, proposed `LeafNode`, resulting group state,
    - the Commit drops `0x8011` from a parent `GroupContext` that required it -> `authorization_failed`;
    - any non-blank resulting member leaf lacks a valid `0x8011` entry when `0x8011` is required -> `invalid_encoding`;
    - any replacement (`Update` / `UpdatePath`) or newly added (`Add`) leaf violates the candidate-parent consistency rules
-     above (`pq_only` mode lock, `two_tier_root_v1` root-epoch / same-leaf `delegation_seq` / active-root equality checks,
-     `marmot_pq_anchor_v1` floor preservation across reference changes, or contiguous parent-to-child `rotation_chain`
-     verification) -> `authorization_failed` or `invalid_signature`.
+     above (`pq_only` mode lock, `two_tier_root_v1` root-epoch / per-`delegated_key_id` and same-leaf `delegation_seq` /
+     active-root and hot-key equality checks, `marmot_pq_anchor_v1` floor preservation across reference changes, or
+     contiguous parent-to-child `rotation_chain` verification) -> `authorization_failed` or `invalid_signature`.
 
 ## Nostr PQ key-state docking and fallback anchor verification
 
@@ -760,8 +771,9 @@ Verifiers MUST reject:
 5. a Commit removing `0x8011` from `GroupContext` `app_components`, or leaving neither `0x8009` nor `0x8011`;
 6. a `hybrid_transition` leaf added or updated for an account that already holds a `pq_only` leaf in the parent state;
 7. a `two_tier_root_v1` leaf rolling back `root_epoch` below a parent leaf of the same account, using a conflicting
-   active root at the same `root_epoch`, or rolling back `delegation_seq` on an in-place replacement at the same
-   `root_epoch`;
+   active root at the same `root_epoch`, adding or replacing a leaf with a lower `delegation_seq` for an active
+   `(root_epoch, delegated_key_id)` or a conflicting hot key at the same `(root_epoch, delegated_key_id, delegation_seq)`,
+   or rolling back `delegation_seq` on an in-place replacement at the same `root_epoch`;
 8. a `hybrid_transition` replacement or added leaf dropping `marmot_pq_anchor_v1` back to `none_or_external_keystate`,
    regressing `anchor_epoch` below a parent leaf, carrying non-empty `rotation_chain` at `anchor_epoch == 1`, or
    carrying a broken `AnchorRotationLinkV1` signature/hash;
