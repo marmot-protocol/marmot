@@ -15,7 +15,7 @@ The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlie
 
 ## 2026-12-09: Post-quantum account identity proofs v3 (`0x8011`), 32-byte PQ identities, and device-group PQ anchor (`0x8012`)
 
-For [#538](https://github.com/marmot-protocol/marmot/issues/538) (part of
+Pull request: [marmot#554](https://github.com/marmot-protocol/marmot/pull/554) ([#538](https://github.com/marmot-protocol/marmot/issues/538), part of
 [#413](https://github.com/marmot-protocol/marmot/issues/413)). Adds
 [app-components/account-identity-proof-v3.md](./app-components/account-identity-proof-v3.md) and
 [app-components/account-pq-anchor-v1.md](./app-components/account-pq-anchor-v1.md). Changes
