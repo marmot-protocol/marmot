@@ -369,6 +369,12 @@ which of the account's leaves belongs to which device:
 
 - [marmot.member.device-tag.v1](./device-tag-v1.md)
 
+The following LeafNode component is a draft. Active member leaves carry it so optional features such as
+[push notifications v2](../features/push-notifications.md) can bind records to a specific device membership lifetime
+across leaf index reuse:
+
+- [marmot.member.leaf-instance.v1](./leaf-instance-v1.md)
+
 The frozen [marmot.group.encrypted-media.v1](./group-encrypted-media-v1.md) component remains documented for legacy
 bytes but is not part of the current profile.
 
