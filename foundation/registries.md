@@ -28,6 +28,13 @@ Marmot app components use MLS private-use component ids.
 | `0x800e`     | `marmot.account.device-roster.v1`               | [doc](../app-components/device-roster-v1.md)                        |
 | `0x800f`     | `marmot.member.device-tag.v1`                   | [doc](../app-components/device-tag-v1.md)                           |
 | `0x8010`     | `marmot.group.reinit.v1`                        | [doc](../app-components/group-reinit-v1.md)                         |
+| `0x8013`     | `marmot.member.leaf-instance.v1`                | [doc](../app-components/leaf-instance-v1.md)                        |
+
+`0x8011` and `0x8012` are left unassigned here for parallel `account-identity-proof-v3` work in
+[#538](https://github.com/marmot-protocol/marmot/issues/538).
+
+`0x8013` is a draft optional, never-required `LeafNode` component carrying a per-membership random instance identifier
+([../app-components/leaf-instance-v1.md](../app-components/leaf-instance-v1.md)).
 
 `0x8006` is retired, still supported for existing groups. Clients no longer add it to new groups, but many existing
 groups require it, so clients keep supporting it as its
@@ -92,6 +99,7 @@ added to this table before emission on the wire.
 | `0xf2d2`       | `marmot.feature.agent_text_stream_quic.send.v1`    | [doc](../app-components/agent-text-stream-quic-v1.md)    |
 | `0xf2d4`       | `marmot.feature.agent_text_stream_quic.fanout.v1`  | [doc](../app-components/agent-text-stream-quic-v1.md)    |
 | `0xf2e1`       | `marmot.feature.ratchet_tree_reference.v1`      | [doc](../features/ratchet-tree-reference.md)                |
+| `0xf2e3`       | `marmot.feature.push_notifications.v2`          | [doc](../features/push-notifications.md#push-v2-capability-and-version-negotiation) |
 | `0xf2f1`       | `marmot.account-identity-proof.v1`              | [doc](./account-identity-proof-v1.md)                       |
 
 `0xf2d3` is intentionally unassigned and has no reserved meaning. A future use MUST claim it in this registry before
@@ -113,6 +121,14 @@ extension bodies.
 `0xf2e1` is a capability marker too. A KeyPackage lists it in its LeafNode `capabilities.extensions` when its client
 can join from a ratchet tree reference ([../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md));
 it is never emitted as an extension body.
+
+`0xf2e2` is left unassigned here for parallel Welcome outer-envelope work in
+[#539](https://github.com/marmot-protocol/marmot/issues/539).
+
+`0xf2e3` is a draft capability marker for `marmot-push-v2`
+([../features/push-notifications.md#push-v2-capability-and-version-negotiation](../features/push-notifications.md#push-v2-capability-and-version-negotiation)).
+A client supporting push v2 lists `0xf2e3` in `LeafNode.capabilities.extensions` on its KeyPackages and active group
+leaves; it carries no extension data and is never emitted as an extension body or required in `GroupContext`.
 
 `0xf2f1` is the superseded v1 account-identity-proof extension. It is not required or emitted by the current profile;
 component id `0x8009` replaces it. It remains registered so the legacy wire value is never reassigned.
@@ -142,7 +158,7 @@ defined in [../transports/nostr.md](../transports/nostr.md).
 | `448`   | Push token list response            | Marmot app payload                  | [push-notifications.md](../features/push-notifications.md) |
 | `449`   | Push token removal                  | Marmot app payload                  | [push-notifications.md](../features/push-notifications.md) |
 | `450`   | Account identity proof v2 event     | Local signing template, not relayed | [account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md) |
-| `451`   | Push owner proof event              | Local signing template, not relayed | [push-notifications.md](../features/push-notifications.md) |
+| `451`   | Push v1 owner proof event           | Local signing template, not relayed | [push-notifications.md](../features/push-notifications.md) |
 | `452`   | Device pairing request              | Rumor gift-wrapped to own account   | [device-pairing.md](../features/device-pairing.md)      |
 | `453`   | Device pairing answer               | Rumor gift-wrapped to own account   | [device-pairing.md](../features/device-pairing.md)      |
 | `454`   | Device pairing reveal               | Rumor gift-wrapped to own account   | [device-pairing.md](../features/device-pairing.md)      |
@@ -184,9 +200,10 @@ Kind `450` is the local signing event for the adopted account identity proof v2.
 component document and uses the envelope and validation rules in
 [authorization-proofs.md](./authorization-proofs.md).
 
-Kind `451` is the local signing event for current push token-record and removal owner proofs. Its two templates use
+Kind `451` is the local signing event for `marmot-push-v1` token-record and removal owner proofs. Its two templates use
 distinct `d` tags and are defined by [push-notifications.md](../features/push-notifications.md). Its signature-only
-carrier is feature-specific and does not use `MarmotAuthorizationProof`.
+carrier is feature-specific and does not use `MarmotAuthorizationProof`. `marmot-push-v2` (draft) signs push records
+with the owning device's MLS leaf signature key via `SignWithLabel` and requires no local Nostr signing event kind.
 
 Kinds `450` and `451` are local signing templates, not transport objects. Clients MUST NOT publish them to
 relays. Legacy-group verification of push signatures created with kind `450` does not change the current allocation:

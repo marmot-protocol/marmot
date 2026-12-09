@@ -60,6 +60,7 @@ app-components/
   account-identity-proof-v2.md
   device-tag-v1.md
   group-reinit-v1.md
+  leaf-instance-v1.md
 transports/
   README.md
   nostr.md
