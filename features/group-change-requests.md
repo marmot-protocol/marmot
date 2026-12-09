@@ -65,8 +65,8 @@ wrong types, and content longer than 65,536 UTF-8 bytes have no request/decision
 otherwise-valid MLS processing or create a group-state authorization check.
 
 Member order and insignificant whitespace carry no meaning, and receivers MUST NOT require a particular
-serialization. Decoded string values contain Unicode scalar values and are compared as decoded, never normalized or
-trimmed. The complete app-event id is calculated by the existing foundation rule over the exact content string, so it
+serialization. `v` is a JSON number written `1`; `1.0`, `1e0`, and every other spelling are wrong types. Decoded string
+values contain Unicode scalar values and are compared as decoded, never normalized or trimmed. The complete app-event id is calculated by the existing foundation rule over the exact content string, so it
 already identifies the exact bytes; `nonce` separates otherwise-identical intents.
 
 ### Request
@@ -189,11 +189,14 @@ attributed to their admins; the protocol does not select a winning explanation.
 When convergence withdraws a request, receipt, rejection, withdrawal, or its matching Commit, clients MUST recompute
 the projection and withdraw effects supported only by that input. Applied is not irreversible global finality.
 Receipt authorization and matching evidence MUST remain reproducible, or be recorded as a verdict bound to the
-request, receipt, Commit digest, and authenticated branch, for as long as their effects are retained. Pruning a parent
+request, receipt, Commit digest, and authenticated branch, for as long as the request is retained. Pruning a parent
 state MUST NOT revoke an established verdict; later branch withdrawal still invalidates its effect. Restart uses the
 same evidence and MUST NOT invent Applied or reopen a retained decision merely because a process restarted.
 
 Requests and decisions follow existing app-message expiry and retained-history limits, with no silent exemption.
+A decision can expire before its request, for example under a later, shorter timer. Its established verdict outlives
+its content: the request stays Applied, Withdrawn, or Rejected while it is retained and never returns to Pending or
+becomes approvable through that expiry. Only convergence withdrawal of a supporting input, as above, reopens it.
 Expired request content MUST NOT be revived for approval; the member can make a new request. Pruning evidence is an
 availability limit, not evidence of rejection or that a completed group change was undone. A timer change preserves
 every older message's pinned expiry and never performs a retroactive history purge.

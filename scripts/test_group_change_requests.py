@@ -176,6 +176,10 @@ class Fixtures(unittest.TestCase):
             value[field] = item
             with self.assertRaises(ValueError):
                 content_shape(canonical(value))
+        for spelling in ("1.0", "1e0", "1E0", "10e-1"):
+            raw = canonical(request()).replace('"v":1', '"v":' + spelling)
+            with self.assertRaises(ValueError, msg=spelling):
+                content_shape(raw)
 
     def test_duplicate_keys_are_invalid(self):
         for raw in ('{"v":1,"v":1}',

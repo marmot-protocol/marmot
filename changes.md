@@ -26,7 +26,8 @@ applied receipts. Existing admin authorization still governs group changes. Disp
 after matching its receipt to an accepted Commit. An invitation matches a Commit that adds one or more leaves, all
 belonging to the requested account, with devices selected under the KeyPackage rules. Ignore a rejection or withdrawal
 framed at an epoch before the request's source state. Parse `content` as ordinary JSON; member order and whitespace
-are not checked.
+are not checked, but `v` must be written `1`. Keep a request's established verdict after its decision expires; expiry
+alone never makes a decided request Pending again.
 
 ## 2026-12-09: Post-quantum Welcome outer envelopes via NIP-59 `kind 442` (`0x8014`)
 
