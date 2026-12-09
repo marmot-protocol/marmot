@@ -209,8 +209,10 @@ with a new Commit and blob.
 ## Fetching and verification
 
 A joiner fetches the blob only for a delivery it would otherwise process: the delivery passed transport or device-group
-authentication and its reference is well formed; `available_until` has not passed, allowing a small clock skew; it names
-a KeyPackage this device holds; it is not from a sender the client refuses and has not been declined; and a non-consuming
+validation and its reference is well formed; `available_until` has not passed, allowing a small clock skew; it names
+a KeyPackage this device holds; it is not from a sender the client refuses when an outer sender identity is present
+(legacy `kind 444` or sibling Welcomes; `kind 442` `MarmotPqWelcomeV1` uses an ephemeral `kind 13` seal so there is
+no outer inviter identity before `GroupInfo.signer` verification) and has not been declined; and a non-consuming
 inspection of the Welcome — decrypting its `EncryptedGroupSecrets` and `GroupInfo` without mutating or deleting
 KeyPackage material — shows that the `GroupInfo` lacks the `ratchet_tree` extension and names a group id the client would
 accept (including feature link/invite checks such as sibling Welcome checks). During that inspection, the joiner derives
@@ -262,16 +264,27 @@ A joiner MUST bound the deliveries it holds as unavailable, per account and per 
 the bytes it downloads and caches, its retries, and how long it holds a delivery whatever its `available_until`. A
 delivery a bound refuses is discarded without a validity claim, oldest first, with the KeyPackage untouched.
 
+For deliveries without an authenticated outer sender identity (`kind 442` `MarmotPqWelcomeV1`, whose ephemeral `kind 13`
+seal varies per delivery), no per-sender grouping applies before tree verification. A joiner MUST enforce a dedicated
+sub-bound on held identity-free deliveries (bounded per account and per target KeyPackage) separate from
+sender-identified deliveries, evicting oldest-first within that identity-free sub-bound so a flood of identity-free
+deliveries cannot evict held deliveries from identified senders.
+
 An inviter cannot observe a joiner's fetch, as it cannot observe Welcome processing.
 
 ## Privacy
 
 - The delivery carries the reference inside its encryption, and `tree_key` is derived exclusively inside MLS rather than
   carried in any outer delivery tag or struct. Nothing about the blob appears in an outer transport object.
-- **Post-quantum delivery-envelope boundary:** Under a post-quantum MLS ciphersuite, an adversary that records a Welcome
-  delivery and later breaks classical outer gift-wrap encryption recovers the reference metadata (`blob_sha256`,
-  `blob_size`, `available_until`, and `locators`) and can correlate the invitation with the Blossom fetch target, but
-  cannot derive `tree_key` or decrypt the stored ratchet tree without breaking the MLS Welcome's post-quantum KEM.
+- **Post-quantum delivery-envelope boundary:** Under a post-quantum MLS ciphersuite, an adversary that records a legacy
+  classical `kind 444` Welcome delivery and later breaks classical outer gift-wrap encryption recovers the reference
+  metadata (`blob_sha256`, `blob_size`, `available_until`, and `locators`) and can correlate the invitation with the
+  Blossom fetch target, but cannot derive `tree_key` or decrypt the stored ratchet tree without breaking the MLS
+  Welcome's post-quantum KEM. When the Nostr delivery uses `kind 442` (`MarmotPqWelcomeV1`, `0x8014`,
+  [../transports/nostr.md#post-quantum-welcome-outer-envelope](../transports/nostr.md#post-quantum-welcome-outer-envelope)),
+  the `ratchet_tree` reference metadata (`blob_sha256`, `blob_size`, `available_until`, `locators`) is also protected
+  against passive harvest-now-decrypt-later observers with per-KeyPackage forward secrecy matching `init_key`, while
+  `MLS-Exporter` `tree_key` remains the MLS-layer boundary for legacy classical `kind 444` Welcome deliveries.
 - A reference Welcome does not grow with the tree, so its delivery targets do not learn the group's size from it.
 - The blob host is a party an invitee contacts before joining. It learns the blob's padded size, which tracks the
   group's size closely, the upload's time and network origin, and each fetch's time and network origin. For a founding
@@ -280,10 +293,12 @@ An inviter cannot observe a joiner's fetch, as it cannot observe Welcome process
   one Commit fetch the same blob, so the host can link them, and repeated fetches link one device's retries. An
   operator that also runs the group's relays can correlate the upload and the fetches with the Commit and with later
   subscriptions to the group. The ephemeral key does not identify the inviter.
-- The fetch precedes GroupInfo signature verification, because the GroupInfo's signer leaf is in the tree. Anyone
-  holding a published KeyPackage can send a Welcome-shaped delivery and so make a client contact a host of the sender's
-  choosing and download up to its local limit, even for a Welcome that then fails. The fetch rules and bounds above
-  confine that to deliveries the client would otherwise process, to usable locators that name the declared hash. A
+- The fetch precedes GroupInfo signature verification, because the GroupInfo's signer leaf is in the tree; on `kind 442`
+  (`MarmotPqWelcomeV1`), `kind 13` uses an ephemeral key so there is also no outer inviter signature before fetching
+  (pre-Blossom inviter visibility is omitted in `MarmotPqWelcomeV1` v1 and deferred to a future envelope version).
+  Anyone holding a published KeyPackage can send a Welcome-shaped delivery and so make a client contact a host of the
+  sender's choosing and download up to its local limit, even for a Welcome that then fails. The fetch rules and bounds
+  above confine that to deliveries the client would otherwise process, to usable locators that name the declared hash. A
   client MAY wait to fetch until its user opens the invite.
 
 ## Interaction with other flows

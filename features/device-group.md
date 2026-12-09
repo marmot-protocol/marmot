@@ -313,7 +313,8 @@ A client implementing this feature MUST NOT add a device of its account to a cha
 published, in the founding Add or later; it adds a sibling only with a private KeyPackage under this contract
 (exception: existing-group `ReInit` under [group-reinit.md](./group-reinit.md) transfers every surviving leaf of `G_old`
 — including already-present linked siblings — uniformly via unpublished in-group `kind 463` KeyPackage offers and
-`kind 444` `i`-tag `Welcome` delivery, still never drawing published `kind 30443` slots).
+Nostr `ReInit` `Welcome` delivery (`kind 442` `delivery_kind = 2` for `0x8014` offers, or legacy `kind 444` `i`-tag),
+still never drawing published `kind 30443` slots).
 
 These sender requirements apply whenever a device adds a sibling to a chat with a private KeyPackage, including the
 founding Add ([Creating a chat](#creating-a-chat)), a later post-link Add
@@ -586,9 +587,10 @@ An existing `0x0001` device group upgrades through fresh pairing and relocation 
 When upgrading a non-device chat group (`G_old`) under [../protocol-core/reinit.md](../protocol-core/reinit.md) and
 [group-reinit.md](./group-reinit.md):
 
-1. **Uniform in-group `kind 462` / `kind 463` / `kind 444` `i`-tag flow for all leaves:** every surviving linked sibling
+1. **Uniform in-group `kind 462` / `kind 463` / Nostr `ReInit` `Welcome` flow for all leaves:** every surviving linked sibling
    holding a leaf in `chat G_old` uses the exact same `kind 462` request, `kind 463` unpublished single-use KeyPackage
-   offer (with `LeafNode[0x8010]` `ReInitLeafProofV1`), and `kind 444` `i`-tag `Welcome` flow as external-account
+   offer (with `LeafNode[0x8010]` `ReInitLeafProofV1`), and Nostr `ReInit` `Welcome` flow (`kind 442` `delivery_kind = 2`
+   for `0x8014` offers, or legacy `kind 444` `i`-tag) as external-account
    leaves ([group-reinit.md](./group-reinit.md)). `primary_creator` MUST NOT draw from public `kind 30443` slots
    (`derive_suite_slot`) for any leaf in `ReInit` and MUST NOT use `kind 460` / `kind 461` sibling transfer to construct
    Epoch 1 of `G_new`.
@@ -596,7 +598,8 @@ When upgrading a non-device chat group (`G_old`) under [../protocol-core/reinit.
    and `chat G_old` holds an own-account leaf reading as a `removed` or unlinked slot, that leaf MUST be removed (or
    linked) on `chat G_old` before initiating `ReInit`.
 3. **Auto-accept in `G_new` Epoch 1 and normal sibling adds in Epoch `>= 2`:** a non-creator linked sibling holding a
-   surviving leaf in `chat G_old` receives its Epoch-1 `G_new` `Welcome` via `kind 444` (`i` tag), auto-accepts it once
+   surviving leaf in `chat G_old` receives its Epoch-1 `G_new` `Welcome` via Nostr `ReInit` delivery (`kind 442`
+   `delivery_kind = 2` for `0x8014` offers, or legacy `kind 444` `i`-tag), auto-accepts it once
    validated against `ReInitInfo` ([group-reinit.md](./group-reinit.md)), strips `LeafNode[0x8010]` on its first Epoch
    `>= 2` self-update, and writes its `0x800f` tag in `chat G_new` under
    [Producing tags](../app-components/device-tag-v1.md#producing-tags). Later sibling additions to `chat G_new` at Epoch
@@ -1704,7 +1707,7 @@ roster defines them
   carries only the `EncryptedGroupSecrets` entry for `key_package_ref` and its `GroupInfo` omits `ratchet_tree`.
 - `relays` lists, in order, where the new member SHOULD fetch the chat's group messages, as the active transport
   binding names them: one to 16 entries, none repeated. On Nostr each entry is a relay URL under the relay URL profile
-  ([../transports/nostr.md](../transports/nostr.md), "Relay URL profile"), as in a kind `444` rumor's `relays` tag. The
+  ([../transports/nostr.md](../transports/nostr.md), "Relay URL profile"), as in a legacy kind `444` rumor's `relays` tag. The
   list is a fetch hint, not group state: the chat's routing component inside the Welcome stays authoritative.
 
 ### Sending a sibling Welcome
@@ -1812,8 +1815,8 @@ other group. It drops one unless:
 A device that passes these checks joins through the receiving flow of
 [../protocol-core/joining.md](../protocol-core/joining.md), with the sibling Welcome as the delivery. A device MUST
 reject any `kind 461` sibling Welcome whose `GroupSecrets` carries a `resumption` PSK (`usage = reinit`), leaving its
-private `KeyPackage` and `init_key` intact, because Epoch-1 `ReInit` Welcomes travel uniformly via `kind 444` (`i` tag)
-under [group-reinit.md](./group-reinit.md). Otherwise, when the sibling Welcome joins a group at Epoch `>= 2` whose
+private `KeyPackage` and `init_key` intact, because Epoch-1 `ReInit` Welcomes travel uniformly over Nostr (`kind 442`
+`delivery_kind = 2` for `0x8014` offers, or legacy `kind 444` `i`-tag) under [group-reinit.md](./group-reinit.md). Otherwise, when the sibling Welcome joins a group at Epoch `>= 2` whose
 `group_id` or `0x8010` origin matches a locally held `G_old`:
 - if `G_old` is in `PendingPublish`, `Merging`, or `Recovering` with an unsettled `ReInit` candidate claiming
   `group_id` or `0x8010.old_group_id == G_old`, defer the sibling Welcome until `G_old` settles;

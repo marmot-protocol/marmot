@@ -30,12 +30,18 @@ Marmot app components use MLS private-use component ids.
 | `0x8010`     | `marmot.group.reinit.v1`                        | [doc](../app-components/group-reinit-v1.md)                         |
 | `0x8011`     | `marmot.member.account-identity-proof.v3`       | [doc](../app-components/account-identity-proof-v3.md)               |
 | `0x8013`     | `marmot.member.leaf-instance.v1`                | [doc](../app-components/leaf-instance-v1.md)                        |
+| `0x8014`     | `marmot.transport.nostr.welcome-wrap-key.v1`    | [doc](../app-components/nostr-welcome-wrap-key-v1.md)               |
 
 `0x8011` is a draft required-capable `LeafNode` component binding the account's `secp256k1` Nostr identity and an
 account-level `ML-DSA-44` key to the leaf signature key
 ([../app-components/account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md)). `0x8013` is a draft
 optional, never-required `LeafNode` component carrying a per-membership random instance identifier
 ([../app-components/leaf-instance-v1.md](../app-components/leaf-instance-v1.md)).
+
+`0x8014` is a draft optional, never-required `KeyPackage` component carrying a per-KeyPackage `MLKEM768-X25519`
+([draft-ietf-hpke-pq](https://datatracker.ietf.org/doc/html/draft-ietf-hpke-pq)) encapsulation key for `kind 442`
+post-quantum Welcome rumors (`MarmotPqWelcomeV1`) carried inside standard NIP-59 `kind 1059` gift wraps
+([../app-components/nostr-welcome-wrap-key-v1.md](../app-components/nostr-welcome-wrap-key-v1.md)).
 
 `0x8006` is retired, still supported for existing groups. Clients no longer add it to new groups, but many existing
 groups require it, so clients keep supporting it as its
@@ -149,6 +155,7 @@ defined in [../transports/nostr.md](../transports/nostr.md).
 | Kind    | Name                                | Layer                               | Document                                                |
 | ------- | ----------------------------------- | ----------------------------------- | ------------------------------------------------------- |
 | `9`     | Default chat message                | Marmot app payload                  | [application-messages.md](application-messages.md)      |
+| `442`   | Marmot post-quantum welcome rumor   | Nostr welcome transport             | [nostr.md](../transports/nostr.md)                      |
 | `444`   | Marmot welcome rumor                | Nostr welcome transport             | [nostr.md](../transports/nostr.md)                      |
 | `445`   | Marmot group message                | Nostr group transport               | [nostr.md](../transports/nostr.md)                      |
 | `446`   | Push notification rumor             | Push notification transport         | [nostr.md](../transports/nostr.md)                      |
@@ -185,6 +192,11 @@ defined in [../transports/nostr.md](../transports/nostr.md).
 | `1985`  | Report dismissal labels (NIP-32)    | Marmot app payload                  | [content-moderation.md](../features/content-moderation.md#dismissal-labels-kind-1985) |
 | `4891`  | Admin content deletion v1           | Marmot app payload                  | [content-moderation.md](../features/content-moderation.md#admin-deletion-kind-4891) |
 | `30443` | Marmot KeyPackage event             | Nostr KeyPackage publication        | [nostr.md](../transports/nostr.md)                      |
+
+Kinds `442` and `444` are unsigned rumors carried solely inside NIP-59 `kind 13` seals and `kind 1059` gift wraps (never
+published directly to relays): kind `442` carries `MarmotPqWelcomeV1` for `0x8014` KeyPackages under an ephemeral
+`kind 13` seal, while kind `444` remains the legacy classical Welcome rumor for pre-`0x8014` KeyPackages and inviters
+([../transports/nostr.md](../transports/nostr.md#welcome-delivery)).
 
 Kind `4891` is allocated by Marmot for admin deletion inside MLS app payloads.
 

@@ -62,6 +62,7 @@ app-components/
   group-reinit-v1.md
   account-identity-proof-v3.md
   leaf-instance-v1.md
+  nostr-welcome-wrap-key-v1.md
 transports/
   README.md
   nostr.md

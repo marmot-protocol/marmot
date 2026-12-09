@@ -380,6 +380,13 @@ The following LeafNode component is a draft. Member leaves carry it alongside or
 
 - [marmot.member.account-identity-proof.v3](./account-identity-proof-v3.md)
 
+The following KeyPackage component is a draft. Nostr KeyPackages and unpublished `ReInit` offers carry it so inviters
+can encrypt `kind 442` post-quantum Welcome rumors (`MarmotPqWelcomeV1`) inside standard NIP-59 `kind 1059` gift
+wraps against harvest-now-decrypt-later metadata disclosure without external key-discovery events or hijacking
+`kind 1059` NIP-44 framing:
+
+- [marmot.transport.nostr.welcome-wrap-key.v1](./nostr-welcome-wrap-key-v1.md)
+
 The frozen [marmot.group.encrypted-media.v1](./group-encrypted-media-v1.md) component remains documented for legacy
 bytes but is not part of the current profile.
 
