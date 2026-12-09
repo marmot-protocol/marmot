@@ -13,6 +13,43 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2026-12-09: Push Notifications v2 (marmot-push-v2) with hybrid KEM, MLS leaf proofs, and leaf-instance binding (draft)
+
+Pull request: [marmot#555](https://github.com/marmot-protocol/marmot/pull/555)
+([#540](https://github.com/marmot-protocol/marmot/issues/540), related
+[#460](https://github.com/marmot-protocol/marmot/issues/460), part of
+[#413](https://github.com/marmot-protocol/marmot/issues/413)). Adds
+[app-components/leaf-instance-v1.md](./app-components/leaf-instance-v1.md). Changes
+[features/push-notifications.md](./features/push-notifications.md),
+[foundation/registries.md](./foundation/registries.md), and
+[security-considerations.md](./security-considerations.md#sc-085).
+
+Do:
+
+- Register optional never-required `LeafNode` component `0x8013` (`marmot.member.leaf-instance.v1`) and capability
+  extension marker `0xf2e3` (`marmot.feature.push_notifications.v2`), advertising `0xf2e3` in
+  `LeafNode.capabilities.extensions` and `0x8013` in `LeafNode` `app_components` support lists without requiring either
+  in `GroupContext`.
+- Generate a fresh non-zero 32-byte `instance_id` in `LeafNode[0x8013]` on group founding (or post-join self-update
+  after `Welcome` / existing-leaf upgrade), omit `0x8013` from all `KeyPackage`s, preserve `instance_id` across
+  ordinary `Update`/`UpdatePath` commits, and never reuse it across groups, `ReInit`, or removal/re-addition.
+- Upgrade inner token encryption in `marmot-push-v2` to `2,170`-byte `EncryptedTokenV2` using RFC 9180 HPKE Base Mode
+  with `MLKEM768-X25519` (`0x647a`) / `HKDF-SHA384` (`0x0002`) / `ChaCha20Poly1305` (`0x0003`) to an authenticated
+  server KEM key (`server_key_id[8]`, 62-byte `info`), and process `["v", "marmot-push-v2"]` kind `446` triggers in
+  `1..32` `2,170`-byte chunks (`2,170..69,440` decoded bytes, at least one CSPRNG padding chunk, `(v, SHA-256)` dedup).
+- Replace classical `kind 451` owner proofs in `marmot-push-v2` with RFC 9420 `SignWithLabel` (`"MarmotPushRecordV2"`)
+  under the current leaf's MLS `signature_key` over canonical `PushSignedRecordV2` (binding `leaf_instance_id` and
+  allowing 32-byte PQ account identities under `0x8011` `#538` without a secp256k1 point check), key v2 state by
+  `(member_id_hex, leaf_index, leaf_instance_id_hex, leaf_sig_key_hash_hex, platform, server_pubkey_hex)`, verify entries
+  against the current canonical ratchet tree (including `L.signature_key` and `LeafNode[0x8013]`), retain departed v2
+  bindings inactive within the rollback horizon before deletion, and revalidate canonical eligibility before trigger
+  selection.
+- Enforce strict v2-only anti-downgrade (reject `marmot-push-v1` and emit only v2 in `0x8011` or PQ-only groups), apply
+  uniform coexistence in other groups (fall back to v1 when a leaf lacks `0xf2e3`, lacks `LeafNode[0x8013]`, or uses a
+  v1-only server; retire own v1 via `kind 449` once all leaves advertise `0xf2e3` and own v2 is published for that server),
+  prefer eligible v2 over v1 per `(member_id, leaf_index, platform, server_pubkey)` without mixing v1 and v2 chunks in one
+  kind `446` trigger, and keep `marmot-push-v1` current-leaf validation hardened where v1 remains active.
+
 ## 2026-12-06: Existing group ciphersuite upgrades via ReInit and resumption PSK
 
 Pull request: [marmot#546](https://github.com/marmot-protocol/marmot/pull/546) ([#537](https://github.com/marmot-protocol/marmot/issues/537), part of
