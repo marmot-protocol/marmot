@@ -8,12 +8,13 @@ group state by itself. Requests and decisions are visible to group members, not 
 
 ## Surfaces and terminology
 
-This feature owns kind `495` inner app events and their request/decision semantics. It uses the existing
-[application payload contract](../foundation/application-messages.md), [admin policy](../app-components/admin-policy-v1.md),
-[component updates](../app-components/README.md#groupcontext-update-processing), [KeyPackages](../foundation/key-packages.md),
-[Welcome flow](../protocol-core/joining.md), [convergence](../protocol-core/convergence.md),
-[durability](../protocol-core/durability.md), and [retention](../app-components/message-retention-v1.md).
-It adds no MLS proposal type, persistent component, transport, or change to existing authorization.
+This feature owns kind `495` inner app events and their request/decision semantics. It uses the existing [application
+payload contract](../foundation/application-messages.md), [admin policy](../app-components/admin-policy-v1.md),
+[component updates](../app-components/README.md#groupcontext-update-processing),
+[KeyPackages](../foundation/key-packages.md), [Welcome flow](../protocol-core/joining.md),
+[convergence](../protocol-core/convergence.md), [durability](../protocol-core/durability.md), and
+[retention](../app-components/message-retention-v1.md). It adds no MLS proposal type, persistent component, transport,
+or change to existing authorization.
 
 - **Requester:** the current member suggesting the change; the MLS-authenticated app-event author.
 - **Requested account:** the person to invite, distinct from the requester.
@@ -64,19 +65,20 @@ with the exact members below; invalid JSON, unknown members, duplicate keys, uns
 wrong types, and content longer than 65,536 UTF-8 bytes have no request/decision effect. This does not reject
 otherwise-valid MLS processing or create a group-state authorization check.
 
-Member order and insignificant whitespace carry no meaning, and receivers MUST NOT require a particular
-serialization. `v` is a JSON number written `1`; `1.0`, `1e0`, and every other spelling are wrong types. Decoded string
-values contain Unicode scalar values and are compared as decoded, never normalized or trimmed. The complete app-event id is calculated by the existing foundation rule over the exact content string, so it
-already identifies the exact bytes; `nonce` separates otherwise-identical intents.
+Member order and insignificant whitespace carry no meaning, and receivers MUST NOT require a particular serialization.
+`v` is a JSON number written `1`; `1.0`, `1e0`, and every other spelling are wrong types. Decoded string values contain
+Unicode scalar values and are compared as decoded, never normalized or trimmed. The complete app-event id is calculated
+by the existing foundation rule over the exact content string, so it already identifies the exact bytes; `nonce`
+separates otherwise-identical intents.
 
 ### Request
 
-Exact members: `v` (integer `1`), `action` (`"request"`), `nonce`, `operation`, and `data`.
-`nonce` is 32 cryptographically random bytes represented by 64 lowercase hex characters. A fresh intent gets a fresh
-nonce, including an otherwise-identical submission in the same second. A transport retry republishes the original signed transport event carrying the same MLS message. A producer MUST NOT
-re-encrypt a request into another MLS message, even if the inner app-event bytes would be identical. If the original
-publication can no longer be retried, a new submission uses a fresh nonce. Editing a request also creates a new
-request and withdraws the old one when possible.
+Exact members: `v` (integer `1`), `action` (`"request"`), `nonce`, `operation`, and `data`. `nonce` is 32
+cryptographically random bytes represented by 64 lowercase hex characters. A fresh intent gets a fresh nonce, including
+an otherwise-identical submission in the same second. A transport retry republishes the original signed transport event
+carrying the same MLS message. A producer MUST NOT re-encrypt a request into another MLS message, even if the inner
+app-event bytes would be identical. If the original publication can no longer be retried, a new submission uses a fresh
+nonce. Editing a request also creates a new request and withdraws the old one when possible.
 
 | Operation | Exact `data` members | Values and existing owner |
 | --- | --- | --- |
@@ -176,10 +178,11 @@ For retained requests, supported clients MUST derive the same status from the sa
 4. Otherwise Pending; an unresolved receipt is separately indicated and never interpreted as Applied.
 
 Local Stale, Already a member, Unable to check eligibility, and Waiting for an admin explain why an otherwise Pending
-request is not currently actionable. They do not synthesize decisions. Only a Pending request can be offered for approval. Before staging a Commit, the admin MUST confirm that the request
-is still Pending and actionable, then recheck current authority, requester membership, expected values, and invitation
-eligibility. If a setting later returns to its original value, a retained Applied request remains closed while its
-matching Commit is selected. Admins may act independently outside a request.
+request is not currently actionable. They do not synthesize decisions. Only a Pending request can be offered for
+approval. Before staging a Commit, the admin MUST confirm that the request is still Pending and actionable, then recheck
+current authority, requester membership, expected values, and invitation eligibility. If a setting later returns to its
+original value, a retained Applied request remains closed while its matching Commit is selected. Admins may act
+independently outside a request.
 
 Simultaneous admin actions follow existing convergence. Neither receipt timestamps nor first arrival choose group
 state. An in-flight authorized Commit can race rejection or withdrawal; a verified Applied result wins over either,
@@ -188,8 +191,9 @@ attributed to their admins; the protocol does not select a winning explanation.
 
 When convergence withdraws a request, receipt, rejection, withdrawal, or its matching Commit, clients MUST recompute
 the projection and withdraw effects supported only by that input. Applied is not irreversible global finality.
-Receipt authorization and matching evidence MUST remain reproducible, or be recorded as a verdict bound to the
-request, receipt, Commit digest, and authenticated branch, for as long as the request is retained. Pruning a parent
+Receipt authorization and matching evidence, and the authorization of each counted rejection and withdrawal, MUST
+remain reproducible, or be recorded as a verdict bound to the request, the decision, any Commit digest, and the
+authenticated branch, for as long as the request is retained. Pruning a parent
 state MUST NOT revoke an established verdict; later branch withdrawal still invalidates its effect. Restart uses the
 same evidence and MUST NOT invent Applied or reopen a retained decision merely because a process restarted.
 
