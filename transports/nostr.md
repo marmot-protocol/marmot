@@ -418,10 +418,11 @@ characters for 32-byte `SHA-256` suites such as `0x0001`, or `96` hex characters
 Receivers MUST accept variable `Nh`-byte `KeyPackageRef` lengths rather than rejecting references longer than 32 bytes
 and MUST verify the decoded `i` tag bytes against the decoded `KeyPackageRef`.
 
-The `app_components` tag MUST include the value `0x8009` for `marmot.member.account-identity-proof.v2`. Receivers MUST
-still validate the decoded KeyPackage LeafNode's support list and proof data; the transport tag is only an
-advertisement and fetch filter. The current profile does not require legacy extension type `0xf2f1` in
-`mls_extensions`.
+The `app_components` tag MUST include `0x8009` (`marmot.member.account-identity-proof.v2`), `0x8011`
+(`marmot.member.account-identity-proof.v3`), or both (`0x8009` and `0x8011` for `v3`-capable classical accounts; `0x8011`
+without `0x8009` for native 32-byte post-quantum accounts). Receivers MUST still validate the decoded KeyPackage
+LeafNode's support list and proof data; the transport tag is only an advertisement and fetch filter. The current profile
+does not require legacy extension type `0xf2f1` in `mls_extensions`.
 
 KeyPackage publication is account transport. It helps other users find fresh KeyPackages. It does not create group
 state.

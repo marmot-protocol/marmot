@@ -373,13 +373,21 @@ The frozen [marmot.group.encrypted-media.v1](./group-encrypted-media-v1.md) comp
 bytes but is not part of the current profile.
 
 Every Marmot leaf uses the adopted
-[marmot.member.account-identity-proof.v2](./account-identity-proof-v2.md) LeafNode component.
+[marmot.member.account-identity-proof.v2](./account-identity-proof-v2.md) (`0x8009`) or the draft post-quantum
+[marmot.member.account-identity-proof.v3](./account-identity-proof-v3.md) (`0x8011`) LeafNode component.
+
+The following GroupContext component is a draft for post-quantum (`cipher_suite != 0x0001`) device groups, syncing an
+account's authoritative post-quantum anchor key across linked devices as a fallback when no external Nostr PQ key-state
+event is used:
+
+- [marmot.account.pq-anchor.v1](./account-pq-anchor-v1.md)
 
 ## Resolved Direction
 
 - Marmot component ids stay in the private-use range for the foreseeable future.
 - Marmot component major versions are represented by component ids.
-- `marmot.group.admin-policy.v1` and the LeafNode component `marmot.member.account-identity-proof.v2` are required for
+- `marmot.group.admin-policy.v1` and at least one account identity proof component (`0x8009`
+  `marmot.member.account-identity-proof.v2` or `0x8011` `marmot.member.account-identity-proof.v3`) are required for
   every Marmot group. Other Marmot core components are optional unless a group profile, transport, or feature requires
   them.
 - `marmot.group.blossom.image.v1` is Blossom-specific. Other image-reference models SHOULD use separate components.

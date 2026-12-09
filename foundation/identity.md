@@ -4,10 +4,14 @@ Status: adopted.
 
 Security context: [protocol threat model](../security-considerations.md#actors-and-trust-boundaries).
 
-Marmot account identity is a Nostr public key.
+Marmot account identity is a 32-byte Nostr-compatible account identifier.
 
-The protocol identity is the raw 32-byte x-only secp256k1 public key. Human formats such as `npub` are presentation
-formats and do not appear in Marmot protocol bytes unless a document says so.
+The protocol identity takes one of two 32-byte binary forms:
+
+- **Classical Nostr account identity:** the raw 32-byte x-only `secp256k1` public key (`is_valid_secp256k1_point(identity) == true`; presented in human formats as `npub1...`).
+- **Native 32-byte post-quantum account identity (capability-gated):** a raw 32-byte `SHA-256` cryptographic commitment to a post-quantum account identity key or genesis root (never all-zero `0x00 * 32`), valid only when negotiated under `marmot.member.account-identity-proof.v3` (`0x8011`) `pq_only` mode (presented in human formats with post-quantum or NIP-defined Bech32 prefixes such as `nid1...`, `npq1...`, or off-curve `npub1...`).
+
+Human presentation formats such as `npub1...`, `nid1...`, or `npq1...` do not appear in Marmot protocol bytes unless a document says so.
 
 ## Accounts and members
 
@@ -39,25 +43,47 @@ publication slots").
 
 Marmot uses the MLS credential identity to carry the Marmot account identity.
 
-For a Marmot member leaf:
+For every Marmot member leaf:
 
-- the credential identity is exactly 32 bytes;
-- those bytes are the member account's Nostr public key;
-- clients MUST reject credentials whose identity is not a valid x-only secp256k1 public key.
+- the `BasicCredential.identity` is exactly 32 bytes;
+- those bytes are the member account's 32-byte protocol identity;
+- clients MUST reject all-zero (`0x00 * 32`) identities unconditionally.
+
+Relaxing the classical `is_valid_secp256k1_point` check is strictly gated behind `marmot.member.account-identity-proof.v3`
+(`0x8011`) capability negotiation and proof-mode validation:
+
+- Whenever `0x8011` is **not** negotiated (including every `0x8009`-only KeyPackage and every group whose `GroupContext`
+  `app_components` requires `0x8009`), AND for every `0x8011` KeyPackage or member leaf using `hybrid_transition` mode,
+  clients MUST enforce `is_valid_secp256k1_point(BasicCredential.identity) == true` and reject non-point bytes.
+- ONLY for a KeyPackage carrying a valid `LeafNode[0x8011]` in `pq_only` mode, or a member leaf in a group whose
+  `GroupContext` `app_components` requires `0x8011` and does **not** require `0x8009` and whose `LeafNode[0x8011]` uses
+  `pq_only` mode, clients MUST skip `is_valid_secp256k1_point` and instead require that `BasicCredential.identity` is
+  non-zero and equals the exact 32-byte cryptographic commitment defined by its registered `PqIdentitySchemeV3` in
+  [../app-components/account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md).
+- Clients MUST NOT accept a non-`secp256k1` credential identity in any `0x8009`-required group or without a valid
+  `LeafNode[0x8011]` `pq_only` proof.
 
 The MLS signature key for a leaf is not the Marmot account identity. It proves the MLS leaf. The credential identity
 says which Marmot account that leaf belongs to.
 
 ## Account identity proof
 
-Every Marmot member LeafNode MUST carry `marmot.member.account-identity-proof.v2`, a LeafNode application component
-that proves the account named by the `BasicCredential` authorized the leaf's MLS signature public key.
+Every Marmot member LeafNode MUST prove that the account named by its `BasicCredential` authorized the leaf's MLS
+signature public key using one or both registered LeafNode account-identity-proof components:
 
-Clients MUST reject a member leaf or KeyPackage if the proof is missing, malformed, does not match the credential
-identity, does not match the MLS leaf signature key, or does not verify under the account identity.
+- adopted classical `marmot.member.account-identity-proof.v2` (`0x8009`), defined in
+  [../app-components/account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md); and
+- draft post-quantum/hybrid `marmot.member.account-identity-proof.v3` (`0x8011`), defined in
+  [../app-components/account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md).
 
-The component bytes, local Nostr signing event, capability rules, and validation requirements are defined in
-[../app-components/account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md).
+As a lifetime group invariant, every Marmot `GroupContext` MUST require at least one of `{0x8009, 0x8011}` in its
+`app_components` required-component list, and every member leaf MUST advertise and carry a valid proof entry for every
+proof component required by the group. Once a `GroupContext` requires `0x8011`, it MUST NOT remove `0x8011` in any
+subsequent epoch or `ReInit` successor group.
+
+Clients MUST reject a member leaf or KeyPackage if a required proof is missing, malformed, does not match the credential
+identity, does not match the MLS leaf signature key, or does not verify under the account identity's required classical
+or post-quantum rules.
 
 ## KeyPackages
 

@@ -68,8 +68,9 @@ message-kind document and MUST name the exact bytes carried inside MLS.
 ## Receiver authentication
 
 After structural decoding, a receiver MUST decode the inner event's `pubkey` from exactly 64 lowercase hexadecimal
-characters to a raw 32-byte x-only public key and compare those bytes with the Marmot account identity authenticated by
-the MLS sender leaf for that application message. If decoding fails or the bytes are not equal, the receiver MUST drop
+characters to a raw 32-byte Marmot account identity ([identity.md](./identity.md)) and compare those bytes with the
+Marmot account identity authenticated by the MLS sender leaf for that application message. If decoding fails or the bytes
+are not equal, the receiver MUST drop
 the Marmot app payload and MUST NOT render or deliver it to the application. The mismatch does not alter canonical group
 state or roll back other authenticated MLS processing.
 

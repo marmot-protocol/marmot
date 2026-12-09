@@ -95,8 +95,10 @@ Every Marmot KeyPackage and every current Marmot member LeafNode MUST:
 - advertise component id `0x8009` in its LeafNode `app_components` support list; and
 - contain exactly one `0x8009` component data entry in that LeafNode's `app_data_dictionary`.
 
-Every Marmot GroupContext MUST require component id `0x8009` in its `app_components` required-component list. A support
-list entry does not substitute for the required proof data entry.
+Every Marmot GroupContext MUST require component id `0x8009` in its `app_components` required-component list unless the
+group instead requires `marmot.member.account-identity-proof.v3` (`0x8011`,
+[account-identity-proof-v3.md](./account-identity-proof-v3.md)) without `0x8009`. A support list entry does not
+substitute for the required proof data entry.
 
 ## Lifecycle, authorization, and removal
 
@@ -129,8 +131,9 @@ A client MUST reject a KeyPackage, proposed LeafNode, resulting group state, or 
 - the signed MLS signature key is not exactly the signature key in that LeafNode;
 - the event id or BIP-340 signature does not verify under `proof.signer_pubkey`.
 
-A Marmot group is invalid if its GroupContext does not require component id `0x8009`, if a current member does not
-advertise support for it, or if a current member lacks valid component data.
+A Marmot group requiring `0x8009` is invalid if a current member does not advertise support for `0x8009` or lacks valid
+`0x8009` component data; see [account-identity-proof-v3.md](./account-identity-proof-v3.md) for groups that require
+`0x8011` without `0x8009`.
 
 ## Signing test vector
 

@@ -60,6 +60,8 @@ app-components/
   account-identity-proof-v2.md
   device-tag-v1.md
   group-reinit-v1.md
+  account-identity-proof-v3.md
+  account-pq-anchor-v1.md
 transports/
   README.md
   nostr.md

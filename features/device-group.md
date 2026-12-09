@@ -27,6 +27,9 @@ also defines [gap filling](#filling-a-missing-chat) and its advisory [claims](#g
 - App component: [marmot.group.account-devices.v1](../app-components/account-devices-v1.md) (`0x800d`), which a device
   group requires under the ordinary creation rule, and whose same-account Remove takes the leaves of a removed or
   otherwise gone device out of other groups ([Removing it from chats](#removing-it-from-chats)).
+- App component (optional fallback in PQ device groups): [marmot.account.pq-anchor.v1](../app-components/account-pq-anchor-v1.md)
+  (`0x8012`), which MAY be required in a post-quantum (`cipher_suite != 0x0001`) device group to sync an account's
+  authoritative post-quantum anchor key across its linked devices.
 - Feature: [device-pairing.md](./device-pairing.md), the exchange that authenticates a new device before it is
   linked.
 - Feature: [ratchet-tree-reference.md](./ratchet-tree-reference.md), optional delivery of a Welcome's ratchet tree via
@@ -60,7 +63,9 @@ The device that approves a link creates the device group if it trusts none yet (
 device in the founding Add:
 
 - The device group's ciphersuite is the confirmed KeyPackage's ciphersuite; the creating device MUST NOT link a
-  KeyPackage whose ciphersuite it does not support ("Before answering").
+  KeyPackage whose ciphersuite it does not support ("Before answering"). A post-quantum (`cipher_suite != 0x0001`)
+  device group MAY optionally require `0x8012` ([../app-components/account-pq-anchor-v1.md](../app-components/account-pq-anchor-v1.md));
+  a classical `0x0001` device group MUST NOT require or write `0x8012`.
 - The founding state, the group's state at epoch 0, requires `0x800e` and carries a roster that lists only the creating
   device, with the rejected sign-ins it already keeps ("Answers"), which never name the linked device's slot ("Before
   answering"). The founding Add sets the linked device's roster entry, as every later Add sets the entry of the device
@@ -1582,11 +1587,11 @@ struct {
 ```
 
 - `invitation_generation` is as in version 2, and absent where version 1 would carry none.
-- `inviter` is the raw 32-byte x-only public key of the other account that invited the sender's copy, as the sender
-  recorded it: the validated author of the Welcome that admitted it when that is another account, or, when that author
-  is its own account (a sibling Welcome), the `inviter` that Welcome forwarded and it kept, so the original inviter
-  carries through every sibling Add. It is absent when the sender founded the chat, or when it knows no inviter other
-  than its own account.
+- `inviter` is the raw 32-byte Marmot account identity ([../foundation/identity.md](../foundation/identity.md)) of the
+  other account that invited the sender's copy, as the sender recorded it: the validated author of the Welcome that
+  admitted it when that is another account, or, when that author is its own account (a sibling Welcome), the `inviter`
+  that Welcome forwarded and it kept, so the original inviter carries through every sibling Add. It is absent when the
+  sender founded the chat, or when it knows no inviter other than its own account.
 - `confirmed` is `1` when the sender's copy is confirmed (founded, or its invitation accepted) and the copy has no
   invitation generation. It is `0` whenever `invitation_generation` is present: that generation's shared decision
   settles the new copy ([account-sync.md](./account-sync.md#invitation-decisions)).
@@ -1675,13 +1680,14 @@ is the approving device's ([Adding the new device to chats](#adding-the-new-devi
 A receiver uses `inviter` and `confirmed` only from a sibling Welcome whose Welcome author account, as
 [joining](../protocol-core/joining.md#receiving-flow) identifies it from the GroupInfo signer leaf, is its own account;
 from any other, it treats both as absent. Both apply only to the copy that Welcome installs, including a later install
-from retention; a copy the Welcome did not install is left unchanged. It treats an `inviter` that is not a valid x-only
-secp256k1 public key ([../foundation/identity.md](../foundation/identity.md)) or is its own account as absent: it
-stores, shows, matches and forwards no inviter for it. It keeps an `inviter` that remains with the copy it installs,
-durably and recoverably with the successful admission, including a Welcome it installs later from retention, and
-presents it as the invitation's original sender as its sibling reported it; the authenticated Welcome author stays its
-own account. It applies its local policy, such as a block of that inviter, before it resolves the copy's presentation,
-including when it applies an invitation decision it already holds.
+from retention; a copy the Welcome did not install is left unchanged. It treats an `inviter` that is not a valid
+32-byte Marmot account identity for the joined group's proof requirements
+([../foundation/identity.md](../foundation/identity.md)) or is its own account as absent: it stores, shows, matches
+and forwards no inviter for it. It keeps an `inviter` that remains with the copy it installs, durably and recoverably
+with the successful admission, including a Welcome it installs later from retention, and presents it as the invitation's
+original sender as its sibling reported it; the authenticated Welcome author stays its own account. It applies its local
+policy, such as a block of that inviter, before it resolves the copy's presentation, including when it applies an
+invitation decision it already holds.
 
 With `confirmed` `1` and no local policy holding the copy pending, the receiver does not ask its user to confirm it, and
 durably records the copy as confirmed as a local acceptance does, without an invitation generation or a decision; the

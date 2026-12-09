@@ -22,18 +22,24 @@ This document does not define new group state. It defines account/device readine
 
 ## Behavior
 
-Each Marmot account is identified by a Nostr public key. The MLS credential identity is the raw 32-byte x-only public
-key, not hex text and not an `npub`.
+Each Marmot account is identified by a 32-byte Marmot account identity ([identity.md](./identity.md)). The MLS
+credential identity is that raw 32-byte account identifier, not hex text and not an `npub` / `nid` / `npq`
+presentation string.
 
-Each MLS leaf has its own MLS signing key. That signing key proves the leaf. It is separate from the Nostr account
-identity in the credential.
+Each MLS leaf has its own MLS signing key. That signing key proves the leaf. It is separate from the account identity in
+the credential.
 
 A KeyPackage belongs to the account named by its credential identity and to the device that generated it
 ([identity.md](./identity.md), "Devices").
 
-Every Marmot KeyPackage MUST carry `marmot.member.account-identity-proof.v2` in the
-`app_data_dictionary` of its embedded LeafNode. The proof binds the credential identity to that LeafNode's MLS
-signature public key. A KeyPackage without a valid proof is malformed.
+Every Marmot KeyPackage MUST carry a valid account identity proof in the `app_data_dictionary` of its embedded LeafNode:
+`marmot.member.account-identity-proof.v2` (`0x8009`,
+[../app-components/account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md)),
+`marmot.member.account-identity-proof.v3` (`0x8011`,
+[../app-components/account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md)), or both (`0x8009` and
+`0x8011` `hybrid_transition` for `v3`-capable classical accounts; `0x8011` `pq_only` without `0x8009` for native
+32-byte post-quantum identities). The proof binds the credential identity to that LeafNode's MLS signature public key. A
+KeyPackage without a valid required proof is malformed.
 
 When a KeyPackage is published through a transport object, the transport binding defines how the outer author or sender
 is checked against the credential identity.
@@ -51,9 +57,8 @@ bytes for `SHA-384` suites).
 KeyPackages advertise what that client/device can support. Group creation and member addition use these capabilities to
 avoid creating a group that some member cannot process.
 
-Every Marmot KeyPackage MUST carry `marmot.member.account-identity-proof.v2` in its embedded LeafNode and advertise
-component id `0x8009` in that LeafNode's `app_components` support list as required by
-[../app-components/account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md). Under
+Every Marmot KeyPackage MUST carry and advertise its supported account-identity-proof component id(s) (`0x8009`,
+`0x8011`, or both as described above) in its embedded LeafNode's `app_components` support list. Under
 [mls-protocol.md](./mls-protocol.md#capability-advertisement), the embedded LeafNode's `capabilities.ciphersuites`
 advertises all locally supported registered ciphersuites. The remaining
 current-profile capabilities are listed by namespace in [registries.md](./registries.md): the LeafNode advertises the

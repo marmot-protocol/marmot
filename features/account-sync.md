@@ -136,7 +136,7 @@ and the siblings automatically added from that admission under the inheritance b
 separate Add batch, or different admission fork is a different generation even if the same account already has other
 leaves in the chat. A decision does not claim that every leaf of the account across those generations has left.
 
-**Native identity.** Let `A` be this account's valid raw 32-byte x-only secp256k1 public key
+**Native identity.** Let `A` be this account's valid raw 32-byte Marmot account identity
 ([../foundation/identity.md](../foundation/identity.md)), not its hexadecimal text, slot or leaf signature key. Let `C`
 be the exact canonical RFC 9420 TLS serialization of the successfully validated post-admission GroupContext, in MLS
 field order, including version, ciphersuite, raw MLS group id, epoch, tree hash, confirmed transcript hash and extensions.
