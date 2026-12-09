@@ -144,8 +144,8 @@ Validation and retention rules for every member/admin processing a `kind 463` of
    - if `LeafNode` advertises `0x8014` (`marmot.transport.nostr.welcome-wrap-key.v1`) or `KeyPackage.extensions`
      carries `0x8014`, validate `NostrWelcomeWrapKeyV1` fail-closed under
      [../app-components/nostr-welcome-wrap-key-v1.md#validation](../app-components/nostr-welcome-wrap-key-v1.md#validation)
-     (without omitting surviving leaves from `ReInit`; hold or abort Phase-1 `ReInit` until a valid offer exists or an
-     active admin removes that leaf in a separate prior `Remove` Commit on `G_old`); and
+     (without omitting surviving leaves; see
+     [../transports/nostr.md#selection-downgrade-resistance-and-fallback](../transports/nostr.md#selection-downgrade-resistance-and-fallback)); and
    - `KeyPackage` `Lifetime` satisfies `not_before <= now` and valid `not_after` (requiring `not_after >= now + 604,800`
      at `ReInit` Commit construction per [../protocol-core/reinit.md](../protocol-core/reinit.md)).
 

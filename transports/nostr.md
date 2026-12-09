@@ -71,7 +71,7 @@ first matching tag and ignore later duplicates.
 | --- | --- | --- |
 | kind `445` group message | `h` | exactly one tag, exactly one value: lowercase hex `nostr_group_id` |
 | kind `1059` welcome or pairing gift wrap | `p` | exactly one tag, exactly one value: lowercase hex account identity of the recipient (standard NIP-59 / NIP-44 v2) |
-| kind `442` post-quantum welcome rumor | `tags` | MUST be empty (zero tags permitted; consumed KeyPackage and optional `ratchet_tree` reference travel inside encrypted `MarmotPqWelcomeV1`) |
+| kind `442` post-quantum welcome rumor | `tags` | MUST be empty (zero tags permitted; `mls_welcome` and optional `ratchet_tree` reference travel inside `MarmotPqWelcomeV1`, and consumed KeyPackage selection is bound via `hpke_info`) |
 | kind `444` welcome rumor | `e` | zero or one tag; when present, one value: lowercase hex Nostr event id of the claimed published KeyPackage event (legacy classical Welcome; mutually exclusive with `i`) |
 | kind `444` welcome rumor | `i` | zero or one tag; when present, one value: lowercase hex `KeyPackageRef` of an unpublished in-group `ReInit` KeyPackage offer ([../features/group-reinit.md#reinit-keypackage-offer-kind-463](../features/group-reinit.md#reinit-keypackage-offer-kind-463); legacy classical Welcome; mutually exclusive with `e`) |
 | kind `444` welcome rumor | `relays` | exactly one tag, one or more unique relay URL values using the relay URL profile (legacy classical Welcome rumor; canonical group relays live in MLS-encrypted `GroupInfo` `0x8004`) |
@@ -87,17 +87,15 @@ first matching tag and ignore later duplicates.
 | kind `5` slot deletion | `a`, `k` | sender: exactly one of each, one value each; receiver: applies the request when any `a` tag matches the slot and does not check `k` ("Slot deletion") |
 | kind `5` publication deletion | `e`, `k` | sender: exactly one of each, one value each, `e` the lowercase hex event id; receiver selecting KeyPackages: ignores it ("Deleting one publication") |
 
-Every `kind 442` post-quantum welcome rumor MUST carry an empty `tags` array (`[]`), hiding its consumed KeyPackage
-pointer and any `ratchet_tree` reference inside encrypted `MarmotPqWelcomeV1`. Every legacy `kind 444` welcome rumor
-MUST carry either `e` or `i`, never both and never neither, plus one `relays` tag.
+Every `kind 442` post-quantum welcome rumor MUST carry an empty `tags` array (`[]`). Every legacy `kind 444` welcome
+rumor MUST carry either `e` or `i`, never both and never neither, plus one `relays` tag.
 
-The consumed KeyPackage pointer — whether `kp_event_id` / `KeyPackageRef` inside `MarmotPqWelcomeV1` on `kind 442` or
-a `kind 444` `e` or `i` tag — sits on the trust boundary: it is a claim about which published KeyPackage event or
-unpublished `ReInit` KeyPackage offer was consumed. An event-id pointer is not proof that the event exists, was authored
-by the invitee account, or carried the decoded KeyPackage. A client that needs those facts MUST fetch and verify the
-referenced kind `30443` event and then verify the decoded KeyPackageRef under
-[../foundation/key-packages.md](../foundation/key-packages.md) (for `kind 442`, receivers additionally verify exact
-correspondence against the opening `0x8014` KeyPackage and bound `hpke_info`).
+The kind `444` `e` or `i` tag sits on the trust boundary: it is a claim about which published KeyPackage event or
+unpublished `ReInit` KeyPackage offer was consumed. An `e` tag is not proof that the event exists, was authored by the
+invitee account, or carried the decoded KeyPackage. A client that needs those facts MUST fetch and verify the referenced
+kind `30443` event and then verify the decoded KeyPackageRef under
+[../foundation/key-packages.md](../foundation/key-packages.md). (For `kind 442`, `hpke_info` already binds the local
+`KeyPackageRef` and delivery class before the receiver opens the envelope.)
 
 ## Group message delivery
 
@@ -248,9 +246,10 @@ inner Welcome rumor kinds:
   [../app-components/nostr-welcome-wrap-key-v1.md](../app-components/nostr-welcome-wrap-key-v1.md)). The outer `kind 1059`
   gift wrap is signed by a fresh ephemeral `secp256k1` key `E1`, and the inner `kind 13` seal is signed by a distinct
   fresh ephemeral `secp256k1` key `E2` (`E2 != E1`, never the sender's account identity). The unsigned `kind 442` rumor
-  sets `pubkey = E2`, randomizes `created_at` (matching the NIP-59 fuzz window), carries an empty `tags` array (`[]`),
-  and sets `content` to standard base64 of the `X-Wing`-encrypted `MarmotPqWelcomeV1` structure defined in
-  "[Post-quantum Welcome outer envelope](#post-quantum-welcome-outer-envelope)" below.
+  sets `pubkey = E2`, randomizes `created_at` (matching the NIP-59 fuzz window), carries an empty `tags` array (`[]`,
+  omitting `relays`), and sets `content` to standard base64 of the `MLKEM768-X25519` HPKE `MarmotPqWelcomeV1` structure
+  defined in "[Post-quantum Welcome outer envelope](#post-quantum-welcome-outer-envelope)" below. Joiners on `kind 442`
+  read canonical group relays solely from MLS-encrypted `GroupInfo` `0x8004` (`marmot.transport.nostr.routing.v1`).
 - **`kind 444` (legacy classical Welcome rumor, sender-signed `kind 13` seal):** Retained for target KeyPackages
   lacking `0x8014` and for pre-`0x8014` inviters under "[Selection, downgrade resistance, and
   fallback](#selection-downgrade-resistance-and-fallback)". The inner `kind 13` seal is signed by the sender's account
@@ -258,24 +257,24 @@ inner Welcome rumor kinds:
   `ratchet_tree` tags, and `content = base64(MLSMessage(mls_welcome))`.
 
 An inviter sends one gift-wrapped Welcome rumor (`kind 442` for `0x8014` KeyPackages, `kind 444` otherwise) for each
-published KeyPackage or unpublished in-group `ReInit` KeyPackage offer its Commit added, identifying that KeyPackage
-by its `kind 30443` event id (`delivery_kind = 1` in `MarmotPqWelcomeV1`, or `e` tag on `kind 444`) or unpublished
-`kind 463` `ReInit` KeyPackage offer `KeyPackageRef` (`delivery_kind = 2` in `MarmotPqWelcomeV1`, or `i` tag on
-`kind 444`) under [../protocol-core/joining.md](../protocol-core/joining.md) ("Delivery") and
-[../features/group-reinit.md#reinit-keypackage-offer-kind-463](../features/group-reinit.md#reinit-keypackage-offer-kind-463).
+published KeyPackage or unpublished in-group `ReInit` KeyPackage offer its Commit added under
+[../protocol-core/joining.md](../protocol-core/joining.md) ("Delivery") and
+[../features/group-reinit.md#reinit-keypackage-offer-kind-463](../features/group-reinit.md#reinit-keypackage-offer-kind-463):
+on `kind 442`, `hpke_info` binds `KeyPackageRef` and `delivery_kind` (`1` for a published `kind 30443` KeyPackage, `2`
+for an unpublished `kind 463` `ReInit` offer); on `kind 444`, the rumor names the `e` tag or `i` tag explicitly.
 When a Commit added several KeyPackages of one account, each of those rumors is gift-wrapped to that account, so every
 device of the account receives all of them. A delivery's serialized `MLSMessage(mls_welcome)` MAY cover other new
-members for inline Welcomes (RFC 9420 §12.4.3.1), though a single-entry `EncryptedGroupSecrets` Welcome is `SHOULD`
-for inline Welcomes and `MUST` when carrying a ratchet tree reference; its KeyPackage pointer still names exactly one
-KeyPackage.
+members for inline Welcomes (RFC 9420 §12.4.3.1; see
+[../protocol-core/joining.md](../protocol-core/joining.md#delivery) for single-entry guidance and external-tree
+restrictions), and its KeyPackage pointer still names one KeyPackage.
 
 A private KeyPackage handed over inside a device group (`kind 460`) still NEVER uses kind `442` or kind `444`: no
 public `kind 30443` event exists, and its Welcome travels inside the trusted device group as a sibling Welcome
 ([../features/device-group.md](../features/device-group.md), "Sibling Welcomes"). Conversely, Epoch-1 `ReInit`
 Welcomes for `kind 463` offers (including surviving linked siblings in `G_old`) always travel over Nostr (`kind 442`
-when the offer carries `0x8014`, otherwise `i`-tagged `kind 444`) and MUST NOT travel as `kind 461` sibling Welcomes. An
-Epoch-1 `ReInit` Nostr Welcome (`kind 442` `delivery_kind = 2` or `i`-tagged `kind 444`) MUST NOT consume a private
-`kind 460` sibling KeyPackage or a published `kind 30443` KeyPackage.
+with `delivery_kind = 2` when the offer carries `0x8014`, otherwise `i`-tagged `kind 444`) and MUST NOT travel as
+`kind 461` sibling Welcomes. An Epoch-1 `ReInit` Nostr Welcome (`kind 442` `delivery_kind = 2` or `i`-tagged `kind 444`)
+MUST NOT consume a private `kind 460` sibling KeyPackage or a published `kind 30443` KeyPackage.
 
 ### Kind 444 legacy classical Welcome rumor
 
@@ -311,10 +310,10 @@ No decryption key appears in `ratchet_tree`: both inviter and joiner derive `tre
 ([../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md#blob)). On `kind 444`, the tag sits
 inside a sender-signed `kind 13` seal, so that classical seal signature authenticates the account that sent the
 reference (not the Welcome beside it, which anyone holding those bytes can send under another reference). On
-`kind 442`, the `ratchet_tree` reference sits inside `X-Wing`-encrypted `MarmotPqWelcomeV1` alongside an ephemeral
-`kind 13` seal, so there is no outer inviter signature prior to fetching the tree and verifying MLS `GroupInfo.signer`
-(pre-Blossom inviter visibility is intentionally omitted from `MarmotPqWelcomeV1` `version = 0x01` and deferred to a
-future envelope version). A `kind 444` rumor whose `ratchet_tree` tag breaks one of these rules is malformed. A locator
+`kind 442`, the `ratchet_tree` reference sits inside `MLKEM768-X25519`-encrypted `MarmotPqWelcomeV1` alongside an
+ephemeral `kind 13` seal, so there is no outer inviter signature prior to fetching the tree and verifying MLS
+`GroupInfo.signer` (pre-Blossom inviter visibility is intentionally omitted from `MarmotPqWelcomeV1` `version = 0x01`
+and deferred to a future envelope version). A `kind 444` rumor whose `ratchet_tree` tag breaks one of these rules is malformed. A locator
 whose kind the receiver does not support, or whose `blossom-v1` value does not match the fallback fetch URL form, is
 not a wire malformation; the receiver skips it.
 
@@ -351,70 +350,25 @@ and MUST reject a `kind 444` rumor that carries both `e` and `i` or neither, fai
 `ratchet_tree` rows in "Event identity and tag cardinality", or whose `content` is not valid base64-encoded `MLSMessage`
 bytes with the `mls_welcome` wire format.
 
-### Rumor metadata minimization
-
-Before specifying the post-quantum Welcome format, each `kind 444` rumor field and NIP-59 metadata element was evaluated
-against whether it belongs inside MLS-encrypted `GroupInfo` or inside an `X-Wing`-encrypted outer rumor:
-
-- **`relays` — omitted from `kind 442`; canonical relays read solely from MLS-encrypted `GroupInfo` `0x8004`:** Every
-  Nostr-routed group already carries its canonical signed `relays` list inside `GroupInfo`
-  (`GroupContext` `app_data_dictionary` entry `0x8004`,
-  [../app-components/nostr-routing-v1.md](../app-components/nostr-routing-v1.md)), encrypted under the invitee's
-  KeyPackage `init_key` (giving per-KeyPackage forward secrecy, and post-quantum confidentiality under `0x0020` groups;
-  for `0x0001` groups, `MarmotPqWelcomeV1` provides the outer post-quantum layer). A joiner cannot fetch group
-  messages before decrypting `GroupInfo` because `nostr_group_id` lives exclusively inside `0x8004`, and external
-  ratchet-tree blobs fetch from `ratchet_tree` Blossom locators rather than Nostr group relays. Omitting `relays` from
-  `kind 442` eliminates redundant relay metadata with no new `GroupInfo` extension. (Legacy `kind 444` keeps `relays`
-  for backward compatibility with pre-`0x8014` receivers.)
-- **`kind 13` seal `pubkey` — ephemeral key `E2` on `kind 442`:** Using a fresh ephemeral `secp256k1` key `E2` on
-  `kind 13` and `kind 442` hides the inviter's Nostr identity from relays and harvest-now-decrypt-later observers even
-  if `secp256k1` is later broken. Group-level inviter authority comes from MLS `GroupInfo.signer` (`ML-DSA-44` under
-  `0x0020`). Note that omitting `kind 13` sender identity means external-tree Welcomes do not expose an authenticated
-  inviter identity prior to fetching the Blossom ratchet tree (`ratchet-tree-reference.md`); pre-Blossom inviter
-  visibility is intentionally deferred to a future envelope version.
-- **`e` / `i` (`delivery_kind` + `kp_event_id`) and `ratchet_tree` — encrypted inside `MarmotPqWelcomePayloadV1` with
-  `kind 442.tags = []`:** Moving these fields into `X-Wing`-encrypted `MarmotPqWelcomePayloadV1` hides which `kind 30443`
-  slot/device was invited, whether the Welcome is `ReInit` (`delivery_kind = 2`) or published (`1`), and any
-  Blossom `ratchet_tree` reference metadata (`blob_sha256`, `blob_size`, `available_until`, `locators`) against
-  harvest-now-decrypt-later observers, while keeping `available_until` assignable at post-Commit release time, keeping
-  `tree_key` derived inside MLS (`MLS-Exporter`), and binding `delivery_kind` in `hpke_info` so deliveries cannot replay
-  across channels.
-- **`kind 442.created_at` — randomized:** Randomizing `kind 442.created_at` within the NIP-59 fuzz window ensures a
-  later `secp256k1` break of `kind 1059`/`kind 13` recovers no exact invitation send timestamp.
-
 ### Post-quantum Welcome outer envelope
 
-When an MLS group runs a post-quantum ciphersuite (`0x0020`), the inner `MLSMessage(mls_welcome)` is already
-hybrid-PQ-confidential under the consumed KeyPackage's `X-Wing` `init_key`, and `kind 445` group traffic is protected by
-`MLS-Exporter`. Under classical NIP-59 wrapping (`kind 444`) alone, however, an adversary that records a `kind 1059`
-Welcome and later breaks `secp256k1` strips both NIP-44 layers and recovers the `kind 13` seal author (`pubkey`), the
-consumed KeyPackage `e` / `i` tag, any `relays` tag, any `ratchet_tree` reference metadata, and the un-fuzzed rumor
-`created_at`. `kind 442` (`MarmotPqWelcomeV1`) closes this harvest-now-decrypt-later metadata exposure inside standard
-NIP-59 gift wraps by pairing an ephemeral `kind 13` seal with RFC 9180 HPKE Base Mode encryption to an ephemeral
-post-quantum wrap key carried directly inside each target `KeyPackage` (`0x8014`), without assuming any post-quantum
-Nostr key-discovery infrastructure or violating NIP-59 `kind 1059` NIP-44 framing.
+Under legacy classical `kind 444` NIP-59 wrapping alone, a harvest-now-decrypt-later adversary that records a `kind 1059`
+Welcome and later breaks `secp256k1` recovers the `kind 13` seal author, consumed KeyPackage pointer, `relays` tag,
+`ratchet_tree` reference, and rumor timestamp. `kind 442` (`MarmotPqWelcomeV1`) closes that exposure inside standard
+NIP-59 gift wraps by pairing an ephemeral `kind 13` seal (`E2`, `tags: []`, randomized `created_at`) with RFC 9180 HPKE
+Base Mode encryption to the target KeyPackage's `0x8014` encapsulation key (`wrap_pk`) and omitting `relays` so
+canonical relays travel solely inside MLS-encrypted `GroupInfo` `0x8004`.
 
 #### KeyPackage wrap key (`0x8014`)
 
-A Nostr client that supports post-quantum Welcome envelopes carries component `0x8014`
-(`marmot.transport.nostr.welcome-wrap-key.v1`,
-[../app-components/nostr-welcome-wrap-key-v1.md](../app-components/nostr-welcome-wrap-key-v1.md)) in
-`KeyPackage.extensions[app_data_dictionary]` (and advertises `0x8014` in `LeafNode.app_components`, mirrored in the
-`kind 30443` `app_components` tag as `"0x8014"`). Because each `KeyPackage` carries its own fresh CSPRNG `X-Wing`
-(`0x647a`) wrap public key `wrap_pk` — whose matching local `wrap_sk` is scoped to one device and deleted on the exact
-same schedule as `init_key` — `kind 442` (`MarmotPqWelcomeV1`) requires:
-
-- **zero** external key-discovery Nostr kinds or relay fetches (the inviter already holds the validated `kind 30443` or
-  `kind 463` `KeyPackage`);
-- **zero** cross-device KEM key sharing or rotation coordination;
-- **per-KeyPackage forward secrecy** for `delivery_kind`, `kp_event_id`, `mls_welcome`, and `ratchet_tree` reference
-  metadata once the KeyPackage is consumed and deleted.
-
-Producers include `0x8014` on both primary `0x0001` (`d_primary`) and derived secondary ciphersuite (`d_secondary`)
-`kind 30443` KeyPackages as well as unpublished `kind 463` `ReInit` offers, and MUST NOT place `0x8014` data in private
-sibling `kind 460` KeyPackages. Unlike `0xf2e1` (`ratchet_tree_reference`), one Add Commit MAY mix `kind 442`
+Component `0x8014` (`marmot.transport.nostr.welcome-wrap-key.v1`,
+[../app-components/nostr-welcome-wrap-key-v1.md](../app-components/nostr-welcome-wrap-key-v1.md)) owns `NostrWelcomeWrapKeyV1`
+placement, validation, `wrap_sk` deletion bounds, and why a dedicated per-KeyPackage wrap key is used instead of reusing
+`init_key`. Because `0x8014` is carried in each validated `kind 30443` KeyPackage or `kind 463` `ReInit` offer,
+`kind 442` needs no external key-discovery fetches or cross-device KEM sharing and preserves per-KeyPackage forward
+secrecy matching `init_key`. Unlike `0xf2e1` (`ratchet_tree_reference`), one Add Commit MAY mix `kind 442`
 (`0x8014`) and legacy `kind 444` (`non-0x8014`) deliveries under the default transitional policy because Welcome
-delivery envelopes are per-delivery rather than Commit-wide.
+envelopes are per-delivery rather than Commit-wide.
 
 #### Envelope format (`kind 442` and `MarmotPqWelcomeV1`)
 
@@ -445,9 +399,9 @@ so deliveries remain unlinkable to `kind 30443` slots even if NIP-44 were stripp
 
 ```text
 version          uint8          // MUST be 0x01 (MarmotPqWelcomeV1)
-kem_id           uint16         // big-endian IANA HPKE KEM id: 0x647a (MLKEM768-X25519 / X-Wing)
+kem_id           uint16         // big-endian IANA HPKE KEM id: 0x647a (MLKEM768-X25519, draft-ietf-hpke-pq)
 enc              opaque[N_enc]  // fixed HPKE encapsulated key: 1,120 B for 0x647a
-hpke_ciphertext  opaque[...]    // remaining bytes (>= 52 B): HPKE Base Mode Seal(hpke_aad, plain)
+hpke_ciphertext  opaque[...]    // remaining bytes (>= 52 B): HPKE Base Mode Seal("", plain)
 ```
 
 Inner plaintext payload (`MarmotPqWelcomePayloadV1`), using the Marmot binary profile
@@ -471,11 +425,6 @@ struct {
 } RatchetTreeReferenceV1;
 
 struct {
-  uint8 delivery_kind;                // 1 = published kind 30443 KeyPackage; 2 = unpublished kind 463 ReInit offer
-  select (delivery_kind) {
-    case 1: opaque kp_event_id[32];   // raw 32-byte event id of the consumed kind 30443 KeyPackage event
-    case 2: struct {};                // no event id; consumed kind 463 ReInit offer identified via KeyPackageRef
-  };
   opaque mls_welcome<1..4294967295>;  // serialized MLSMessage with wire_format = mls_welcome
   uint8 has_ratchet_tree;             // 0 or 1; any other value is invalid
   select (has_ratchet_tree) {
@@ -490,11 +439,11 @@ Inner length prefix and bucket padding (`plain`), reusing `padded_len(L)` define
 without the 65,535-byte cap):
 
 ```text
-L     = len(payload_bytes)                    // L >= 4
+L     = len(payload_bytes)                    // L >= 3
 plain = uint32_be(L) || payload_bytes || zero bytes, (padded_len(L) - L) of them
 ```
 
-Because `L >= 4`, `padded_len(L) >= 32`, making minimum `plain` `36` bytes, minimum `hpke_ciphertext` `36 + 16 = 52`
+Because `L >= 3`, `padded_len(L) >= 32`, making minimum `plain` `36` bytes, minimum `hpke_ciphertext` `36 + 16 = 52`
 bytes (`ChaCha20Poly1305` AEAD tag), and minimum decoded binary length of `MarmotPqWelcomeV1` **`1,175` bytes**
 (`3 + 1,120 + 52`) for `0x647a`.
 
@@ -504,7 +453,7 @@ Sender encryption steps:
    `plain = uint32_be(L) || payload_bytes || 0x00 * (padded_len(L) - L)`.
 2. Generate distinct fresh CSPRNG ephemeral `secp256k1` keys `E1` (for `kind 1059`) and `E2` (for `kind 13` and
    `kind 442.pubkey`), with `E1 != E2`.
-3. Using RFC 9180 HPKE Base Mode (`draft-ietf-hpke-pq`) with `(kem_id = 0x647a, kdf_id = 0x0002 [HKDF-SHA384], aead_id = 0x0003 [ChaCha20Poly1305])`:
+3. Using RFC 9180 HPKE Base Mode with `(kem_id = 0x647a [MLKEM768-X25519, draft-ietf-hpke-pq], kdf_id = 0x0002 [HKDF-SHA384], aead_id = 0x0003 [ChaCha20Poly1305])`:
    - `wrap_pk_sha256 = SHA-256(wrap_pk)` (`32` bytes over the raw `1,216`-byte `NostrWelcomeWrapKeyV1.public_key`)
    - `kpr_sha256 = SHA-256(key_package_ref)` (`32` bytes over the target `KeyPackage`'s `Nh`-byte `KeyPackageRef`)
    - `hpke_info` (`120` bytes fixed):
@@ -512,13 +461,8 @@ Sender encryption steps:
      (`"marmot-pq-welcome-v1"` is `20` ASCII bytes with no null terminator; `delivery_kind` is `0x01` for published
      `kind 30443` or `0x02` for `kind 463` `ReInit`; `recipient_secp_pk` is the raw `32`-byte x-only recipient account
      identity)
-   - `(enc, ctx) = SetupBaseS(wrap_pk, hpke_info)` (for `0x647a`, `SetupBaseS` MUST reject an all-zero X25519 shared
-     secret per RFC 9180 §7.1.1)
-   - `enc_sha256 = SHA-256(enc)` (`32` bytes)
-   - `hpke_aad` (`99` bytes fixed):
-     `0x01 || u16_be(kem_id) || rumor_pubkey[32] || recipient_secp_pk[32] || enc_sha256[32]`
-     (`rumor_pubkey` is raw `32`-byte x-only `E2`, equal to `kind 13.pubkey` and `kind 442.pubkey`)
-   - `hpke_ciphertext = ctx.Seal(hpke_aad, plain)`
+   - `(enc, ctx) = SetupBaseS(wrap_pk, hpke_info)`
+   - `hpke_ciphertext = ctx.Seal("", plain)` (empty AAD)
 4. Construct the unsigned `kind 442` rumor JSON (`pubkey = E2`, randomized `created_at`, `kind = 442`, `tags = []`,
    `content = base64(0x01 || u16_be(kem_id) || enc || hpke_ciphertext)`, `sig` absent), wrap it inside the ephemeral
    `kind 13` seal (signed by `E2`, `tags = []`, standard NIP-44 v2 under `(E2_sk, recipient_secp_pk)`), and wrap the
@@ -544,48 +488,42 @@ Receiver unwrapping steps:
    `kem_id` (active primary/secondary slot keys and 24-hour replacement-grace keys evaluated with `delivery_kind = 0x01`
    in `hpke_info`, plus active unpublished `kind 463` `ReInit` offer keys evaluated with `delivery_kind = 0x02` in
    `hpke_info`; never private `kind 460` sibling keys): for each candidate KeyPackage `K` and its bound `delivery_kind`,
-   construct `hpke_info` and `hpke_aad` using `K`'s `(wrap_pk, key_package_ref)` and `rumor.pubkey`, run
-   `SetupBaseR(enc, K.wrap_sk, hpke_info)`, and call `ctx.Open(hpke_aad, hpke_ciphertext)`. If no retained local
-   KeyPackage opens the ciphertext, drop the event cleanly as a non-target delivery (e.g., addressed to a sibling device
-   of the same account or a superseded/deleted KeyPackage) leaving all local KeyPackage state untouched.
-6. When candidate KeyPackage `K` recovers `plain`:
+   construct `hpke_info` using `K`'s `(wrap_pk, key_package_ref)`, run `SetupBaseR(enc, K.wrap_sk, hpke_info)`, and call
+   `ctx.Open("", hpke_ciphertext)`. If no retained local KeyPackage opens the ciphertext, drop the event cleanly as a
+   non-target delivery (e.g., addressed to a sibling device of the same account or a superseded/deleted KeyPackage)
+   leaving all local KeyPackage state untouched.
+6. When candidate KeyPackage `K` (paired with its authenticated `delivery_kind`) recovers `plain`:
    - verify `len(plain) >= 36`, read `L = uint32_be(plain[0..4])`, check `1 <= L <= len(plain) - 4`, check
      `len(plain) == 4 + padded_len(L)`, and verify every byte in `plain[4 + L..]` is `0x00`;
    - strictly decode `plain[4..4 + L]` as `MarmotPqWelcomePayloadV1` with no trailing bytes under canonical Marmot binary
      rules;
-   - verify `delivery_kind` matches `K`'s class (`1` for published `kind 30443`; `2` for `kind 463` `ReInit`); when
-     `delivery_kind == 1`, verify `kp_event_id` equals the 32-byte NIP-01 event id of `K`'s published `kind 30443`
-     event; when `delivery_kind == 2`, enforce the
+   - when `K` was opened with `delivery_kind == 0x02`, enforce the
      [ReInit-only consumption guard](../features/group-reinit.md#reinit-keypackage-offer-kind-463);
-   - validate `mls_welcome` decodes as `MLSMessage(wire_format = mls_welcome)` covering `K`; when `has_ratchet_tree == 1`, verify
-     `ratchet_tree.version == 1`, `64 <= blob_size < 2^32`, `1 <= len(locators) <= 4` with unique valid `(kind, value)`
+   - validate `mls_welcome` decodes as `MLSMessage(wire_format = mls_welcome)` covering `K`; when `has_ratchet_tree == 1`,
+     verify `ratchet_tree.version == 1`, `64 <= blob_size < 2^32`, `1 <= len(locators) <= 4` with unique valid `(kind, value)`
      pairs (`kind` `1..64` `[a-z0-9-]`, `value` `1..2176` valid UTF-8, skipping unsupported locator kinds or
      non-fallback `blossom-v1` URLs at fetch time rather than rejecting as wire malformation), and require `mls_welcome`
      to contain only `K`'s single `EncryptedGroupSecrets` entry;
    - pass `mls_welcome` (and any `ratchet_tree` reference) to [../protocol-core/joining.md](../protocol-core/joining.md),
      reading canonical group relays from MLS-encrypted `GroupInfo` `0x8004`.
 
-**Single generic failure (oracle resistance):** Any failure during step 4 or step 6 after opening `MarmotPqWelcomeV1`
-MUST surface one generic transport unwrapping failure without distinguishing sub-causes and MUST leave `K` untouched
-(while an unmatched trial decapsulation in step 5 skips silently as a non-target delivery).
+On any decoding, padding, or payload-validation failure in step 4 or step 6, reject the delivery and leave `K`
+untouched (an unmatched trial decapsulation in step 5 is silently ignored as a non-target delivery).
 
 **Fixed framing, payload, and derivation test vector (`kem_id = 0x647a`):**
 
-- `rumor_pubkey (E2) = 11` repeated 32 times (`32` bytes)
 - `recipient_secp_pk = 22` repeated 32 times (`32` bytes)
 - `wrap_pk = 01` repeated 1,216 times (`1,216` bytes; synthetic value whose 12-bit coefficients pass `< 3329` and
   X25519 key is non-low-order)
 - `key_package_ref = 33` repeated 48 times (`48` bytes; synthetic `SHA-384` `KeyPackageRef`)
-- `enc = 02` repeated 1,120 times (`1,120` bytes; synthetic ciphertext fixture)
-- `delivery_kind = 0x01`, `kp_event_id = 44` repeated 32 times (`32` bytes), synthetic 6-byte `mls_welcome = 00010003abcd`, `has_ratchet_tree = 0x00`
+- `delivery_kind = 0x01`, synthetic 6-byte `mls_welcome = 00010003abcd`, `has_ratchet_tree = 0x00`
 - `3`-byte header = `01647a`
 - `SHA-256(wrap_pk) = 5190abd8de618d6e6a84b1b94fb9db5119e3d5e78a3a9aff47f0b6c420809933`
 - `SHA-256(key_package_ref) = f8300e97ac14843c50965f2334e0ef11e743565f780386a69b7cff9fa7886888`
-- `SHA-256(enc) = 3e98b2a8f4137b1e2bd006a99e6fc4bbd49f52ffebd2da3bbde36adace472270`
 - `hpke_info` (`120` bytes) `SHA-256 = edef5fd120c5ff5e50c6e39cf576430ddfd522841ebfc3526c0b521db52d9810`
-- `hpke_aad` (`99` bytes) `SHA-256 = a713c2311573f6fe2f8dae961476a0062ea1075e12d47efb0a437f5d2440a579`
-- `MarmotPqWelcomePayloadV1` (`41` bytes) = `0144444444444444444444444444444444444444444444444444444444444444440600010003abcd00`
-- `plain` (`68` bytes, `padded_len(41) = 64`) `SHA-256 = d60ca109364016bf12b51db1eb4447a8afd7924ffd0ededba16dded84ca56c6c`
+- `aad` = `""` (empty)
+- `MarmotPqWelcomePayloadV1` (`8` bytes) = `0600010003abcd00`
+- `plain` (`36` bytes, `padded_len(8) = 32`) `SHA-256 = 956a8fbfd5446c460eec3d98e68a07aae1e508fafae411dbd3f1163aeb0d7cbc`
 
 #### Selection, downgrade resistance, and fallback
 
@@ -608,16 +546,14 @@ KeyPackage's decoded `KeyPackage.extensions` and `LeafNode.app_components` for `
      until that leaf supplies a valid offer (or an active admin removes it in a separate prior `Remove` Commit on
      `G_old`).
 3. **`0x8014` absent from both `KeyPackage.extensions` and `LeafNode.app_components`:**
-   - Legacy unupgraded KeyPackage (or a relay replaying a stale pre-`0x8014` KeyPackage in a slot that already upgraded).
-   - To resist stale-slot downgrade attacks, inviters SHOULD query at least two independent `kind 10002` write-capable
-     relays for `kind 30443` when available and MUST reject any candidate in slot `(author, kind 30443, d)` whose
-     `created_at` is older than a valid `0x8014`-bearing candidate observed in the same slot.
-   - If the slot's current valid KeyPackage still genuinely omits `0x8014`, under default transitional policy the inviter
+   - Consistent with the per-slot newest-event rule in "[KeyPackage publication](#keypackage-publication)", an inviter
+     MUST NOT select an older pre-`0x8014` candidate in slot `(author, kind 30443, d)` when it has observed a newer valid
+     `0x8014`-bearing candidate in that slot, and MAY query multiple write-capable relays from the account's `kind
+     10002` list to reduce single-relay withholding risk.
+   - If the slot's selected valid KeyPackage still genuinely omits `0x8014`, under default transitional policy the inviter
      MAY deliver a legacy classical `kind 444` Welcome (including `relays`) for that non-`0x8014` KeyPackage only (never
-     downgrading sibling `0x8014` deliveries of the same Commit). Note that any legacy `kind 444` gift wrap in the
-     account's shared inbox exposes that invitation's metadata (`kind 13.pubkey`, `e`/`i`, `relays`, `ratchet_tree`) to
-     HNDL observers. Under a strict PQ-Welcome-required local policy, the inviter MUST exclude non-`0x8014`
-     KeyPackages before committing.
+     downgrading sibling `0x8014` deliveries of the same Commit). Under a strict PQ-Welcome-required local policy, the
+     inviter MUST exclude non-`0x8014` KeyPackages before committing.
 
 When retrying or repairing a `kind 442` (`MarmotPqWelcomeV1`) delivery for a given consumed KeyPackage, the sender
 constructs a fresh NIP-59 `kind 1059` (`E1`), fresh ephemeral `kind 13` (`E2`), fresh `kind 442` randomized `created_at`,
@@ -633,27 +569,24 @@ KeyPackages untouched so a valid `kind 442` delivery of the same Welcome can sti
 
 #### Wire size accounting
 
-- **KeyPackage (`0x8014`):** Adding `NostrWelcomeWrapKeyV1` (`0x647a`, `1,220` bytes + `4`–`10` bytes TLS/dictionary
-  framing) adds `~1,224`–`1,230` raw bytes (`~+1,632`–`+1,640` bytes base64 on `kind 30443.content` and at most `+2,048`
-  bytes padded on `kind 463` `ReInit` offers): a `0x0001` KeyPackage grows from `~1.4 KB` to `~3.0 KB`, and a `0x0020`
+- **KeyPackage (`0x8014`):** `NostrWelcomeWrapKeyV1` (`0x647a`, `1,220` bytes + `4`–`10` bytes TLS/dictionary framing)
+  adds `~1,224`–`1,230` raw bytes (`~+1,632`–`+1,640` bytes base64 on `kind 30443.content` and at most `+2,048` bytes
+  padded on `kind 463` `ReInit` offers): a `0x0001` KeyPackage grows from `~1.4 KB` to `~3.0 KB`, and a `0x0020`
   KeyPackage grows from `~15.4 KB` to `~17.0 KB`.
 - **Welcome (`kind 442` / `MarmotPqWelcomeV1`):** Adds `1,139` bytes of `MarmotPqWelcomeV1` header/`enc`/tag plus
-  `padded_len(L)` inner padding inside standard double NIP-44 v2 base64 wrapping (partially offset by omitting `tags`
-  on `kind 442`). Because NIP-44 and `padded_len` step in coarse power-of-two buckets, `0x0020` and future `0x0021`
-  external-tree Welcomes land in the same serialized bucket (`~19.5 KB`).
+  `padded_len(L)` inner padding inside double NIP-44 v2 base64 wrapping (partially offset by omitting `tags` on
+  `kind 442`).
 - **Inline `64 KiB` threshold:** The largest raw `MLSMessage(mls_welcome)` fitting within `65,536` serialized `kind 1059`
-  bytes is `~21.2 KB` (`~20.7 KiB`) for legacy `kind 444` vs `~16.3 KB` (`~16.0 KiB`) for `kind 442`
+  bytes is `~21.2 KB` (`~20.7 KiB`) for legacy `kind 444` vs `~16.4 KB` (`~16.0 KiB`) for `kind 442`
   (`MarmotPqWelcomeV1`), above which `0xf2e1` external ratchet-tree delivery triggers automatically.
 
 Approximate serialized `kind 1059` event sizes for a single-invitee external-ratchet-tree (`0xf2e1`) Welcome across any
-group size:
+group size in registered suites:
 
 | Group MLS ciphersuite | Legacy `kind 444` (`0x02`) | `kind 442` (`MarmotPqWelcomeV1`, `0x647a`) |
 | --- | ---: | ---: |
 | `0x0001` (classical MLS) | ~4.4 KB | **~7.2 KB** |
-| `0x0020` (`X-Wing` + `ML-DSA-44`) | ~14.0 KB | **~19.5 KB** |
-| Future `0x0021` (`ML-DSA-65`) | ~16.7 KB | **~19.5 KB** |
-| Future `0x0022` (`ML-DSA-87`) | ~19.5 KB | **~27.7 KB** |
+| `0x0020` (`MLKEM768-X25519` + `ML-DSA-44`) | ~14.0 KB | **~19.5 KB** |
 
 Every single-invitee external-tree `kind 442` Welcome stays well below the `64 KiB` (`65,536`-byte) conservative relay
 threshold.
@@ -718,12 +651,9 @@ Welcome. Without the extended format, a Welcome for one invitee stops at about 8
 the larger event, and a relay that stops at 64 KiB stops it at about 56. With both rules, it fits up to roughly 1,900
 members (measured with blank parent nodes; a populated tree is about 20% larger per member).
 
-Both `kind 1059` and `kind 13` remain 100% standard NIP-44 version 2 (`bytes[0] == 0x02`, including extended length
-prefixes) for both `kind 442` (`MarmotPqWelcomeV1`) and legacy `kind 444` Welcomes. Inside `kind 442`, `MarmotPqWelcomeV1`
-(`0x647a`) uses `padded_len` bucketed padding and adds `1,139` bytes of HPKE header/encapsulation/tag overhead (yielding
-`~19.5 KB` serialized `kind 1059` events for `0x0020` external-tree Welcomes), while `0x8014` (`NostrWelcomeWrapKeyV1`)
-adds `~1,224`–`1,230` raw bytes (`~+1,632`–`+1,640` bytes base64) to `kind 30443` KeyPackages. Both remain comfortably
-within conservative `64 KiB` limits and the `2 MiB` relay size recommendation.
+Both `kind 1059` and `kind 13` remain standard NIP-44 version 2 (`bytes[0] == 0x02`, including extended length prefixes)
+for `kind 442` and legacy `kind 444` Welcomes; `kind 442` (`MarmotPqWelcomeV1`) and `0x8014` size bounds are accounted
+in [Wire size accounting](#wire-size-accounting) and stay well below the `2 MiB` relay size recommendation.
 
 ## KeyPackage publication
 
@@ -1079,13 +1009,13 @@ Relays see only transport-envelope metadata, never plaintext or MLS secrets:
   quantum adversary that records the wrap and breaks `secp256k1`. For `kind 442` (`MarmotPqWelcomeV1`, `0x8014`)
   deliveries, relays see standard `kind 1059` NIP-44 v2 bytes with no non-NIP-44 outer envelope prefix, and even a
   future quantum adversary breaking `secp256k1` recovers only ephemeral keys `E1`/`E2`, randomized timestamps, empty
-  tags (`[]`), and `kind 442` ciphertext; `delivery_kind` (`1` vs `2`), consumed `kp_event_id`, `mls_welcome`,
-  `ratchet_tree` reference metadata, and inviter `GroupInfo.signer` stay protected against HNDL with per-KeyPackage
-  forward secrecy matching `init_key`, and group relay lists live solely inside MLS-encrypted `GroupInfo` (`0x8004`).
-  Public `kind 30443` events expose client `0x8014` support and per-KeyPackage `wrap_pk` bytes, and `kind 442`
-  outer event sizes (~19.5 KB for `0x0020` external-tree Welcomes) still differ from typical short NIP-17 DMs even under
-  `padded_len` and double NIP-44 bucketing. On a mixed-device account, any legacy `kind 444` wrap sent to an unupgraded
-  device still exposes that invitation's metadata.
+  tags (`[]`), and `kind 442` ciphertext; `mls_welcome`, `ratchet_tree` reference metadata, and inviter
+  `GroupInfo.signer` stay protected against HNDL with per-KeyPackage forward secrecy matching `init_key`, and group
+  relay lists live solely inside MLS-encrypted `GroupInfo` (`0x8004`). Public `kind 30443` events expose client
+  `0x8014` support and per-KeyPackage `wrap_pk` bytes, and `kind 442` outer event sizes ([Wire size
+  accounting](#wire-size-accounting)) still differ from typical short NIP-17 DMs even under `padded_len` and double NIP-44
+  bucketing. On a mixed-device account, any legacy `kind 444` wrap sent to an unupgraded device still exposes that
+  invitation's metadata.
 - Pairing messages are NIP-59 gift wraps addressed to the account that sent them. Relays see a burst of gift wraps to
   the account while a pairing session runs, as they would for Welcomes, and the size of each. NIP-44 padding rounds
   the sizes up, but they may still reveal which kind of pairing message each one carries.

@@ -20,7 +20,6 @@ Pull request: [marmot#553](https://github.com/marmot-protocol/marmot/pull/553) (
 [app-components/nostr-welcome-wrap-key-v1.md](./app-components/nostr-welcome-wrap-key-v1.md). Changes
 [transports/nostr.md](./transports/nostr.md#post-quantum-welcome-outer-envelope),
 [foundation/registries.md](./foundation/registries.md#app-component-ids),
-[foundation/key-packages.md](./foundation/key-packages.md#capability-advertising),
 [features/ratchet-tree-reference.md](./features/ratchet-tree-reference.md#privacy),
 [features/group-reinit.md](./features/group-reinit.md#delivery-and-post-join-continuity),
 [features/device-group.md](./features/device-group.md#upgrading-a-chat-group-with-linked-siblings-reinit), and
@@ -31,26 +30,26 @@ Do:
 - Register optional never-required `KeyPackage` component `0x8014` (`marmot.transport.nostr.welcome-wrap-key.v1`, valid
   only in `KeyPackage.extensions[app_data_dictionary]`, listed in `LeafNode.app_components` on `kind 30443` and
   `kind 463` KeyPackages, omitted from `kind 460` private sibling KeyPackages) carrying a fresh per-KeyPackage CSPRNG
-  `X-Wing` (`0x647a`, `1,216`-byte) wrap public key (`1,220` bytes canonical, adding `~+1,632`–`+1,640` bytes base64 on
-  `kind 30443` KeyPackages) with zero external Nostr key discovery (`kind 10203` not used) and deletion bounds for
-  `wrap_sk` matching `init_key` (including FIPS 203 `< 3329` and low-order X25519 rejection).
+  `MLKEM768-X25519` (`0x647a`, `draft-ietf-hpke-pq`, `1,216`-byte) wrap public key (`1,220` bytes canonical) rather
+  than reusing `init_key` (so `0x0001` Welcomes are also protected and `init_key` stays encapsulated in MLS), with zero
+  external Nostr key discovery (`kind 10203` not used), `kind 463` offer regeneration on `0x8014` upgrade, and deletion
+  bounds for `wrap_sk` matching `init_key` (including FIPS 203 `< 3329` and low-order X25519 rejection).
 - Register unsigned Nostr rumor kind `442` (`MarmotPqWelcomeV1`) carried inside standard NIP-59 gift wraps (`kind 1059`
-  with ephemeral key `E1` -> `kind 13` seal with distinct ephemeral key `E2`, keeping 100% standard `0x02` NIP-44 v2
-  framing, `kind 10050` relay admission, NIP-42 AUTH, unmodified NIP-17 client compatibility, and zero remote-signer
-  calls on send). Require `kind 442.tags = []` and randomized `kind 442.created_at`.
+  with ephemeral key `E1` -> `kind 13` seal with distinct ephemeral key `E2`, keeping standard `0x02` NIP-44 v2 framing,
+  `kind 10050` relay admission, NIP-42 AUTH, unmodified NIP-17 client compatibility, and zero remote-signer calls on
+  send). Require `kind 442.tags = []` and randomized `kind 442.created_at`.
 - Specify `MarmotPqWelcomeV1` (`0x01 || u16_be(kem_id) || enc || HPKE_Seal` under RFC 9180 HPKE Base Mode with
   `HKDF-SHA384` / `ChaCha20Poly1305`, `120`-byte `hpke_info` binding `delivery_kind`, `recipient_secp_pk`,
-  `SHA-256(wrap_pk)`, and `SHA-256(key_package_ref)`, `99`-byte `hpke_aad`) over `padded_len`-bucketed
-  `MarmotPqWelcomePayloadV1` (`delivery_kind`, `kp_event_id` when `1`, `mls_welcome`, and `RatchetTreeReferenceV1` when
-  `has_ratchet_tree == 1`, adding `1,139` bytes plus `padded_len` for `~19.5 KB` external-tree `0x0020` `kind 1059`
-  events and `~16.3 KB` max inline `MLSMessage(Welcome)` under `64 KiB`); omit `relays` tags (canonical group relays read
-  solely from MLS-encrypted `GroupInfo` `0x8004`) and defer pre-Blossom outer inviter visibility to a future envelope
-  version.
+  `SHA-256(wrap_pk)`, and `SHA-256(key_package_ref)`, empty `aad = ""`) over `padded_len`-bucketed
+  `MarmotPqWelcomePayloadV1` (`mls_welcome` and `RatchetTreeReferenceV1` when `has_ratchet_tree == 1`; wire-size
+  accounting in [transports/nostr.md](./transports/nostr.md#wire-size-accounting)); omit `relays` tags (canonical group
+  relays read solely from MLS-encrypted `GroupInfo` `0x8004`) and defer pre-Blossom outer inviter visibility to a future
+  envelope version.
 - Enforce fail-closed anti-downgrade: senders MUST NOT silently fall back to legacy classical `kind 444` when a
   KeyPackage carries malformed/unsupported `0x8014` data or advertises `0x8014` without an entry (rejecting `kind 30443`
-  candidates, and holding or aborting Phase-1 `ReInit` rather than omitting any surviving leaf); senders SHOULD query
-  `>= 2` independent `kind 10002` write relays for `kind 30443` when available and MUST reject stale non-`0x8014`
-  KeyPackage replays older than observed `0x8014` publications in the same slot; support transitional mixed-device
+  candidates, and holding or aborting Phase-1 `ReInit` rather than omitting any surviving leaf); under the per-slot
+  newest-event rule, senders MAY query multiple `kind 10002` write relays and MUST NOT select older pre-`0x8014`
+  candidates in the same slot when a newer valid `0x8014` candidate is observed; support transitional mixed-device
   `kind 444` acceptance alongside an opt-in strict PQ-only receiver policy.
 
 ## 2026-12-09: Hybrid post-quantum account identity proof v3 (`0x8011`)

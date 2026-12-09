@@ -90,14 +90,14 @@ v3](app-components/account-identity-proof-v3.md)) hardens account-to-leaf bindin
 signature alongside the `secp256k1` `kind 490` signature under pre-compromise peer pinning ([SC-088](#sc-088)).
 
 When a Welcome delivery uses `kind 442` (`MarmotPqWelcomeV1`, encapsulating under the target KeyPackage's own ephemeral
-`0x8014` `X-Wing` wrap key inside a standard NIP-59 `kind 1059` gift wrap with an ephemeral `kind 13` seal per
+`0x8014` `MLKEM768-X25519` wrap key inside a standard NIP-59 `kind 1059` gift wrap with an ephemeral `kind 13` seal per
 [NostrWelcomeWrapKeyV1](app-components/nostr-welcome-wrap-key-v1.md) and
 [Nostr Welcome delivery](transports/nostr.md#post-quantum-welcome-outer-envelope)), an adversary that records the
 delivery and later breaks `secp256k1` on NIP-59 recovers only ephemeral `E1`/`E2` keys, randomized timestamps, empty
-tags (`[]`), and `kind 442` ciphertext; `delivery_kind`, consumed `kp_event_id`, `ratchet_tree` reference metadata,
-and inviter `GroupInfo.signer` stay protected against harvest-now-decrypt-later observers with per-KeyPackage forward
-secrecy matching `init_key`, and group relays live solely inside MLS-encrypted `GroupInfo` (`0x8004`, which is
-post-quantum encrypted under `0x0020` groups, and inside `MarmotPqWelcomeV1` for `0x0001` groups). By contrast, any
+tags (`[]`), and `kind 442` ciphertext; `mls_welcome`, `ratchet_tree` reference metadata, and inviter `GroupInfo.signer`
+stay protected against harvest-now-decrypt-later observers with per-KeyPackage forward secrecy matching `init_key`, and
+group relays live solely inside MLS-encrypted `GroupInfo` (`0x8004`, which is post-quantum encrypted under `0x0020`
+groups, and inside `MarmotPqWelcomeV1` for `0x0001` groups). By contrast, any
 legacy classical `kind 444` Welcome delivery — including pre-`0x8014` inviters sending to a `0x8014` KeyPackage
 (accepted by default under transitional receiver policy) and deliveries to unupgraded `non-0x8014` devices — remains
 exposed to a later `secp256k1` break (`kind 13.pubkey`, `e`/`i`, `relays`, `ratchet_tree`).
@@ -468,10 +468,9 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 - **Mitigations:** Verify the outer `kind 1059` NIP-01 id/signature and exact `p` tag before NIP-44 v2 decryption;
   verify `kind == 13`, `tags == []`, NIP-01 id/signature, and `rumor.pubkey == kind 13.pubkey`; on `kind 442`, verify
   empty `tags == []`, `version == 0x01`, supported `kem_id` (`0x647a`), and minimum decoded length (`1,175` bytes)
-  before running bounded local `wrap_sk` trial decapsulation; return one generic unwrapping failure on post-open parse
-  errors (avoiding decryption oracles) while silently skipping unmatched trial decapsulations as non-target deliveries;
-  and apply full binding and Welcome validation rules. Relay admission and local resource budgets are operational choices
-  with their own privacy costs.
+  before running bounded local `wrap_sk` trial decapsulation, reject invalid deliveries leaving `K` untouched, silently
+  skip unmatched wraps, and apply full binding and Welcome validation rules. Relay admission and local resource budgets
+  are operational choices with their own privacy costs.
 - **Residual risk:** Wrapping hides useful admission information, `kind 1059` + `kind 13` still incur classical NIP-44 v2
   decryption work (including remote-signer calls if NIP-44 keys reside off-device), and `kind 442` adds bounded local
   PQ decapsulation work across retained `wrap_sk` keys per valid `kind 442` envelope addressed to the inbox;
@@ -480,8 +479,8 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   [Nostr PQ Welcome wrap](transports/nostr.md#post-quantum-welcome-outer-envelope),
   [Joining](protocol-core/joining.md#receiving-flow).
 - **Verification status:** Unverified — candidate check: exercise invalid, wrong-device, malformed-header, wrong-KEM-id,
-  non-empty `kind 442` tags, and valid `kind 444` / `kind 442` Welcomes in the same inbox; verify safe refusal,
-  generic error uniformity, and silent non-target skip leaving all KeyPackage state untouched.
+  non-empty `kind 442` tags, and valid `kind 444` / `kind 442` Welcomes in the same inbox; verify safe refusal and
+  silent non-target skip leaving all KeyPackage state untouched.
 
 <a id="sc-004"></a>
 
@@ -952,10 +951,10 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   preserves the prior package state.
 - **Residual risk:** Obtaining MLS Welcome bytes through Nostr may require outer-unwrapping material, but that is not
   an extra universal secrecy premise for every transport or attacker; conversely, for `0x8014` KeyPackages, a compromised
-  `wrap_sk` before deletion exposes recorded `MarmotPqWelcomePayloadV1` fields (`delivery_kind`, `kp_event_id`,
-  `mls_welcome`, and `ratchet_tree`) for that package across the same retention/grace window once the outer NIP-59
-  `kind 1059` / `kind 13` NIP-44 layers are unwrapped or broken (`wrap_sk` compromise alone does not decrypt raw `kind
-  1059` bytes without the relevant NIP-44 key material or a `secp256k1` break).
+  `wrap_sk` before deletion exposes recorded `MarmotPqWelcomePayloadV1` fields (`mls_welcome` and `ratchet_tree`) for that
+  package across the same retention/grace window once the outer NIP-59 `kind 1059` / `kind 13` NIP-44 layers are
+  unwrapped or broken (`wrap_sk` compromise alone does not decrypt raw `kind 1059` bytes without the relevant NIP-44 key
+  material or a `secp256k1` break).
 - **Normative owners:** [KeyPackages](foundation/key-packages.md#selection-and-lifecycle),
   [KeyPackages](foundation/key-packages.md#failure-behavior),
   [Welcome wrap key](app-components/nostr-welcome-wrap-key-v1.md#lifecycle-replacement-and-deletion-bounds),
@@ -1333,13 +1332,14 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 - **Mitigations:** Keep Welcome content confidential, keep standard NIP-59 `kind 1059` / `kind 13` (`0x02`) wire framing
   so relays see no non-NIP-44 envelope prefix fingerprint, pad `kind 442` (`MarmotPqWelcomeV1`) with `padded_len` inside
   double NIP-44 bucketing (without emitting a `KeyPackage` identifier header), deliver the ratchet tree by reference
-  when supported and above the transport inline threshold (`64 KiB`, reached around `~16.3 KB` raw `MLSMessage(Welcome)`
-  for `kind 442`, [draft ratchet tree reference](features/ratchet-tree-reference.md)), and use the required ratchet
-  tree/transport formats; evaluate further padding or a future profile separately.
+  when supported and above the transport inline threshold (`64 KiB`, see [Wire size
+  accounting](transports/nostr.md#wire-size-accounting) and [draft ratchet tree
+  reference](features/ratchet-tree-reference.md)), and use the required ratchet tree/transport formats; evaluate further
+  padding or a future profile separately.
 - **Residual risk:** Inline Welcomes remain size-dependent, reference Welcomes shift padded tree-size observation to the
-  blob host without guaranteed size independence, and `kind 442` external-tree `kind 1059` events (`~19.5 KB` for
-  `0x0020` groups across double NIP-44 padding) remain larger than typical short NIP-17 text DMs even though relays see
-  standard `0x02` NIP-44 v2 framing.
+  blob host without guaranteed size independence, and `kind 442` external-tree `kind 1059` events ([Wire size
+  accounting](transports/nostr.md#wire-size-accounting)) remain larger than typical short NIP-17 text DMs even though
+  relays see standard `0x02` NIP-44 v2 framing.
 - **Normative owners:** [Joining](protocol-core/joining.md#behavior), [Nostr
   transport](transports/nostr.md#welcome-delivery), [Nostr PQ Welcome
   wrap](transports/nostr.md#wire-size-accounting), [Ratchet tree
@@ -1458,9 +1458,9 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   status), full-list capability advertisement, preference-ordered group-creation selection with `0x0001` fallback,
   variable `Nh` `KeyPackageRef` length handling, `0x8014` fail-closed anti-downgrade (never silently falling back to
   legacy `kind 444` on malformed/missing `0x8014` data, and holding/aborting Phase-1 `ReInit` rather than omitting any
-  surviving leaf), multi-relay KeyPackage fetching (`SHOULD` query `>= 2` `kind 10002` write relays when available)
-  with `(author, kind 30443, d)` stale-slot rejection (`MUST` reject older non-`0x8014` candidates), explicit `kind 442`
-  vs `kind 444` rumor dispatch under standard NIP-59 framing, and component/proof version rules.
+  surviving leaf), per-slot newest-event ordering (`MUST NOT` select an older pre-`0x8014` candidate when a newer valid
+  `0x8014` candidate is observed in the same slot; inviters `MAY` query multiple write-capable `kind 10002` relays),
+  explicit `kind 442` vs `kind 444` rumor dispatch under standard NIP-59 framing, and component/proof version rules.
 - **Residual risk:** Availability or PQ protection can drop back to `0x0001` when some participants lack PQ support,
   device groups remain pinned to `0x0001` until compatible device components are specified, historical `0x0001` groups
   require `ReInit` migration under [reinit](protocol-core/reinit.md), and mixed-device accounts holding both `0x8014`

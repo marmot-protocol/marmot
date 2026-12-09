@@ -79,11 +79,6 @@ reads the marker from the decoded KeyPackage, not from a transport tag, and send
 lists it ([../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md)). The marker is not a group
 requirement.
 
-A transport binding MAY similarly define an optional, never-required KeyPackage-level `app_data_dictionary` component
-(read from the decoded KeyPackage rather than from untrusted transport tags) to carry transport Welcome-wrapping key
-material whose private key follows the same retention and deletion bounds as `init_key`
-([registries.md](./registries.md#app-component-ids)).
-
 A member can join only if its KeyPackage advertises support for every MLS primitive, app component, and component-owned
 role capability the group requires. For example, many existing groups require the retired agent text stream component
 and its `receive` role, which clients keep advertising for that reason

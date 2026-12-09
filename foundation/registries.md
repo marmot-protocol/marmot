@@ -38,9 +38,9 @@ account-level `ML-DSA-44` key to the leaf signature key
 optional, never-required `LeafNode` component carrying a per-membership random instance identifier
 ([../app-components/leaf-instance-v1.md](../app-components/leaf-instance-v1.md)).
 
-`0x8014` is a draft optional, never-required `KeyPackage` component carrying a per-KeyPackage post-quantum encapsulation
-key (`MLKEM768-X25519` / `X-Wing`) for `kind 442` post-quantum Welcome rumors (`MarmotPqWelcomeV1`) carried inside
-standard NIP-59 `kind 1059` gift wraps
+`0x8014` is a draft optional, never-required `KeyPackage` component carrying a per-KeyPackage `MLKEM768-X25519`
+([draft-ietf-hpke-pq](https://datatracker.ietf.org/doc/html/draft-ietf-hpke-pq)) encapsulation key for `kind 442`
+post-quantum Welcome rumors (`MarmotPqWelcomeV1`) carried inside standard NIP-59 `kind 1059` gift wraps
 ([../app-components/nostr-welcome-wrap-key-v1.md](../app-components/nostr-welcome-wrap-key-v1.md)).
 
 `0x8006` is retired, still supported for existing groups. Clients no longer add it to new groups, but many existing

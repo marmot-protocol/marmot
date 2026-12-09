@@ -41,7 +41,7 @@ Registered HPKE KEM identifiers (`kem_id`) for `NostrWelcomeWrapKeyV1`:
 
 | `kem_id` | HPKE KEM name | Raw `public_key` length | HPKE `N_enc` | Status |
 | --- | --- | ---: | ---: | --- |
-| `0x647a` | `MLKEM768-X25519` (`X-Wing`, `draft-ietf-hpke-pq`) | `1,216` bytes | `1,120` bytes | `MUST` for `0x8014` clients |
+| `0x647a` | `MLKEM768-X25519` ([draft-ietf-hpke-pq](https://datatracker.ietf.org/doc/html/draft-ietf-hpke-pq)) | `1,216` bytes | `1,120` bytes | `MUST` for `0x8014` clients |
 
 For `kem_id = 0x647a`, `public_key` MUST decode as exactly `1,216` raw bytes (`1,184`-byte `ML-KEM-768` encapsulation key
 followed by a `32`-byte `X25519` public key), every 12-bit coefficient of the `ML-KEM-768` component MUST satisfy the
@@ -70,6 +70,22 @@ scoped exclusively to that single `KeyPackage`:
 
 Only `wrap_pk` is serialized inside `NostrWelcomeWrapKeyV1`. `wrap_sk` stays strictly local to the creating device and MUST
 never be published or exported to another device.
+
+**Why a separate wrap key rather than reusing `KeyPackage.init_key`:**
+
+1. **Uniform protection across `0x0001` and `0x0020` KeyPackages:** Classical ciphersuite `0x0001` (`DHKEMX25519`) is
+   `MUST` for all Marmot clients ([../foundation/mls-protocol.md#ciphersuite-profile](../foundation/mls-protocol.md#ciphersuite-profile))
+   and pins every device's primary KeyPackage slot (`d_primary`), and `0x0001` groups may also adopt `0x8011`
+   `account-identity-proof-v3`. Because a `0x0001` KeyPackage's `init_key` is classical `X25519`, reusing `init_key`
+   leaves `0x0001` Welcomes (`GroupInfo`, `0x8004` relays, inviter identity, and `ratchet_tree` metadata) with zero
+   post-quantum confidentiality, whereas `0x8014` protects both `0x0001` and `0x0020` deliveries uniformly under
+   `MLKEM768-X25519`.
+2. **MLS-layer key encapsulation:** Clean-room MLS implementations keep private `init_key` material encapsulated inside
+   MLS state and consume it only inside RFC 9420 `Welcome` processing rather than exposing raw private scalars for outer
+   transport trial-decapsulation (`SafeEncryptWithLabel` is not part of Marmot's pinned `draft-ietf-mls-extensions-10`
+   registry subset and cannot add post-quantum security to `0x0001` `init_key`s).
+3. **Cryptographic key separation:** Keeping `wrap_sk` distinct from `init_key` preserves single-purpose key separation
+   between Nostr outer envelopes and MLS join key exchange.
 
 ## Negotiation and presence
 
