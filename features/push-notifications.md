@@ -839,8 +839,11 @@ when the owning member leaf leaves the group; for `marmot-push-v2`, once departu
 garbage-collected on any wall-clock, `owner_ts`, or arbitrary MLS-epoch count basis. Owner authentication makes records
 relay-portable: any current member can re-emit another member's still-valid `owner_sig`/`owner_ts` record inside a fresh,
 in-window kind `448` at any later epoch. So a tombstone (and, equivalently, the stored ordering stamp for a live record)
-is the durable high-water mark that stops a relayed but stale signed record from resurrecting a revoked or superseded token
-while that leaf (or `marmot-push-v2` key-and-instance binding) stays active.
+is the only durable high-water mark that stops a relayed but stale signed record from resurrecting a revoked or superseded
+token, and it cannot be bounded by the retained app-payload window: unlike a record that could only ever arrive in its
+original carrying epoch, a relayed record's carrying epoch is unbounded. The per-key stamp and tombstone therefore
+persist for that leaf's (or `marmot-push-v2` key-and-instance binding's) active lifetime under "Canonical membership
+reconciliation and cleanup" below.
 
 #### Race handling
 
