@@ -18,12 +18,14 @@ sibling leaves alike — use one in-group path:
 2. every surviving member leaf responds inside `G_old` via `kind 463` with an unpublished single-use non-last-resort
    `C_new` `KeyPackage` carrying `LeafNode[0x8010]` (`ReInitLeafProofV1`); and
 3. after `G_old` settles `Reinitialized` and `primary_creator` commits `G_new` Epoch 1, `primary_creator` delivers each
-   non-creator leaf's Epoch-1 `G_new` `Welcome` over a NIP-59 gift-wrapped `kind 444` rumor carrying an `i` tag
-   (`KeyPackageRef`).
+   non-creator leaf's Epoch-1 `G_new` `Welcome` over a NIP-59 gift wrap targeted to that offer's `KeyPackageRef`:
+   `kind 442` (`MarmotPqWelcomeV1`, `delivery_kind = 2`) when the `kind 463` offer carries `0x8014`, or legacy `i`-tagged
+   `kind 444` otherwise.
 
 Implementations MUST NOT draw from public `kind 30443` slots (`derive_suite_slot`) for `ReInit`, and MUST NOT use `kind
 460` / `kind 461` sibling transfer to construct Epoch 1 of `G_new`. Own-account linked siblings already present in
-`G_old` receive and auto-accept validated `kind 444` `i`-tagged `ReInit` `Welcome`s without a separate invitation prompt.
+`G_old` receive and auto-accept validated `ReInit` `Welcome`s (`kind 442` `delivery_kind = 2` or `kind 444` `i`-tag)
+without a separate invitation prompt.
 
 ## Initiation and readiness
 
@@ -164,15 +166,17 @@ Validation and retention rules for every member/admin processing a `kind 463` of
 
 - Phase-1 `G_old` convergence, Phase-2 fail-closed offer-lapse handling, and `G_new` Epoch-1 creation follow
   [../protocol-core/reinit.md](../protocol-core/reinit.md#phase-1).
-- `primary_creator` delivers each non-creator leaf's Epoch-1 `G_new` `Welcome` via a NIP-59 gift-wrapped `kind 444`
-  rumor addressed to that leaf's `BasicCredential.identity` carrying an `i` tag (`lowercase-hex(KeyPackageRef)` — never an
-  `e` tag), adding a `ratchet_tree` tag when required by the 64 KiB threshold in
-  [../transports/nostr.md#welcome-delivery](../transports/nostr.md#welcome-delivery). When a leaf's `kind 463`
-  `KeyPackage` carries `0x8014` (`marmot.transport.nostr.welcome-wrap-key.v1`), `primary_creator` wraps that Welcome
-  with `MarmotPqWelcomeWrapV1` and SHOULD omit `relays` per
+- `primary_creator` delivers each non-creator leaf's Epoch-1 `G_new` `Welcome` over NIP-59 to that leaf's
+  `BasicCredential.identity`, targeting its `kind 463` offer's `KeyPackageRef`: when the `kind 463` `KeyPackage` carries
+  `0x8014` (`marmot.transport.nostr.welcome-wrap-key.v1`), `primary_creator` sends a `kind 442` (`MarmotPqWelcomeV1`,
+  `delivery_kind = 2`, ephemeral `kind 13` seal, omitting `relays`) per
   [../transports/nostr.md#post-quantum-welcome-outer-envelope](../transports/nostr.md#post-quantum-welcome-outer-envelope)
-  (with zero external key-discovery fetch needed); receivers delete `0x8014` `wrap_sk` alongside `init_key` and unused
-  `G_old` offer private keys on `G_new` install, removal, or abandonment.
+  (with zero external key-discovery fetch needed, carrying `RatchetTreeReferenceV1` inside `MarmotPqWelcomePayloadV1`
+  when required by the 64 KiB threshold in [../transports/nostr.md#welcome-delivery](../transports/nostr.md#welcome-delivery));
+  only when the `kind 463` offer omits `0x8014` (never silently downgrading) does it send a legacy `i`-tagged
+  `kind 444` rumor (`lowercase-hex(KeyPackageRef)` — never an `e` tag — with `ratchet_tree` tag when required by the
+  64 KiB threshold). Receivers delete `0x8014` `wrap_sk` alongside `init_key` and unused `G_old` offer private keys on
+  `G_new` install, removal, or abandonment.
 - `ReInit` and non-`ReInit` `Welcome` deferral and successor-id guard rules, `accepted_reinit_welcomes` deduplication,
   transferring consumed `LeafNode` private keys into active `G_new` state while deleting `init_key`, unused `G_old`
   offer private keys, and `resumption_psk_secret`, and the predecessor abandonment deadline (including user-dismissed

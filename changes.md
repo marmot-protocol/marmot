@@ -13,7 +13,7 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
-## 2026-12-09: Self-contained post-quantum Welcome outer envelopes (`0x8014`, no `kind 10203`)
+## 2026-12-09: Post-quantum Welcome outer envelopes via NIP-59 `kind 442` (`0x8014`)
 
 Pull request: [marmot#553](https://github.com/marmot-protocol/marmot/pull/553) ([#539](https://github.com/marmot-protocol/marmot/issues/539), part of
 [#413](https://github.com/marmot-protocol/marmot/issues/413)). Adds
@@ -22,12 +22,36 @@ Pull request: [marmot#553](https://github.com/marmot-protocol/marmot/pull/553) (
 [foundation/registries.md](./foundation/registries.md#app-component-ids),
 [foundation/key-packages.md](./foundation/key-packages.md#capability-advertising),
 [features/ratchet-tree-reference.md](./features/ratchet-tree-reference.md#privacy),
-[features/group-reinit.md](./features/group-reinit.md#delivery-and-post-join-continuity), and
+[features/group-reinit.md](./features/group-reinit.md#delivery-and-post-join-continuity),
+[features/device-group.md](./features/device-group.md#upgrading-a-chat-group-with-linked-siblings-reinit), and
 [security-considerations.md](./security-considerations.md#sc-047).
 
 Do:
 
-- Placeholder entry to be updated in Step 6.
+- Register optional never-required `KeyPackage` component `0x8014` (`marmot.transport.nostr.welcome-wrap-key.v1`, valid
+  only in `KeyPackage.extensions[app_data_dictionary]`, listed in `LeafNode.app_components` on `kind 30443` and
+  `kind 463` KeyPackages, omitted from `kind 460` private sibling KeyPackages) carrying a fresh per-KeyPackage CSPRNG
+  `X-Wing` (`0x647a`, `1,216`-byte) wrap public key (`1,220` bytes canonical, adding `~+1,632`–`+1,640` bytes base64 on
+  `kind 30443` KeyPackages) with zero external Nostr key discovery (`kind 10203` not used) and deletion bounds for
+  `wrap_sk` matching `init_key` (including FIPS 203 `< 3329` and non-all-zero X25519 validation).
+- Register unsigned Nostr rumor kind `442` (`MarmotPqWelcomeV1`) carried inside standard NIP-59 gift wraps (`kind 1059`
+  with ephemeral key `E1` -> `kind 13` seal with distinct ephemeral key `E2`, keeping 100% standard `0x02` NIP-44 v2
+  framing, `kind 10050` relay admission, NIP-42 AUTH, unmodified NIP-17 client compatibility, and zero remote-signer
+  calls on send). Require `kind 442.tags = []` and randomized `kind 442.created_at`.
+- Specify `MarmotPqWelcomeV1` (`0x01 || u16_be(kem_id) || enc || HPKE_Seal` under RFC 9180 HPKE Base Mode with
+  `HKDF-SHA384` / `ChaCha20Poly1305`, `120`-byte `hpke_info` binding `delivery_kind`, `recipient_secp_pk`,
+  `SHA-256(wrap_pk)`, and `SHA-256(key_package_ref)`, `99`-byte `hpke_aad`) over `padded_len`-bucketed
+  `MarmotPqWelcomePayloadV1` (`delivery_kind`, `kp_event_id` when `1`, `mls_welcome`, and `RatchetTreeReferenceV1` when
+  `has_ratchet_tree == 1`, adding `1,139` bytes plus `padded_len` for `~19.5 KB` external-tree `0x0020` `kind 1059`
+  events and `~16.3 KB` max inline `MLSMessage(Welcome)` under `64 KiB`); omit `relays` tags (canonical group relays read
+  solely from MLS-encrypted `GroupInfo` `0x8004`) and defer pre-Blossom outer inviter visibility to a future envelope
+  version.
+- Enforce fail-closed anti-downgrade: senders MUST NOT silently fall back to legacy classical `kind 444` when a
+  KeyPackage carries malformed/unsupported `0x8014` data or advertises `0x8014` without an entry (rejecting `kind 30443`
+  candidates, and holding or aborting Phase-1 `ReInit` rather than omitting any surviving leaf); senders SHOULD query
+  `>= 2` independent `kind 10002` write relays for `kind 30443` when available and MUST reject stale non-`0x8014`
+  KeyPackage replays older than observed `0x8014` publications in the same slot; support transitional mixed-device
+  `kind 444` acceptance alongside an opt-in strict PQ-only receiver policy.
 
 ## 2026-12-09: Hybrid post-quantum account identity proof v3 (`0x8011`)
 

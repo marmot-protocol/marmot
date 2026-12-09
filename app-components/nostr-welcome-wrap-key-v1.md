@@ -3,11 +3,11 @@
 Status: draft.
 
 `marmot.transport.nostr.welcome-wrap-key.v1` attaches an ephemeral per-KeyPackage post-quantum encapsulation key directly
-to an MLS `KeyPackage` (`app_data_dictionary` in `KeyPackage.extensions`), enabling Nostr inviters to protect `kind 1059`
-Welcome outer envelopes (`MarmotPqWelcomeWrapV1` in
+to an MLS `KeyPackage` (`app_data_dictionary` in `KeyPackage.extensions`), enabling Nostr inviters to encrypt
+`kind 442` post-quantum Welcome rumors (`MarmotPqWelcomeV1` in
 [../transports/nostr.md#post-quantum-welcome-outer-envelope](../transports/nostr.md#post-quantum-welcome-outer-envelope))
-against harvest-now-decrypt-later metadata disclosure without relying on external Nostr key-discovery events or
-cross-device key sharing.
+inside standard NIP-59 `kind 1059` gift wraps against harvest-now-decrypt-later metadata disclosure without relying on
+external Nostr key-discovery events, cross-device key sharing, or hijacking `kind 1059` NIP-44 framing.
 
 ## Registry
 
@@ -76,19 +76,18 @@ never be published or exported to another device.
   SHOULD retain `0x8014` in the `app_components` support list of replacement active group leaves
   ([README.md](./README.md#advertising-support)).
 - **Required client preconditions before advertising `0x8014`:** A client MUST NOT advertise `0x8014` in a `KeyPackage`
-  unless it implements `MarmotPqWelcomeWrapV1` (`0x647a`) in
+  unless it implements `kind 442` (`MarmotPqWelcomeV1`, `0x647a`) in
   [../transports/nostr.md#post-quantum-welcome-outer-envelope](../transports/nostr.md#post-quantum-welcome-outer-envelope)
-  AND accepts `kind 444` Welcome rumors with an omitted `relays` tag (reading canonical group relays from `GroupInfo`
-  `0x8004`).
+  AND reads canonical group relays from MLS-encrypted `GroupInfo` `0x8004` rather than requiring a rumor `relays` tag.
 - **Presence per KeyPackage carrier:**
   - *Published `kind 30443` KeyPackages:* Every `0x8014`-capable device includes `NostrWelcomeWrapKeyV1` under `0x8014` in
     `KeyPackage.extensions[app_data_dictionary]` on both its primary `0x0001` slot (`d_primary`) and its derived secondary
     ciphersuite slots (`derive_suite_slot(d_primary, cs)`).
   - *In-group `kind 463` `ReInit` KeyPackage offers:* Every `0x8014`-capable device includes `NostrWelcomeWrapKeyV1` under
-    `0x8014` in `KeyPackage.extensions[app_data_dictionary]` (`../features/group-reinit.md`), enabling PQ outer Welcome
-    wrapping on Epoch-1 `kind 444` `i`-tag deliveries.
+    `0x8014` in `KeyPackage.extensions[app_data_dictionary]` (`../features/group-reinit.md`), enabling `kind 442`
+    (`delivery_kind = 2`) PQ delivery for Epoch-1 `ReInit` Welcomes.
   - *Private sibling KeyPackages (`kind 460`):* Producers MUST NOT place `0x8014` data in private sibling KeyPackages
-    (`kind 460`), because sibling Welcomes (`kind 461`) travel inside the encrypted device group rather than over Nostr
+    (`kind 460`), because sibling Welcomes (`kind 461`) travel inside the encrypted device group rather than over NIP-59
     `kind 1059` gift wraps.
 
 ## Lifecycle, replacement, and deletion bounds
@@ -123,7 +122,7 @@ Inviters MUST read and validate `0x8014` from the decoded, signature-verified `K
 — never from untrusted Nostr tags alone.
 
 For `kind 30443` KeyPackages and `kind 463` `ReInit` offers, a `0x8014`-capable inviter MUST fail closed (never silently
-downgrading to classical `0x02` wrapping) and reject the candidate or offer when any of the following holds:
+downgrading to legacy classical `kind 444` Welcomes) and reject the candidate or offer when any of the following holds:
 
 - `LeafNode.app_components` lists `0x8014`, yet `KeyPackage.extensions[app_data_dictionary]` lacks `0x8014`;
 - `0x8014` data fails canonical Marmot binary decoding, has trailing bytes, or exceeds bounds;
@@ -139,6 +138,6 @@ never required in `GroupContext`, an unexpected or malformed `0x8014` entry insi
 
 `0x8014` is version 1 (`marmot.transport.nostr.welcome-wrap-key.v1`). Any breaking schema or binding change requires a
 new component id and component document. Legacy clients that do not recognize `0x8014` ignore unknown optional
-`KeyPackage` `app_data_dictionary` entries and invite `0x8014`-bearing KeyPackages using classical NIP-44 v2 (`0x02`)
+`KeyPackage` `app_data_dictionary` entries and invite `0x8014`-bearing KeyPackages via legacy classical `kind 444`
 Welcomes, which `0x8014`-capable receivers accept by default under the transitional receiver policy in
 [../transports/nostr.md#selection-downgrade-resistance-and-fallback](../transports/nostr.md#selection-downgrade-resistance-and-fallback).

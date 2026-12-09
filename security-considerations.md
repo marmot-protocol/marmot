@@ -89,7 +89,18 @@ binding, while draft `marmot.member.account-identity-proof.v3` (`0x8011`, [accou
 v3](app-components/account-identity-proof-v3.md)) hardens account-to-leaf binding by adding a Pure FIPS 204 `ML-DSA-44`
 signature alongside the `secp256k1` `kind 490` signature under pre-compromise peer pinning ([SC-088](#sc-088)).
 
-Placeholder PQ Welcome boundary paragraph to be finalized in Step 6.
+When a Welcome delivery uses `kind 442` (`MarmotPqWelcomeV1`, encapsulating under the target KeyPackage's own ephemeral
+`0x8014` `X-Wing` wrap key inside a standard NIP-59 `kind 1059` gift wrap with an ephemeral `kind 13` seal per
+[NostrWelcomeWrapKeyV1](app-components/nostr-welcome-wrap-key-v1.md) and
+[Nostr Welcome delivery](transports/nostr.md#post-quantum-welcome-outer-envelope)), an adversary that records the
+delivery and later breaks `secp256k1` on NIP-59 recovers only ephemeral `E1`/`E2` keys, randomized timestamps, empty
+tags (`[]`), and `kind 442` ciphertext; `delivery_kind`, consumed `kp_event_id`, `ratchet_tree` reference metadata,
+and inviter `GroupInfo.signer` stay protected against harvest-now-decrypt-later observers with per-KeyPackage forward
+secrecy matching `init_key`, and group relays live solely inside MLS-encrypted `GroupInfo` (`0x8004`, which is
+post-quantum encrypted under `0x0020` groups, and inside `MarmotPqWelcomeV1` for `0x0001` groups). By contrast, any
+legacy classical `kind 444` Welcome delivery — including pre-`0x8014` inviters sending to a `0x8014` KeyPackage
+(accepted by default under transitional receiver policy) and deliveries to unupgraded `non-0x8014` devices — remains
+exposed to a later `secp256k1` break (`kind 13.pubkey`, `e`/`i`, `relays`, `ratchet_tree`).
 
 The current constructions are owned by
 [MLS profile](foundation/mls-protocol.md#ciphersuite-profile), [Identity](foundation/identity.md),
@@ -168,14 +179,17 @@ Owners: [Welcome-bootstrap trust](protocol-core/joining.md#welcome-bootstrap-tru
 [Nostr Welcome outer envelope](transports/nostr.md#post-quantum-welcome-outer-envelope),
 [Welcome wrap key](app-components/nostr-welcome-wrap-key-v1.md), and
 [KeyPackage selection](foundation/key-packages.md#selection-and-lifecycle). A ratchet tree reference is authenticated
-by its delivery's sender, not by the Welcome's author; anyone who holds a recipient's Welcome bytes can carry them under
+by its delivery's sender on legacy `kind 444` and sibling Welcomes (and sits inside `X-Wing`-encrypted
+`MarmotPqWelcomeV1` without an outer sender signature on `kind 442`), not by the Welcome's author; anyone who holds a
+recipient's Welcome bytes can carry them under
 another reference. Deriving the blob encryption key from `MLS-Exporter` binds decryption to the Welcome's join secrets,
 MLS still binds the accepted tree to the GroupInfo, and a failed reference rejects only its delivery
 ([draft reference failures](features/ratchet-tree-reference.md#failures)). Similarly, a `0x8014`-capable inviter fails
-closed rather than silently downgrading to classical `0x02` when a `KeyPackage` carries malformed/unsupported `0x8014`
-data or advertises `0x8014` without an entry, and a strict PQ-only receiver's rejection of a classical `0x02` delivery
-rejects only that delivery while leaving KeyPackage state untouched. More generally, a refusal that depends on anything
-but the Welcome message rejects only its delivery, so a party that re-carries a recipient's Welcome bytes cannot make
+closed rather than silently downgrading to legacy classical `kind 444` when a `KeyPackage` carries malformed/unsupported
+`0x8014` data or advertises `0x8014` without an entry, and a strict PQ-only receiver's rejection of a legacy classical
+`kind 444` delivery rejects only that delivery while leaving KeyPackage state untouched. More generally, a refusal that
+depends on anything but the Welcome message rejects only its delivery, so a party that re-carries a recipient's Welcome
+bytes cannot make
 the honest delivery of them fail ([Welcome failures](protocol-core/joining.md#failure-behavior)). Under A3, inviter
 presentation and user decisions matter; valid package publication does not prove user-approved device enrollment.
 
@@ -273,9 +287,10 @@ check, from a host the delivery's sender chose, and the blob's padded size track
 encryption key is derived via `MLS-Exporter` rather than carried in the delivery envelope, breaking a classical outer
 delivery layer under a post-quantum MLS ciphersuite exposes the reference metadata (`blob_sha256`, padded size,
 `available_until`, and locators) and correlates the invitation with the Blossom fetch, but does not expose the ratchet
-tree plaintext; when delivered under `MarmotPqWelcomeWrapV1` (`0x8014`), the outer envelope also keeps that reference
+tree plaintext; when delivered via `kind 442` (`MarmotPqWelcomeV1`, `0x8014`), the outer envelope also keeps that reference
 metadata confidential against harvest-now-decrypt-later observers with per-KeyPackage forward secrecy matching
-`init_key`. The host can still link the co-invitees of one Commit and withhold the blob until the reference's
+`init_key` (while omitting pre-Blossom outer inviter identity because `kind 13` is ephemeral). The host can still link
+the co-invitees of one Commit and withhold the blob until the reference's
 deadline, which leaves the invitee in the roster without having joined. MLS's tree hash protects the tree a joiner
 accepts; fetch rules and bounds confine fetching to deliveries the client would process
 ([draft ratchet tree reference](features/ratchet-tree-reference.md#privacy)).
@@ -444,25 +459,29 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 
 - **Attacker and prerequisites:** An outsider knows an account inbox and submits many encrypted gift wraps; the
   recipient has no trusted sender prefilter.
-- **Attack sequence:** The client receives apparently addressed envelopes, unwraps them (including HPKE trial
-  decapsulation against locally retained `0x8014` KeyPackage `wrap_sk` keys on `MarmotPqWelcomeWrapV1` envelopes), and
-  finds unusable or unwanted Welcome content.
+- **Attack sequence:** The client receives apparently addressed `kind 1059` gift wraps, runs standard NIP-59 / NIP-44
+  v2 unwrapping of `kind 1059` and `kind 13`, and for `kind 442` (`MarmotPqWelcomeV1`) envelopes runs bounded HPKE trial
+  decapsulation against locally retained `0x8014` KeyPackage `wrap_sk` keys, finding unusable or unwanted Welcome
+  content.
 - **Affected property and assumptions:** G2 rejects invalid joins; G6 is conditional on A5 and does not promise
   spam resistance.
-- **Mitigations:** Verify the outer NIP-01 id/signature and exact `p` tag, enforce the `MarmotPqWelcomeWrapV1` header
-  (`0xf0 0x01`), supported `kem_id` (`0x647a`), and minimum decoded length (`1,239` bytes) before running local
-  `wrap_sk` trial decapsulation (avoiding remote-signer NIP-44 calls on unmatched wraps), return one generic unwrapping
-  failure (avoiding decryption oracles), and apply the binding and Welcome validation rules. Relay admission and local
-  resource budgets are operational choices with their own privacy costs.
-- **Residual risk:** Wrapping hides useful admission information and `MarmotPqWelcomeWrapV1` adds bounded local PQ
-  decapsulation work across retained `wrap_sk` keys per valid-header envelope addressed to the inbox; proof-of-work or
-  relay authentication is not a universally effective protocol guarantee.
+- **Mitigations:** Verify the outer `kind 1059` NIP-01 id/signature and exact `p` tag before NIP-44 v2 decryption;
+  verify `kind == 13`, `tags == []`, NIP-01 id/signature, and `rumor.pubkey == kind 13.pubkey`; on `kind 442`, verify
+  empty `tags == []`, `version == 0x01`, supported `kem_id` (`0x647a`), and minimum decoded length (`1,175` bytes)
+  before running bounded local `wrap_sk` trial decapsulation; return one generic unwrapping failure on post-open parse
+  errors (avoiding decryption oracles) while silently skipping unmatched trial decapsulations as non-target deliveries;
+  and apply full binding and Welcome validation rules. Relay admission and local resource budgets are operational choices
+  with their own privacy costs.
+- **Residual risk:** Wrapping hides useful admission information, `kind 1059` + `kind 13` still incur classical NIP-44 v2
+  decryption work (including remote-signer calls if NIP-44 keys reside off-device), and `kind 442` adds bounded local
+  PQ decapsulation work across retained `wrap_sk` keys per valid `kind 442` envelope addressed to the inbox;
+  proof-of-work or relay authentication is not a universally effective protocol guarantee.
 - **Normative owners:** [Nostr transport](transports/nostr.md#welcome-delivery),
   [Nostr PQ Welcome wrap](transports/nostr.md#post-quantum-welcome-outer-envelope),
   [Joining](protocol-core/joining.md#receiving-flow).
 - **Verification status:** Unverified — candidate check: exercise invalid, wrong-device, malformed-header, wrong-KEM-id,
-  and valid classical/PQ Welcomes in the same inbox; verify safe refusal, generic error uniformity, zero remote-signer
-  invocations on failed HPKE open, and that useful work remains distinguishable.
+  non-empty `kind 442` tags, and valid `kind 444` / `kind 442` Welcomes in the same inbox; verify safe refusal,
+  generic error uniformity, and silent non-target skip leaving all KeyPackage state untouched.
 
 <a id="sc-004"></a>
 
@@ -933,8 +952,8 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   preserves the prior package state.
 - **Residual risk:** Obtaining MLS Welcome bytes through Nostr may require outer-unwrapping material, but that is not
   an extra universal secrecy premise for every transport or attacker; conversely, for `0x8014` KeyPackages, a compromised
-  `wrap_sk` before deletion exposes recorded outer Welcome metadata (`kind 13.pubkey`, `e`/`i`, `ratchet_tree`, and any
-  included `relays`) for that package across the same retention/grace window.
+  `wrap_sk` before deletion exposes recorded `MarmotPqWelcomePayloadV1` fields (`delivery_kind`, `kp_event_id`,
+  `mls_welcome`, and `ratchet_tree`) for that package across the same retention/grace window.
 - **Normative owners:** [KeyPackages](foundation/key-packages.md#selection-and-lifecycle),
   [KeyPackages](foundation/key-packages.md#failure-behavior),
   [Welcome wrap key](app-components/nostr-welcome-wrap-key-v1.md#lifecycle-replacement-and-deletion-bounds),
@@ -1305,27 +1324,27 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 
 - **Attacker and prerequisites:** An observer sees incoming gift-wrap sizes and outer envelope fields and may infer
   which objects are invitations or PQ-wrapped deliveries; join metadata is exposed.
-- **Attack sequence:** It inspects leading envelope bytes (`0xf0 0x01 0x64 0x7a`) or compares an observed envelope
-  length with plausible full-tree or external-tree Welcome sizes to distinguish Welcome wraps from other gift wraps or
-  estimate participant scale.
+- **Attack sequence:** It compares an observed `kind 1059` envelope length with plausible full-tree, external-tree,
+  `kind 442`, or NIP-17 DM sizes to distinguish Welcome wraps from other gift wraps or estimate participant scale.
 - **Affected property and assumptions:** G7 is not group-size or traffic-type hiding; A1 encryption does not eliminate
-  size-dependent structure or outer header fields.
-- **Mitigations:** Keep Welcome content confidential, wrap `0x8014` Welcomes in `MarmotPqWelcomeWrapV1` (which uses one
-  outer base64 pass and NIP-44 padding for exact `+1,520 B` overhead without emitting a `KeyPackage` identifier header),
-  deliver the ratchet tree by reference when supported and above the transport inline threshold
-  ([draft ratchet tree reference](features/ratchet-tree-reference.md)), and use the required ratchet tree/transport
-  formats; evaluate further padding or a future profile separately.
+  size-dependent structure or outer length leakage.
+- **Mitigations:** Keep Welcome content confidential, keep standard NIP-59 `kind 1059` / `kind 13` (`0x02`) wire framing
+  so relays see no non-NIP-44 envelope prefix fingerprint, pad `kind 442` (`MarmotPqWelcomeV1`) with `padded_len` inside
+  double NIP-44 bucketing (without emitting a `KeyPackage` identifier header), deliver the ratchet tree by reference
+  when supported and above the transport inline threshold (`64 KiB`, reached around `~16.3 KB` raw `MLSMessage(Welcome)`
+  for `kind 442`, [draft ratchet tree reference](features/ratchet-tree-reference.md)), and use the required ratchet
+  tree/transport formats; evaluate further padding or a future profile separately.
 - **Residual risk:** Inline Welcomes remain size-dependent, reference Welcomes shift padded tree-size observation to the
-  blob host without guaranteed size independence, and `MarmotPqWelcomeWrapV1`'s 4-byte `0xf0 0x01 0x64 0x7a` prefix and
-  exact `+1,520 B` overhead distinguish PQ Welcomes from unupgraded `0x02` gift wraps (such as pairing or push wraps)
-  until other envelopes also adopt PQ wrapping.
+  blob host without guaranteed size independence, and `kind 442` external-tree `kind 1059` events (`~19.5 KB` for
+  `0x0020` groups across double NIP-44 padding) remain larger than typical short NIP-17 text DMs even though relays see
+  standard `0x02` NIP-44 v2 framing.
 - **Normative owners:** [Joining](protocol-core/joining.md#behavior), [Nostr
   transport](transports/nostr.md#welcome-delivery), [Nostr PQ Welcome
   wrap](transports/nostr.md#wire-size-accounting), [Ratchet tree
   reference](features/ratchet-tree-reference.md#privacy).
-- **Verification status:** Unverified — candidate check: measure serialized Welcome/envelope lengths (inline and
-  external-tree, `0x02` and `MarmotPqWelcomeWrapV1`) across controlled group sizes and clearly separate statistical
-  inference from authenticated membership knowledge.
+- **Verification status:** Unverified — candidate check: measure serialized `kind 1059` Welcome lengths (inline and
+  external-tree, `kind 444` and `kind 442`) across controlled group sizes and clearly separate statistical inference from
+  authenticated membership knowledge.
 
 <a id="sc-046"></a>
 
@@ -1362,16 +1381,34 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
     proofs;
   - if the group uses only `0x8011` or allows `0x8009`, an attacker who breaks `secp256k1` can still forge `0x8011`
     proofs for unpinned first contacts and impersonate accounts in Nostr KeyPackage or routing publications; and
-  - regardless of whether the group requires `0x8009` or `0x8011`, placeholder SC-047 PQ Welcome + outer classical exposure text to be finalized in Step 6.
+  - regardless of whether the group requires `0x8009` or `0x8011`, the classical outer layers remain exposed: while `kind 442`
+    (`MarmotPqWelcomeV1` + ephemeral `kind 13` seal + `0x8014` wrap key, omitting `relays` so group relays stay solely
+    inside MLS-encrypted `GroupInfo` `0x8004`) protects recorded PQ Welcome metadata against HNDL observers, an attacker
+    who breaks `secp256k1` can strip NIP-59 `kind 1059` / `kind 13` encryption to see ephemeral `E1`/`E2`, randomized
+    timestamps, and `kind 442` rumor kind, can still expose legacy classical `kind 444` Welcome metadata (sent to
+    `non-0x8014` devices or sent by pre-`0x8014` inviters under default transitional receiver acceptance), can strip
+    NIP-59 `kind 1059` / `kind 13` wrappers on `kind 446` push triggers, can break classical pairing/backup exchanges,
+    and (where `marmot-push-v1` remains permitted) can break classical `marmot-push-v1` token encryption
+    (`EncryptedToken`) / `kind 451` owner proofs.
 - **Affected property and assumptions:** A1–A3 underpin G2–G3 and outer G7; adopting `0x0020` alongside `0x8011`,
-  `0x8014` (`MarmotPqWelcomeV1`), and `marmot-push-v2` reduces exposure, but makes no end-to-end post-quantum guarantee
-  across unpinned first contacts or remaining classical surfaces.
+  `0x8014` (`kind 442` `MarmotPqWelcomeV1`), and `marmot-push-v2` closes HNDL exposure for MLS payloads, `kind 442`
+  Welcome metadata, and push v2 tokens, but makes no end-to-end post-quantum guarantee across unpinned first contacts,
+  legacy `kind 444` Welcomes, outer `kind 446` push triggers, `marmot-push-v1`, or classical pairing.
 - **Mitigations:** Keep the MLS vs. outer-envelope vs. account-identity security boundary explicit, prefer `0x0020` for
-  new groups and `kind 442` (`MarmotPqWelcomeV1` + `0x8014`) for Welcome deliveries, adopt draft `0x8011`
+  new groups and `kind 442` (`MarmotPqWelcomeV1` + `0x8014`) for Welcome deliveries, generate `0x8014` `wrap_sk`
+  independently of `nsec` and `init_key` and delete it alongside `init_key`, read canonical group relays from
+  MLS-encrypted `GroupInfo` `0x8004`, adopt draft `0x8011`
   ([account proof v3](app-components/account-identity-proof-v3.md)) with pre-compromise key pinning ([SC-088](#sc-088)),
-  use draft `marmot-push-v2` with anti-downgrade rejection of `marmot-push-v1` in `0x8011` groups, and keep remaining
-  upgrades scoped under [#413](https://github.com/marmot-protocol/marmot/issues/413).
-- **Residual risk:** Placeholder SC-047 residual risk to be finalized in Step 6.
+  use draft `marmot-push-v2` (`MLKEM768-X25519` `0x647a` `EncryptedTokenV2` + `ML-DSA-44` leaf-signed owner proofs) with
+  anti-downgrade rejection of `marmot-push-v1` in `0x8011` groups, and keep remaining upgrades scoped under
+  [#413](https://github.com/marmot-protocol/marmot/issues/413).
+- **Residual risk:** Groups still requiring `0x8009` and unpinned `npub1...` first contacts after a live `secp256k1`
+  break (`kind 30443` impersonation / unpinned `0x8011`), legacy `kind 444` Welcome metadata (for `non-0x8014` devices
+  or pre-`0x8014` inviters), ephemeral outer `kind 1059`/`kind 13` framing (`E1`/`E2`, randomized timestamps, and `kind
+  442` tag if `secp256k1` falls), outer NIP-59 `kind 446` push-trigger wrappers, classical `marmot-push-v1` coexistence
+  records, classical `X25519` pairing exchanges, the MLS ciphersuite layer of `0x0001` groups, and `0x0001`-pinned
+  device groups remain exposed or quantum-vulnerable until remaining upgrades tracked under
+  [#413](https://github.com/marmot-protocol/marmot/issues/413) land and are adopted.
 - **Normative owners:** [Identity](foundation/identity.md), [Account proof
   v2](app-components/account-identity-proof-v2.md), [Account proof v3](app-components/account-identity-proof-v3.md),
   [MLS profile](foundation/mls-protocol.md#ciphersuite-profile), [Nostr PQ Welcome
@@ -1410,7 +1447,7 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   relay replays stale pre-`0x8014` KeyPackages.
 - **Attack sequence:** One client advertises unsupported protection, omits supported suites from
   `LeafNode.capabilities.ciphersuites`, rejects a peer's 48-byte `SHA-384` `KeyPackageRef`, ships malformed or missing
-  `0x8014` data while advertising `0x8014` to coerce silent classical `0x02` wrapping, replays an older non-`0x8014`
+  `0x8014` data while advertising `0x8014` to coerce silent legacy `kind 444` fallback, replays an older non-`0x8014`
   `kind 30443` event in a slot that already upgraded, or changes wire codepoints without an explicit registry update,
   causing silent downgrade, rejection, or split groups.
 - **Affected property and assumptions:** G2–G4 depend on common profile/validation rules (A1, A4); cryptographic
@@ -1418,14 +1455,14 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 - **Mitigations:** Honor the registered ciphersuite table (including explicit provisional vs. final codepoint
   status), full-list capability advertisement, preference-ordered group-creation selection with `0x0001` fallback,
   variable `Nh` `KeyPackageRef` length handling, `0x8014` fail-closed anti-downgrade (never silently falling back to
-  classical `0x02` on malformed/missing `0x8014` data, and holding/aborting Phase-1 `ReInit` rather than omitting any
+  legacy `kind 444` on malformed/missing `0x8014` data, and holding/aborting Phase-1 `ReInit` rather than omitting any
   surviving leaf), multi-relay KeyPackage fetching (`SHOULD` query `>= 2` `kind 10002` write relays when available)
-  with `(author, kind 30443, d)` stale-slot rejection (`MUST` reject older non-`0x8014` candidates), private-use `0xf0`
-  separation from future `0x03..0xef` versions, and component/proof version rules.
+  with `(author, kind 30443, d)` stale-slot rejection (`MUST` reject older non-`0x8014` candidates), explicit `kind 442`
+  vs `kind 444` rumor dispatch under standard NIP-59 framing, and component/proof version rules.
 - **Residual risk:** Availability or PQ protection can drop back to `0x0001` when some participants lack PQ support,
   device groups remain pinned to `0x0001` until compatible device components are specified, historical `0x0001` groups
   require `ReInit` migration under [reinit](protocol-core/reinit.md), and mixed-device accounts holding both `0x8014`
-  and legacy `non-0x8014` KeyPackages still receive classical `0x02` Welcome copies for the legacy devices unless strict
+  and legacy `non-0x8014` KeyPackages still receive legacy `kind 444` Welcome copies for the legacy devices unless strict
   PQ-only sender/receiver policy is enabled.
 - **Normative owners:** [MLS profile](foundation/mls-protocol.md#ciphersuite-profile),
   [Registries](foundation/registries.md#ciphersuites),
@@ -1435,8 +1472,8 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   wrap](transports/nostr.md#selection-downgrade-resistance-and-fallback), [Welcome wrap
   key](app-components/nostr-welcome-wrap-key-v1.md#validation).
 - **Verification status:** Unverified — candidate check: exercise mixed-capability/profile participants, malformed or
-  missing `0x8014` entries, stale non-`0x8014` slot replay, strict PQ-only rejection, and `0xf0` vs. `0x02` dispatch;
-  verify fail-closed refusal rather than silent classical downgrade or unsupported security claims.
+  missing `0x8014` entries, stale non-`0x8014` slot replay, strict PQ-only rejection, and `kind 442` vs `kind 444`
+  dispatch; verify fail-closed refusal rather than silent classical downgrade or unsupported security claims.
 
 <a id="sc-050"></a>
 
@@ -2194,7 +2231,7 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   early or forged `ReInit` `Welcome` referencing `G_old`, or `primary_creator` constructing Epoch 1 of `G_new`.
 - **Attack sequence:** The attacker issues a `ReInit` Commit on a `0x800e` device group or downgrades a post-quantum
   non-device group back to classical suites, uses another member's single-use `kind 463` offer to invite them into an
-  unauthorized group via `kind 444`, silently drops leaves without explicit pre-`ReInit` removal, sends a premature
+  unauthorized group via `kind 442` or `kind 444`, silently drops leaves without explicit pre-`ReInit` removal, sends a premature
   `ReInit` `Welcome` before `G_old` reaches `Reinitialized`, attempts to found `G_new` as a non-author admin or alters
   per-account leaf multiplicity at Epoch 1, or retains `resumption_psk_secret` indefinitely or past an Epoch `>= 2` join.
 - **Affected property and assumptions:** A1–A2 and G3–G6: ciphersuite downgrade weakens confidentiality inherited under
@@ -2208,8 +2245,8 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   ([Group lifecycle](app-components/group-lifecycle-v1.md)), uniform in-group single-use per-leaf `KeyPackage` offers
   via [kind 462 / kind 463](features/group-reinit.md) (fixed 7-day `604,800`s floor, mandatory reuse of existing valid
   matching `KeyPackage`s on distinct `request_id`s, durable `(leaf_index, incarnation_start_epoch)` + `LeafNode[0x8010]`
-  `ReInitLeafProofV1` bijection against `old_leaf_keys`, fail-closed Phase-2 lapse checks, and `kind 444` `i`-tag
-  delivery), authenticated Epoch-1 `usage = reinit` as the sole external `ReInit` continuity path (verifying
+  `ReInitLeafProofV1` bijection against `old_leaf_keys`, fail-closed Phase-2 lapse checks, and Nostr `ReInit` `Welcome`
+  delivery (`kind 442` `delivery_kind = 2` or legacy `kind 444` `i`-tag)), authenticated Epoch-1 `usage = reinit` as the sole external `ReInit` continuity path (verifying
   `GroupInfo.signer == ReInitInfo.primary_creator_signature_key` and bounded Epoch-1 deferral for
   `PendingPublish`/`Merging`/`Recovering`/in-horizon `Stable` while failing closed on `Disbanded`, `Unrecoverable`, or
   past-horizon `Stable`), deferral of untrusted external non-`ReInit` `Welcome`s (any epoch `>= 1`) during active
