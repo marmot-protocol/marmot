@@ -15,7 +15,7 @@ The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlie
 
 ## 2026-12-10: Reserve kind `478` for account post-quantum seed transfer
 
-Pull request: [marmot#PRNUM](https://github.com/marmot-protocol/marmot/pull/PRNUM) (part of
+Pull request: [marmot#556](https://github.com/marmot-protocol/marmot/pull/556) (part of
 [#413](https://github.com/marmot-protocol/marmot/issues/413)). Changes
 [foundation/registries.md](./foundation/registries.md#nostr-event-kinds-used-by-marmot) and
 [app-components/account-identity-proof-v3.md](./app-components/account-identity-proof-v3.md#account-seed-transfer-kind-478).
