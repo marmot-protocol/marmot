@@ -103,8 +103,9 @@ hedged (randomized) signing per FIPS 204 by default; verifiers MUST NOT require 
   post-quantum proofs. Keys MUST be derived either as independent one-way siblings from a seed with at least 256 bits of
   entropy (such as a 24-word mnemonic) or generated from a 256-bit or larger CSPRNG.
 - **Multi-device consistency:** Linked devices of the same account SHOULD share one account-level `ML-DSA-44` signing
-  keypair (derived independently from a shared 256-bit seed or transferred over a post-quantum-authenticated device-linking
-  or device-group channel) so peers observe one stable post-quantum public key per `npub`.
+  keypair (derived independently from a shared 256-bit seed or transferred as described in
+  [Account seed transfer](#account-seed-transfer-kind-478)) so peers observe one stable post-quantum public key per
+  `npub`.
 - **Timestamps:** A producer sets `classical_proof.created_at` to its local current Unix time in whole seconds
   (`1..2^53 - 1`). Proofs have no receiver-side wall-clock expiration.
 - **Coexistence and `{0x8011}`-only leaves:** A `v3`-capable client emits BOTH `LeafNode[0x8009]` and
@@ -116,6 +117,24 @@ hedged (randomized) signing per FIPS 204 by default; verifiers MUST NOT require 
 - **Proof reuse:** The same `AccountIdentityProofV3` bytes MAY be reused across KeyPackages or leaves only while every
   signed input (`signer_pubkey`, `created_at`, `ciphersuite`, `signature_scheme`, `mls_signature_key`, and `pq_pubkey`)
   remains byte-for-byte identical. A new leaf key, ciphersuite, or post-quantum key requires a new proof.
+
+### Account seed transfer (kind `478`)
+
+Kind `478` is reserved for transferring an account's `ML-DSA-44` seed between that account's own linked devices. Its
+payload format and the rules for a device that already holds a different seed are not specified yet; until they are, a
+client MUST NOT send kind `478` and MUST ignore one it receives. A device without a transferred seed keeps its own
+independently generated keypair under [Key-derivation independence](#key-management-production-and-reuse).
+
+Whatever the payload format, the seed is a post-quantum signing secret, so it MUST travel only over a channel whose
+authentication and confidentiality do not rest on classical cryptography alone:
+
+- inside the account's device group ([device-group.md](../features/device-group.md)) only while that group's
+  ciphersuite uses a post-quantum signature scheme and KEM (such as `0x0020`); or
+- over a device-pairing channel authenticated and encrypted with post-quantum primitives.
+
+A client MUST NOT send the seed in a device group on a classical-only ciphersuite (such as `0x0001`), over classical
+device pairing, or in any other classically protected envelope: an adversary who can break the classical channel would learn the account's
+post-quantum signing key and could forge `0x8011` proofs for it.
 
 ## Negotiation, activation, and anti-downgrade
 

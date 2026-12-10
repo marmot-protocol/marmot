@@ -13,6 +13,21 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2026-12-10: Reserve kind `478` for account post-quantum seed transfer
+
+Pull request: [marmot#PRNUM](https://github.com/marmot-protocol/marmot/pull/PRNUM) (part of
+[#413](https://github.com/marmot-protocol/marmot/issues/413)). Changes
+[foundation/registries.md](./foundation/registries.md#nostr-event-kinds-used-by-marmot) and
+[app-components/account-identity-proof-v3.md](./app-components/account-identity-proof-v3.md#account-seed-transfer-kind-478).
+
+Do:
+
+- Treat kind `478` as reserved for transferring an account's `ML-DSA-44` seed between its own devices. Do not send it
+  yet, and ignore one you receive; its payload format comes later.
+- Send that seed only inside a device group on a post-quantum ciphersuite (such as `0x0020`) or over post-quantum
+  device pairing, never over a classical-only channel.
+- Until a device receives a transferred seed, keep its own independently generated `ML-DSA-44` keypair.
+
 ## 2026-12-09: Post-quantum Welcome outer envelopes via NIP-59 `kind 442` (`0x8014`)
 
 Pull request: [marmot#553](https://github.com/marmot-protocol/marmot/pull/553) ([#539](https://github.com/marmot-protocol/marmot/issues/539), part of
