@@ -40,6 +40,10 @@ also defines [gap filling](#filling-a-missing-chat) and its advisory [claims](#g
   `460` (private KeyPackage hand-off, [Private KeyPackages](#private-keypackages)) and kind `461` (sibling Welcome,
   [Sibling Welcomes](#sibling-welcomes)), each sent only in a device group. Their kinds are registered in
   [../foundation/registries.md](../foundation/registries.md).
+- Marmot app event kind `478` (account seed transfer), with which a device in a post-quantum device group passes the
+  account's `ML-DSA-44` seed to the devices it linked
+  ([../app-components/account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md#account-seed-transfer-kind-478)).
+  It also holds back a newly linked device's private KeyPackages until that device has the account's key.
 
 ## What a device group is
 
