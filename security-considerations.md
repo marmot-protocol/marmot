@@ -1409,8 +1409,8 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   break (`kind 30443` impersonation / unpinned `0x8011`), legacy `kind 444` Welcome metadata (for `non-0x8014` devices
   or pre-`0x8014` inviters), ephemeral outer `kind 1059`/`kind 13` framing (`E1`/`E2`, randomized timestamps, and `kind
   442` tag if `secp256k1` falls), outer NIP-59 `kind 446` push-trigger wrappers, classical `marmot-push-v1` coexistence
-  records, classical `X25519` pairing exchanges, the MLS ciphersuite layer of `0x0001` groups, and `0x0001`-pinned
-  device groups remain exposed or quantum-vulnerable until remaining upgrades tracked under
+  records, classical `X25519` pairing exchanges, and the MLS ciphersuite layer of `0x0001` groups, device groups
+  included, remain exposed or quantum-vulnerable until remaining upgrades tracked under
   [#413](https://github.com/marmot-protocol/marmot/issues/413) land and are adopted.
 - **Normative owners:** [Identity](foundation/identity.md), [Account proof
   v2](app-components/account-identity-proof-v2.md), [Account proof v3](app-components/account-identity-proof-v3.md),

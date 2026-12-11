@@ -19,8 +19,8 @@ Pull request: [marmot#558](https://github.com/marmot-protocol/marmot/pull/558) (
 [#547](https://github.com/marmot-protocol/marmot/issues/547), part of
 [#413](https://github.com/marmot-protocol/marmot/issues/413)). Changes
 [protocol-core/group-setup.md](./protocol-core/group-setup.md#creation-flow) and
-[security-considerations.md](./security-considerations.md#assumptions) (assumptions and
-[SC-049](./security-considerations.md#sc-049)).
+[security-considerations.md](./security-considerations.md#assumptions) (assumptions,
+[SC-047](./security-considerations.md#sc-047) and [SC-049](./security-considerations.md#sc-049)).
 
 Do:
 
