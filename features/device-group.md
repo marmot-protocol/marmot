@@ -43,8 +43,8 @@ also defines [gap filling](#filling-a-missing-chat) and its advisory [claims](#g
 - Marmot app event kind `478` (account seed transfer), with which a device in a post-quantum device group passes the
   account's `ML-DSA-44` seed to the devices it linked
   ([../app-components/account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md#account-seed-transfer-kind-478)).
-  It also holds back a newly linked device's private KeyPackages until that device has the account's key, for up to one
-  hour after the device was linked.
+  A newly linked device SHOULD NOT issue private KeyPackages while its linking device's leaf carries a different
+  `0x8011` key, for up to one hour after it was linked (see the component's rule).
 
 ## What a device group is
 
