@@ -257,17 +257,20 @@ where `offer_not_after` is:
 
 A member that refreshed its offer can hold several such offers ([../features/group-reinit.md](../features/group-reinit.md))
 and cannot tell which one `primary_creator` staged until its `Welcome` arrives, so an earlier offer's expiry does not end
-the member's wait while a later selectable offer is unexpired. When no such offer is held locally,
-`abandonment_deadline` is `reinit_settled_at + MAX_OFFER_LIFETIME_SECS`. At `now >= abandonment_deadline` without an
+the member's wait while a later selectable offer is unexpired. When the applicable set is empty (a creator with no
+staged offers, or a member holding no selectable offer), `offer_not_after` is unset and `abandonment_deadline` is
+`reinit_settled_at + MAX_OFFER_LIFETIME_SECS`. At `now >= abandonment_deadline` without an
 installed `G_new` — or immediately if a user explicitly dismisses a stalled reinitialization notice earlier — the client
 atomically erases `ReInitInfo.resumption_psk_secret` and deletes all unused retained `ReInit` `KeyPackage` offers and
 private keys for `G_old`.
 
 Conformance case: non-creator member `B` offers `O1` (`not_after = T1`) and later, once `O1` has under 7 days left,
-answers a new request with `O2` (`not_after = T2 > T1`), retaining `O1`. `primary_creator` stages `O2` and `ReInit`
-settles at `S`, so `B`'s `abandonment_deadline` is `min(S + MAX_OFFER_LIFETIME_SECS, T2)`, not `T1`. `B`'s Epoch-1
-`Welcome` (consuming `O2`) arrives at `t` with `T1 < t < T2`. Every conforming client in `B`'s position keeps
-`resumption_psk_secret` and `O2` past `T1`, installs `G_new` at `t`, and then deletes `O1`.
+answers a new request with `O2` (`not_after = T2 > T1`), retaining `O1`. `B` also retains `O0`, whose `not_after` is
+later than `T2` but whose `LeafNode[0x8010]` binds a leaf key `B` has since rotated. `primary_creator` stages `O2` and
+`ReInit` settles at `S`, so `B`'s `abandonment_deadline` is `min(S + MAX_OFFER_LIFETIME_SECS, T2)`: not `T1`, and not
+`O0`'s `not_after`. `B`'s Epoch-1 `Welcome` (consuming `O2`) arrives at `t` with `T1 < t < T2`. Every conforming client
+in `B`'s position keeps `resumption_psk_secret` and `O2` past `T1`, installs `G_new` at `t`, and then deletes `O0` and
+`O1`.
 
 ## Rejection outcomes
 
