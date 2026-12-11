@@ -78,13 +78,14 @@ When creating a group, the creator chooses the group's MLS ciphersuite from the 
 [../foundation/registries.md](../foundation/registries.md#ciphersuites) according to Marmot's default preference order
 ([../foundation/mls-protocol.md](../foundation/mls-protocol.md#ciphersuite-profile)):
 
-- if a required feature pins a ciphersuite — in particular, a device group requiring `0x800e`
-  ([../features/device-group.md](../features/device-group.md#creating-the-device-group)) — the creator MUST use that
-  pinned ciphersuite (`0x0001`);
-- for a one-member creation with no initial invitees that is not pinned to `0x0001`, the creator MUST select `0x0001`
+- if a required feature pins the ciphersuite, the creator MUST use the ciphersuite that feature's creation rule pins. A
+  device group requiring `0x800e` uses the ciphersuite of the KeyPackage its link confirmed, which the creating device
+  supports ([../features/device-group.md](../features/device-group.md#creating-the-device-group)): `0x0001` for a
+  classical KeyPackage, or the supported post-quantum suite (such as `0x0020`) of a post-quantum one;
+- for a one-member creation with no initial invitees that no required feature pins, the creator MUST select `0x0001`
   while KeyPackages are published and exchanged only for `0x0001` (otherwise neither other accounts nor the account's
   own devices could be added later);
-- for a founding creation with initial invitees that is not pinned to `0x0001`, the creator SHOULD select the
+- for a founding creation with initial invitees that no required feature pins, the creator SHOULD select the
   highest-preference registered ciphersuite that the creator supports and for which every intended initial invitee
   (including every selected device when an account has multiple devices) has a valid, compatible KeyPackage using that
   ciphersuite, falling back to `0x0001` when no higher-preference suite covers all of them. (Until multi-suite

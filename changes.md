@@ -13,6 +13,24 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2026-12-11: Device groups take the confirmed KeyPackage's ciphersuite in core creation
+
+Pull request: [marmot#558](https://github.com/marmot-protocol/marmot/pull/558) (fixes
+[#547](https://github.com/marmot-protocol/marmot/issues/547), part of
+[#413](https://github.com/marmot-protocol/marmot/issues/413)). Changes
+[protocol-core/group-setup.md](./protocol-core/group-setup.md#creation-flow) and
+[security-considerations.md](./security-considerations.md#assumptions) (assumptions,
+[SC-047](./security-considerations.md#sc-047) and [SC-049](./security-considerations.md#sc-049)).
+
+Do:
+
+- Found a device group under the ciphersuite of the KeyPackage its link confirmed, as
+  [features/device-group.md](./features/device-group.md#creating-the-device-group) already required: `0x0001` for a
+  classical KeyPackage, a supported post-quantum suite for a post-quantum one. The core creation rule no longer pins
+  device groups to `0x0001`.
+- Keep refusing a link whose KeyPackage uses a ciphersuite you do not support, or one that does not match the
+  ciphersuite of the device group you already trust.
+
 ## 2026-12-11: Account seed transfer follow-ups
 
 Pull request: [marmot#557](https://github.com/marmot-protocol/marmot/pull/557) (part of
