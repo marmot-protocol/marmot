@@ -387,6 +387,11 @@ wraps against harvest-now-decrypt-later metadata disclosure without external key
 
 - [marmot.transport.nostr.welcome-wrap-key.v1](./nostr-welcome-wrap-key-v1.md)
 
+The following component is a draft and carries no data. Clients list it in their KeyPackages and LeafNodes to say they
+apply kind `491` member state, and no group requires it ([../features/member-state.md](../features/member-state.md)):
+
+- [marmot.group.member-state.v1](./member-state-v1.md)
+
 The frozen [marmot.group.encrypted-media.v1](./group-encrypted-media-v1.md) component remains documented for legacy
 bytes but is not part of the current profile.
 

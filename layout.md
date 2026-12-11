@@ -63,6 +63,7 @@ app-components/
   account-identity-proof-v3.md
   leaf-instance-v1.md
   nostr-welcome-wrap-key-v1.md
+  member-state-v1.md
 transports/
   README.md
   nostr.md
@@ -77,6 +78,7 @@ features/
   agent-text-streams-quic.md
   agents-in-chats.md
   agents-in-chats-examples.json
+  member-state.md
   push-notifications.md
   device-pairing.md
   group-reinit.md

@@ -25,6 +25,8 @@ they used to be described in a MIP. The old-to-new MIP map lives in [../mip-cove
 - [agents-in-chats.md](./agents-in-chats.md) - agent items (kind `1201`), answers and controls (kind `1202`), and
   their versions, for agent programs that take part in a chat. Its examples are in
   [agents-in-chats-examples.json](./agents-in-chats-examples.json).
+- [member-state.md](./member-state.md) - draft per-member chat state (kind `491`), such as the session title an agent
+  sets for itself.
 - [push-notifications.md](./push-notifications.md) - optional native push notification flow.
 - [device-pairing.md](./device-pairing.md) - draft code comparison that authenticates a new device to one of the
   account's existing devices.

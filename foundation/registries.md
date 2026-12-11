@@ -31,6 +31,7 @@ Marmot app components use MLS private-use component ids.
 | `0x8011`     | `marmot.member.account-identity-proof.v3`       | [doc](../app-components/account-identity-proof-v3.md)               |
 | `0x8013`     | `marmot.member.leaf-instance.v1`                | [doc](../app-components/leaf-instance-v1.md)                        |
 | `0x8014`     | `marmot.transport.nostr.welcome-wrap-key.v1`    | [doc](../app-components/nostr-welcome-wrap-key-v1.md)               |
+| `0x8015`     | `marmot.group.member-state.v1`                  | [doc](../app-components/member-state-v1.md)                         |
 
 `0x8011` is a draft required-capable `LeafNode` component binding the account's `secp256k1` Nostr identity and an
 account-level `ML-DSA-44` key to the leaf signature key
@@ -42,6 +43,9 @@ optional, never-required `LeafNode` component carrying a per-membership random i
 ([draft-ietf-hpke-pq](https://datatracker.ietf.org/doc/html/draft-ietf-hpke-pq)) encapsulation key for `kind 442`
 post-quantum Welcome rumors (`MarmotPqWelcomeV1`) carried inside standard NIP-59 `kind 1059` gift wraps
 ([../app-components/nostr-welcome-wrap-key-v1.md](../app-components/nostr-welcome-wrap-key-v1.md)).
+
+`0x8015` is a draft capability-only component with no data at any location. A client lists it to say it applies kind
+`491` member state ([../app-components/member-state-v1.md](../app-components/member-state-v1.md)).
 
 `0x8006` is retired, still supported for existing groups. Clients no longer add it to new groups, but many existing
 groups require it, so clients keep supporting it as its
@@ -182,6 +186,7 @@ defined in [../transports/nostr.md](../transports/nostr.md).
 | `477`   | Post-link chat inventory            | Marmot app payload                  | [device-group.md](../features/device-group.md#post-link-chat-inventory-kind-477) |
 | `478`   | Account PQ identity seed transfer   | Marmot app payload                  | [account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md#account-seed-transfer-kind-478) |
 | `490`   | Account identity proof v3 hybrid event | Local signing template, not relayed | [account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md) |
+| `491`   | Member state                        | Marmot app payload                  | [member-state.md](../features/member-state.md)          |
 | `1009`  | Message edit                        | Marmot app payload                  | [application-messages.md](application-messages.md)      |
 | `1018`  | Poll response (NIP-88)              | Marmot app payload                  | [application-messages.md](application-messages.md)      |
 | `1068`  | Poll (NIP-88)                       | Marmot app payload                  | [application-messages.md](application-messages.md)      |
@@ -200,6 +205,9 @@ published directly to relays): kind `442` carries `MarmotPqWelcomeV1` for `0x801
 ([../transports/nostr.md](../transports/nostr.md#welcome-delivery)).
 
 Kind `4891` is allocated by Marmot for admin deletion inside MLS app payloads.
+
+Kind `491` carries per-member state, such as a member's session title, inside MLS app payloads. A client sends it only
+when every leaf of the epoch advertises `0x8015` ([../app-components/member-state-v1.md](../app-components/member-state-v1.md)).
 
 Kind `1200` was the stream start of the retired agent text stream feature. Clients no longer send it and SHOULD NOT
 display one they receive ([Retirement](../app-components/agent-text-stream-quic-v1.md#retirement)). It remains
