@@ -15,7 +15,7 @@ The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlie
 
 ## 2026-12-11: ReInit abandonment deadline with refreshed offers
 
-Pull request: [marmot#PRNUM](https://github.com/marmot-protocol/marmot/pull/PRNUM)
+Pull request: [marmot#559](https://github.com/marmot-protocol/marmot/pull/559)
 ([#552](https://github.com/marmot-protocol/marmot/issues/552), part of
 [#413](https://github.com/marmot-protocol/marmot/issues/413)). Changes
 [protocol-core/reinit.md](./protocol-core/reinit.md#predecessor-psk-abandonment-deadline).
