@@ -80,7 +80,8 @@ However, classical account identity proofs (`marmot.member.account-identity-proo
 transport event signatures (`kind 30443`, `kind 5`, `kind 10002`, `kind 10050`), legacy classical NIP-59 Welcome
 deliveries (`kind 1059` / `kind 13` / `kind 444`), `marmot-push-v1` token envelopes and `kind 451` owner proofs, outer
 `kind 1059` / `kind 13` push-trigger envelopes (`kind 446`), and classical `X25519` pairing/backup exchanges (as well as
-device groups pinned to `0x0001` under [device group](features/device-group.md#creating-the-device-group)) remain
+device groups founded on a `0x0001` confirmed KeyPackage per
+[device group](features/device-group.md#creating-the-device-group)) remain
 classical `secp256k1` / `X25519` / `Ed25519` constructions. Draft `marmot-push-v2` ([push
 notifications](features/push-notifications.md)) upgrades inner token encryption (`EncryptedTokenV2`) to hybrid HPKE
 `MLKEM768-X25519` (`0x647a`) and moves push owner proofs to MLS leaf `SignWithLabel` (`ML-DSA-44` under `0x0020`,
@@ -1462,8 +1463,9 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   `0x8014` candidate is observed in the same slot; inviters `MAY` query multiple write-capable `kind 10002` relays),
   explicit `kind 442` vs `kind 444` rumor dispatch under standard NIP-59 framing, and component/proof version rules.
 - **Residual risk:** Availability or PQ protection can drop back to `0x0001` when some participants lack PQ support,
-  device groups remain pinned to `0x0001` until compatible device components are specified, historical `0x0001` groups
-  require `ReInit` migration under [reinit](protocol-core/reinit.md), and mixed-device accounts holding both `0x8014`
+  device groups founded on a `0x0001` confirmed KeyPackage stay classical until their devices relink into a
+  post-quantum device group, historical `0x0001` non-device groups require `ReInit` migration under
+  [reinit](protocol-core/reinit.md), and mixed-device accounts holding both `0x8014`
   and legacy `non-0x8014` KeyPackages still receive legacy `kind 444` Welcome copies for the legacy devices unless strict
   PQ-only sender/receiver policy is enabled. Additionally, if every relay an inviter queries serves only a still-valid
   pre-`0x8014` KeyPackage for an upgraded device (withholding the newer `0x8014` publication), stale-slot rejection
