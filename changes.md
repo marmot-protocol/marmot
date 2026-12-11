@@ -13,6 +13,21 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2026-12-11: ReInit abandonment deadline with refreshed offers
+
+Pull request: [marmot#PRNUM](https://github.com/marmot-protocol/marmot/pull/PRNUM)
+([#552](https://github.com/marmot-protocol/marmot/issues/552), part of
+[#413](https://github.com/marmot-protocol/marmot/issues/413)). Changes
+[protocol-core/reinit.md](./protocol-core/reinit.md#predecessor-psk-abandonment-deadline).
+
+Do:
+
+- As a non-creator member, compute the abandonment deadline from the latest `not_after` among your retained offers that
+  the settled `ReInit` could have selected: the new ciphersuite, bound to your own leaf and leaf key in `old_leaf_keys`,
+  and satisfying the new group's required capabilities and components. Do not end the wait when an earlier offer
+  expires while a later one is still valid.
+- The creator still uses its earliest staged offer, and the 84-day bound and explicit dismissal are unchanged.
+
 ## 2026-12-11: Device groups take the confirmed KeyPackage's ciphersuite in core creation
 
 Pull request: [marmot#558](https://github.com/marmot-protocol/marmot/pull/558) (fixes

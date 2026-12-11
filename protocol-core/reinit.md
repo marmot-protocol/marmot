@@ -241,16 +241,33 @@ MAX_OFFER_LIFETIME_SECS = 7_261_200   // 84 days, matching foundation/key-packag
 abandonment_deadline =
   min(
     reinit_settled_at + MAX_OFFER_LIFETIME_SECS,
-    min_local_or_staged_offer_not_after
+    offer_not_after
   )
 ```
 
-where `min_local_or_staged_offer_not_after` is the local `ReInit` `KeyPackage` `Lifetime.not_after` for a non-creator
-member (or the minimum `Lifetime.not_after` across staged offers for `primary_creator`) when such an offer is held
-locally, and `abandonment_deadline` defaults to `reinit_settled_at + MAX_OFFER_LIFETIME_SECS` otherwise. At `now >=
-abandonment_deadline` without an installed `G_new` — or immediately if a user explicitly dismisses a stalled
-reinitialization notice earlier — the client atomically erases `ReInitInfo.resumption_psk_secret` and deletes all unused
-retained `ReInit` `KeyPackage` offers and private keys for `G_old`.
+where `offer_not_after` is:
+
+- for `primary_creator`, the minimum `Lifetime.not_after` across its staged offers; and
+- for a non-creator member, the maximum `Lifetime.not_after` across its retained `ReInit` `KeyPackage` offers for
+  `G_old` that the settled `ReInit` could have selected: offers whose `KeyPackage` uses `ReInitInfo.new_ciphersuite`,
+  whose `LeafNode[0x8010]` (`ReInitLeafProofV1`) binds the member's own `ReInitInfo.old_leaf_keys` entry
+  (`old_leaf_index`, `old_leaf_signature_key`), and whose `LeafNode` satisfies `ReInitInfo.new_extensions` (the
+  per-leaf prerequisites in [Pre-ReInit preparation and Commit
+  invariants](#pre-reinit-preparation-and-commit-invariants) other than the lifetime floor).
+
+A member that refreshed its offer can hold several such offers ([../features/group-reinit.md](../features/group-reinit.md))
+and cannot tell which one `primary_creator` staged until its `Welcome` arrives, so an earlier offer's expiry does not end
+the member's wait while a later selectable offer is unexpired. When no such offer is held locally,
+`abandonment_deadline` is `reinit_settled_at + MAX_OFFER_LIFETIME_SECS`. At `now >= abandonment_deadline` without an
+installed `G_new` — or immediately if a user explicitly dismisses a stalled reinitialization notice earlier — the client
+atomically erases `ReInitInfo.resumption_psk_secret` and deletes all unused retained `ReInit` `KeyPackage` offers and
+private keys for `G_old`.
+
+Conformance case: non-creator member `B` offers `O1` (`not_after = T1`) and later, once `O1` has under 7 days left,
+answers a new request with `O2` (`not_after = T2 > T1`), retaining `O1`. `primary_creator` stages `O2` and `ReInit`
+settles at `S`, so `B`'s `abandonment_deadline` is `min(S + MAX_OFFER_LIFETIME_SECS, T2)`, not `T1`. `B`'s Epoch-1
+`Welcome` (consuming `O2`) arrives at `t` with `T1 < t < T2`. Every conforming client in `B`'s position keeps
+`resumption_psk_secret` and `O2` past `T1`, installs `G_new` at `t`, and then deletes `O1`.
 
 ## Rejection outcomes
 
