@@ -103,8 +103,9 @@ hedged (randomized) signing per FIPS 204 by default; verifiers MUST NOT require 
   post-quantum proofs. Keys MUST be derived either as independent one-way siblings from a seed with at least 256 bits of
   entropy (such as a 24-word mnemonic) or generated from a 256-bit or larger CSPRNG.
 - **Multi-device consistency:** Linked devices of the same account SHOULD share one account-level `ML-DSA-44` signing
-  keypair (derived independently from a shared 256-bit seed or transferred over a post-quantum-authenticated device-linking
-  or device-group channel) so peers observe one stable post-quantum public key per `npub`.
+  keypair (derived independently from a shared 256-bit seed or transferred as described in
+  [Account seed transfer](#account-seed-transfer-kind-478)) so peers observe one stable post-quantum public key per
+  `npub`.
 - **Timestamps:** A producer sets `classical_proof.created_at` to its local current Unix time in whole seconds
   (`1..2^53 - 1`). Proofs have no receiver-side wall-clock expiration.
 - **Coexistence and `{0x8011}`-only leaves:** A `v3`-capable client emits BOTH `LeafNode[0x8009]` and
@@ -116,6 +117,87 @@ hedged (randomized) signing per FIPS 204 by default; verifiers MUST NOT require 
 - **Proof reuse:** The same `AccountIdentityProofV3` bytes MAY be reused across KeyPackages or leaves only while every
   signed input (`signer_pubkey`, `created_at`, `ciphersuite`, `signature_scheme`, `mls_signature_key`, and `pq_pubkey`)
   remains byte-for-byte identical. A new leaf key, ciphersuite, or post-quantum key requires a new proof.
+
+### Account seed transfer (kind `478`)
+
+An account has one `ML-DSA-44` keypair. Its devices share the keypair's 32-byte FIPS 204 `ML-DSA.KeyGen` seed `ξ`
+(the seed this document's fixtures use) inside the account's device group
+([device-group.md](../features/device-group.md)) as kind `478`. A device that has not received the seed keeps its own
+independently generated keypair under [Key-derivation independence](#key-management-production-and-reuse).
+
+The seed is a post-quantum signing secret, so it MUST travel only over a channel whose authentication and
+confidentiality do not rest on classical cryptography alone. A client MUST NOT send kind `478` in a device group whose
+ciphersuite does not use a post-quantum signature scheme and KEM (such as `0x0001`), over classical device pairing, or
+in any other classically protected envelope: an adversary who can break the classical channel would learn the account's
+post-quantum signing key and could forge `0x8011` proofs for it. A device-group ciphersuite such as `0x0020` qualifies.
+No device-pairing message carries the seed.
+
+#### Message
+
+Kind `478` is a Marmot application event sent only in the device group, with empty tags. Its content is a UTF-8 JSON
+object with exactly these fields; field order is insignificant. Send and accept only lowercase hexadecimal without a
+prefix, and reject duplicate or extra fields.
+
+| Field | Meaning |
+| --- | --- |
+| `v` | Integer 1 |
+| `to` | The receiving device's 32-byte slot, in hex |
+| `seed` | The account's 32-byte `ML-DSA-44` seed, in hex |
+
+#### Sending
+
+Each device sends the seed to the devices it linked: those whose roster entry names its slot in `linked_by`
+([device-group.md](../features/device-group.md#approving)). A device sends kind `478` to such a device, in the device
+group it trusts, only when all of these hold:
+
+- the device group's ciphersuite is post-quantum, as above;
+- the recipient's entry has status `active`, and the recipient's leaf in the group's current state carries a valid
+  `LeafNode[0x8011]` whose `pq_pubkey` differs from the sender's own;
+- the sender's own leaf in that state carries `LeafNode[0x8011]` with the `pq_pubkey` the seed derives; and
+- the sender holds the account's key itself: its entry has no `linked_by`, or the device it names has no leaf carrying
+  a valid `LeafNode[0x8011]` in that state, or that leaf carries the sender's `pq_pubkey`. A device still waiting for
+  the seed does not pass on its own.
+
+A sender repeats the message while the recipient's leaf still differs, so a missed or withdrawn message is recovered:
+after the first send, repeat after an hour and back off to at most one day between repeats. A recipient that adopted
+the seed stops the repeats when it refreshes its leaf.
+
+#### Receiving
+
+A device accepts kind `478` only inside the device group it trusts, while that group's ciphersuite is post-quantum,
+addressed to its own slot, and sent by the leaf whose device tag reads as the slot its own entry names in `linked_by`,
+authenticated at the message epoch as for private sibling messages
+([device-group.md](../features/device-group.md#receiving)). The `ML-DSA-44` public key the seed derives MUST equal
+the `pq_pubkey` of the `LeafNode[0x8011]` on that sender's leaf in the group's current state. A device whose entry has
+no `linked_by` (the device that founded the group) accepts none. A device ignores every other kind `478`, including a
+malformed one.
+
+A device that accepts a seed equal to the one it holds changes nothing. Otherwise the linking device's key wins: the
+device replaces its own seed with the received one and adopts that keypair. It then:
+
+- signs a new `0x8011` proof for each leaf key it holds, under the adopted `pq_pubkey`;
+- replaces each KeyPackage it published that carries the previous `pq_pubkey`;
+- stops counting private KeyPackages it issued under the previous key toward any sibling's stock
+  ([device-group.md](../features/device-group.md#issuing)), so its siblings get fresh ones; and
+- refreshes its leaf, with an `Update` or a Commit `UpdatePath`, in each group where its leaf carries the previous
+  `pq_pubkey`, the device group included.
+
+Every device but the founder thus converges on the key of the device that linked it, and so, link by link, on the
+founder's.
+
+Until a newly linked device holds the account's key, private KeyPackages it issues would add it to chats under its own
+key, which members who pinned the account's key ([Pre-compromise peer pinning](#pre-compromise-peer-pinning-outside-mls-validation))
+see as a key substitution. So while the leaf of the device its entry names in `linked_by` carries a `LeafNode[0x8011]`
+whose `pq_pubkey` differs from its own, it SHOULD NOT issue private KeyPackages, for up to one hour after its entry's
+`linked_at`. After that it issues them under its own key, and still adopts a seed that arrives later.
+
+#### Losing the seed
+
+The seed lives only in a device's protected key storage. [Backups](../features/account-sync.md#backups), sealed to the
+recovery key, do not carry it. A device whose storage no longer holds the seed generates a new one, as a device without a transferred seed
+does. A device that has a linking device in a post-quantum device group then receives the account's seed again and
+adopts it. Otherwise the account's key changes: a founder that loses the seed passes its new one to the devices it
+linked, and peers holding a pin for the account see a key substitution they confirm as above.
 
 ## Negotiation, activation, and anti-downgrade
 

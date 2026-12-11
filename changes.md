@@ -13,6 +13,27 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2026-12-11: Account post-quantum seed transfer (kind `478`)
+
+Pull request: [marmot#556](https://github.com/marmot-protocol/marmot/pull/556) (part of
+[#413](https://github.com/marmot-protocol/marmot/issues/413)). Changes
+[foundation/registries.md](./foundation/registries.md#nostr-event-kinds-used-by-marmot),
+[features/device-group.md](./features/device-group.md#surfaces) and
+[app-components/account-identity-proof-v3.md](./app-components/account-identity-proof-v3.md#account-seed-transfer-kind-478).
+
+Do:
+
+- Give an account one `ML-DSA-44` keypair: send its 32-byte seed as kind `478` (`v`, `to`, `seed`) to each device you
+  linked whose device-group leaf carries a different `0x8011` key, only in a device group on a post-quantum ciphersuite
+  (such as `0x0020`), never over a classical-only channel. Repeat with backoff until that leaf matches.
+- Accept kind `478` only from the device that linked you, only when the seed derives that device's leaf `pq_pubkey`.
+  The linking device's key wins: replace your own seed, re-sign `0x8011` proofs, replace published KeyPackages, stop
+  counting private KeyPackages issued under the old key, and refresh your leaves. The founder accepts none.
+- As a newly linked device, hold back private KeyPackages for up to an hour after `linked_at` while your linking
+  device's key differs from yours.
+- Keep the seed out of backups. A device that loses it gets it again from its linking device; otherwise the account's
+  key changes and pinning peers confirm it.
+
 ## 2026-12-09: Post-quantum Welcome outer envelopes via NIP-59 `kind 442` (`0x8014`)
 
 Pull request: [marmot#553](https://github.com/marmot-protocol/marmot/pull/553) ([#539](https://github.com/marmot-protocol/marmot/issues/539), part of

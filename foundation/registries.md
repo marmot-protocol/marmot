@@ -180,6 +180,7 @@ defined in [../transports/nostr.md](../transports/nostr.md).
 | `475`   | Small-state update                  | Marmot app payload                  | [account-sync.md](../features/account-sync.md)          |
 | `476`   | Small-state broadcast request       | Marmot app payload                  | [account-sync.md](../features/account-sync.md)          |
 | `477`   | Post-link chat inventory            | Marmot app payload                  | [device-group.md](../features/device-group.md#post-link-chat-inventory-kind-477) |
+| `478`   | Account PQ identity seed transfer   | Marmot app payload                  | [account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md#account-seed-transfer-kind-478) |
 | `490`   | Account identity proof v3 hybrid event | Local signing template, not relayed | [account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md) |
 | `1009`  | Message edit                        | Marmot app payload                  | [application-messages.md](application-messages.md)      |
 | `1018`  | Poll response (NIP-88)              | Marmot app payload                  | [application-messages.md](application-messages.md)      |
@@ -229,8 +230,8 @@ Kinds `452` to `456` are device pairing messages. They are never MLS application
 rumor gift-wrapped from an account to itself ([../transports/nostr.md](../transports/nostr.md), "Pairing delivery").
 
 Kinds `457` to `489` are reserved for multi-device accounts: `457` to `462` for device-group messages, `463` to `469`
-spare, `470` to `472` for history transfer messages not specified yet, and `474` and `478` to `489` for later
-multi-device work. Any new use claims its kind in this table first.
+spare, `470` to `472` for history transfer messages not specified yet, `478` for the account post-quantum identity seed
+transfer, and `474` and `479` to `489` for later multi-device work. Any new use claims its kind in this table first.
 
 Kind `1210` is reserved for durable group system rows, such as membership, name, avatar, or other group-lifecycle
 notices that clients render separately from human chat.
