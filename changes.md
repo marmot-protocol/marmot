@@ -15,7 +15,7 @@ The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlie
 
 ## 2026-12-11: Member state (kind 491) and capability 0x8015
 
-Pull request: not yet opened. Adds [features/member-state.md](./features/member-state.md) and
+Pull request: [marmot#560](https://github.com/marmot-protocol/marmot/pull/560). Adds [features/member-state.md](./features/member-state.md) and
 [app-components/member-state-v1.md](./app-components/member-state-v1.md), and registers kind `491` and component
 `0x8015` in [foundation/registries.md](./foundation/registries.md).
 
