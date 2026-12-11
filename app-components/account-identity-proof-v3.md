@@ -154,8 +154,9 @@ group it trusts, only when all of these hold:
 - the recipient's entry has status `active`, and the recipient's leaf in the group's current state carries a valid
   `LeafNode[0x8011]` whose `pq_pubkey` differs from the sender's own;
 - the sender's own leaf in that state carries `LeafNode[0x8011]` with the `pq_pubkey` the seed derives; and
-- the sender holds the account's key itself: its entry has no `linked_by`, the device it names is no longer listed, or
-  that device's leaf carries the sender's `pq_pubkey`. A device still waiting for the seed does not pass on its own.
+- the sender holds the account's key itself: its entry has no `linked_by`, or the device it names has no leaf carrying
+  a valid `LeafNode[0x8011]` in that state, or that leaf carries the sender's `pq_pubkey`. A device still waiting for
+  the seed does not pass on its own.
 
 A sender repeats the message while the recipient's leaf still differs, so a missed or withdrawn message is recovered:
 after the first send, repeat after an hour and back off to at most one day between repeats. A recipient that adopted
