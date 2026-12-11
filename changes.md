@@ -13,6 +13,21 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2026-12-11: Member state (kind 491) and capability 0x8015
+
+Pull request: [marmot#560](https://github.com/marmot-protocol/marmot/pull/560). Adds [features/member-state.md](./features/member-state.md) and
+[app-components/member-state-v1.md](./app-components/member-state-v1.md), and registers kind `491` and component
+`0x8015` in [foundation/registries.md](./foundation/registries.md).
+
+Do:
+
+- To use member state, list `0x8015` in your KeyPackage and LeafNode `app_components` support lists.
+- Send kind `491` only into an epoch in which every leaf advertises `0x8015`, checked against the epoch the message is
+  encrypted under. Do not send a queued message that would land in an epoch where one does not.
+- Apply kind `491` on receipt whether or not anyone advertises `0x8015`. Keep one `session_title` slot per
+  authenticated sender, ordered by `updated_at`, then a value over a clear, then byte order. Do not show it in the
+  timeline, count it as unread, or notify for it.
+
 ## 2026-12-11: ReInit abandonment deadline with refreshed offers
 
 Pull request: [marmot#559](https://github.com/marmot-protocol/marmot/pull/559)
