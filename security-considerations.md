@@ -2261,7 +2261,8 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   pre-settlement squatting and counterfeit Epoch-1/Epoch `>= 2` `new_group_id` hijacks while preserving ordinary
   explicit-consent non-`ReInit` recovery joins on `Stable`, `Unrecoverable`, or post-abandonment/dismissal `G_old`), immediate atomic erasure of
   `resumption_psk_secret` + unused `G_old` offer private keys on `G_new` install (preserving active consumed `G_new` leaf
-  keys per RFC 9420 §12.4.3.1), and the `min(7,261,200, min_offer.not_after)` abandonment deadline.
+  keys per RFC 9420 §12.4.3.1), and the abandonment deadline (at most `7,261,200` seconds after settlement, earlier
+  when the creator's earliest staged offer or a member's latest selectable offer expires first).
 - **Residual risk:** An authorized malicious admin can still initiate an allowed upward `ReInit` or remove a member
   before `ReInit` (G3). If `primary_creator`'s device is permanently destroyed between committing `ReInit` on `G_old`
   and publishing `G_new` `Welcome`s — OR if `primary_creator` goes offline past a staged offer's `Lifetime.not_after` so
