@@ -15,7 +15,7 @@ The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlie
 
 ## 2026-12-11: Account seed transfer follow-ups
 
-Pull request: [marmot#PRNUM](https://github.com/marmot-protocol/marmot/pull/PRNUM) (part of
+Pull request: [marmot#557](https://github.com/marmot-protocol/marmot/pull/557) (part of
 [#413](https://github.com/marmot-protocol/marmot/issues/413)). Changes
 [features/device-group.md](./features/device-group.md#surfaces) and
 [app-components/account-identity-proof-v3.md](./app-components/account-identity-proof-v3.md#account-seed-transfer-kind-478).
