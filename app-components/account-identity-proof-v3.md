@@ -156,7 +156,7 @@ group it trusts, only when all of these hold:
 - the sender's own leaf in that state carries `LeafNode[0x8011]` with the `pq_pubkey` the seed derives; and
 - the sender holds the account's key itself: its entry has no `linked_by`, or the device it names has no leaf carrying
   a valid `LeafNode[0x8011]` in that state, or that leaf carries the sender's `pq_pubkey`. A device still waiting for
-  the seed does not pass on its own.
+  the seed, whose linking device's leaf carries a different `pq_pubkey`, does not pass on its own.
 
 A sender repeats the message while the recipient's leaf still differs, so a missed or withdrawn message is recovered:
 after the first send, repeat after an hour and back off to at most one day between repeats. A recipient that adopted
@@ -172,8 +172,8 @@ the `pq_pubkey` of the `LeafNode[0x8011]` on that sender's leaf in the group's c
 no `linked_by` (the device that founded the group) accepts none. A device ignores every other kind `478`, including a
 malformed one.
 
-A device that accepts a seed equal to the one it holds changes nothing. Otherwise the linking device's key wins: the
-device replaces its own seed with the received one and adopts that keypair. It then:
+A device that accepts a seed it already holds and signs with changes nothing. Otherwise the linking device's key wins:
+the device replaces its own seed with the received one, if it does not hold it yet, and adopts that keypair. It then:
 
 - signs a new `0x8011` proof for each leaf key it holds, under the adopted `pq_pubkey`;
 - replaces each KeyPackage it published that carries the previous `pq_pubkey`;
@@ -182,8 +182,18 @@ device replaces its own seed with the received one and adopts that keypair. It t
 - refreshes its leaf, with an `Update` or a Commit `UpdatePath`, in each group where its leaf carries the previous
   `pq_pubkey`, the device group included.
 
+These steps follow from state, not from the message: every `0x8011` proof, published KeyPackage, private KeyPackage
+and leaf of the device that carries a `pq_pubkey` other than the one its seed derives is stale, and the device replaces
+or refreshes it as above. A device that stops partway, across a restart too, finishes them without the seed being sent
+again.
+
+A sibling may still hold private KeyPackages the device issued under its previous key, and use one to add it to a
+chat. The device then refreshes its leaf in that chat as above, so the chat's members see its key change once.
+
 Every device but the founder thus converges on the key of the device that linked it, and so, link by link, on the
-founder's.
+founder's. If the linking device leaves the device group before the device has its key, the device keeps its own key
+and passes it on to the devices it links: the account then has more than one key, and peers see each as a key
+substitution.
 
 Until a newly linked device holds the account's key, private KeyPackages it issues would add it to chats under its own
 key, which members who pinned the account's key ([Pre-compromise peer pinning](#pre-compromise-peer-pinning-outside-mls-validation))
@@ -195,8 +205,9 @@ whose `pq_pubkey` differs from its own, it SHOULD NOT issue private KeyPackages,
 
 The seed lives only in a device's protected key storage. [Backups](../features/account-sync.md#backups), sealed to the
 recovery key, do not carry it. A device whose storage no longer holds the seed generates a new one, as a device without a transferred seed
-does. A device that has a linking device in a post-quantum device group then receives the account's seed again and
-adopts it. Otherwise the account's key changes: a founder that loses the seed passes its new one to the devices it
+does. Its proofs, KeyPackages and leaves under the previous key are then stale, and it refreshes its leaves under the
+new one. A device that has a linking device in a post-quantum device group thereby shows that device a different key in
+its device-group leaf, receives the account's seed again and adopts it. Otherwise the account's key changes: a founder that loses the seed passes its new one to the devices it
 linked, and peers holding a pin for the account see a key substitution they confirm as above.
 
 ## Negotiation, activation, and anti-downgrade
