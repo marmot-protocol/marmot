@@ -331,12 +331,26 @@ on locally installed features, trust decisions or which client produced the byte
 
 | Component ids | Receiver rule |
 | --- | --- |
-| `0x0000..0x0005` | Keep the [draft-10 registry](https://www.ietf.org/archive/id/draft-ietf-mls-extensions-10.html#section-7) restrictions and this profile's negotiation rules. These ids never use opaque updates. |
+| `0x0001` | Apply [negotiation](#negotiation) to the LeafNode support list and GroupContext required list. An authorized update replaces the complete required list. Reject its removal. |
+| `0x0002` | Read LeafNode SafeAAD capabilities. Reject GroupContext `safe_aad`, including an empty list, and every AppDataUpdate targeting it. |
+| `0x0004` | In a [KeyPackage dictionary](../foundation/key-packages.md#capability-advertising), an empty entry marks a last-resort package. Reject a nonempty entry there. In other dictionaries and for GroupContext updates use the opaque rule. |
+| `0x0000`, `0x0003`, `0x0005` | Reserved, content media types and AppAck respectively. Use the opaque rule in every dictionary and for updates. No entry changes application framing. |
 | `0x8001..0x8009`, `0x800b`, `0x800c`, `0x8010` | Apply the [owning documents](../foundation/registries.md) even when optional. This preserves existing validation of group metadata, v2 proofs, lifecycle and ReInit. |
 | `0x8011` | The [v3 draft](./account-identity-proof-v3.md#deterministic-mls-validation) defines its validation scope. |
 | All other ids | Use the opaque rule below while unrequired. This includes unassigned ids, GREASE values, withdrawn `0x800a`, and never-required `0x800f`, `0x8013` and `0x8014`. |
 
-For the last row, the source or parent requirement selects the operation rules. For example, an update to
+For `0x0001` and `0x0002` in KeyPackage and GroupInfo dictionaries, preserve the entry as opaque.
+Only the embedded LeafNode advertises support. Marmot does not enable AppAck or content advertisement.
+In particular, this profile deliberately treats stray `0x0003` as inert on receipt, even in GroupContext.
+Applying [draft-10 §6.2](https://www.ietf.org/archive/id/draft-ietf-mls-extensions-10.html#section-6.2)
+framing there would change how members read existing Marmot application messages.
+
+Producers MUST respect [draft-10 locations](https://www.ietf.org/archive/id/draft-ietf-mls-extensions-10.html#section-7)
+and MUST NOT originate entries or updates under `0x0000`, `0x0003`, `0x0005` or withdrawn
+[`0x800a`](../foundation/registries.md). Reject requirements for those ids or `0x0004`. Preserving stray
+entries on receipt cannot enable a feature or change KeyPackage reuse.
+
+For ids in the last row, the source or parent requirement selects the operation rules. For example, an update to
 `0x800e` in a device group is a roster diff. Outside a device group it replaces opaque bytes. Enforce all
 required component rules on the result, including [activation](#activation), initial state and placement.
 The owning document still controls whether the component can be required, activated or dropped. A client
@@ -368,9 +382,8 @@ GREASE data in GroupContext.
 - Where `app_data_update` is required, including every new current-profile group, a GroupContextExtensions
   proposal MUST NOT add, remove or change the dictionary.
 
-This rule is confined to dictionary state. The current profile defines no `AppEphemeral` payloads and no
-negotiated SafeAAD contributions. Reject `AppEphemeral` proposals and the `safe_aad` component in GroupContext,
-even with an empty list. This does not forbid advertising SafeAAD capabilities in a LeafNode.
+This rule is confined to dictionary state. The current profile defines no `AppEphemeral` payloads.
+Clients MUST NOT send and MUST reject all `AppEphemeral` proposals.
 
 ### Conformance cases
 
@@ -381,12 +394,15 @@ its original parent during replay. Both clients must get the same dictionary byt
 
 - Process an admin Commit adding unrequired `0xf301` with `00 ff 80`, then a replacement with `00`, then a removal.
   Expect those exact values, then absence. An unrelated Commit between writes preserves the entry.
-  Repeat with `0x0a0a`, `0x800e` outside a device group, `0x8013` and `0x8014`. None changes feature state.
+  Repeat with `0x0000`, `0x0003`, `0x0004`, `0x0005`, `0x0a0a`, `0x800a`, `0x800e` outside a device group,
+  `0x8013` and `0x8014`. None changes feature state or message framing.
+- A `0x0004` entry in a LeafNode alone does not mark its KeyPackage as last-resort. Move it to the
+  KeyPackage dictionary. Accept an empty value as the marker and reject a one-byte value `00` there.
 - Reject a non-admin proposal even if an admin references it, a non-admin Commit of an admin proposal, two
   operations on the same id, removal of an absent entry, or a dictionary change via GroupContextExtensions.
   Reject duplicate dictionary ids and unsupported requirements even when their data would otherwise be opaque.
 - Reject malformed optional group profile data (`0x8001`, empty payload), an `AppEphemeral` proposal or a
-  GroupContext `safe_aad` entry. Reject requiring `0x8013` or `0x8014`.
+  GroupContext `safe_aad` entry even with an empty list. Reject requiring `0x8013` or `0x8014`.
 - For `0x800d` activation with every leaf advertising support, leave a stray `0x800d` entry in the GroupContext
   or on one unchanged leaf. Reject in either case. With clean leaves and the stray GroupContext entry present,
   accept activation with its removal in either proposal order. Reject a subsequent update under that id.

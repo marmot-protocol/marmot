@@ -1575,7 +1575,9 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   resulting leaf at activation and verify optional data before use. Enforce component-specific non-removability.
 - **Residual risk:** Not every authorized capability change is forbidden, and a version label alone cannot
   prevent downgrade. Older clients that impose different checks on the same id can diverge on a single
-  authenticated Commit. Compare actual receiver decisions across releases before enabling new components.
+  authenticated Commit. For example, an admin writing withdrawn [`0x800a`](foundation/registries.md) can split
+  clients still enforcing its former prohibition from those preserving opaque data. Compare actual receiver
+  decisions across releases before enabling new components.
 - **Normative owners:** [Component framework](app-components/README.md#component-ids), [Component
   framework](app-components/README.md#unknown-data), [Identity](foundation/identity.md#capability-negotiation),
   [Account devices](app-components/account-devices-v1.md#removal), [Group
