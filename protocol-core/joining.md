@@ -104,16 +104,15 @@ After unwrapping a Welcome, the receiver:
    equals the receiver's own account identity and the resulting state requires `marmot.group.account-devices.v1`
    ([../app-components/account-devices-v1.md](../app-components/account-devices-v1.md));
 9. checks whether the client already retains the resulting MLS group id; outside a separately verified repair or rejoin
-   path, it rejects a match without modifying the existing state or the referenced KeyPackage material;
+   path, it rejects a match without modifying the existing state or the referenced KeyPackage material.
+   For an external Welcome, a v3-capable receiver then applies the
+   [v3 pin checks](../app-components/account-identity-proof-v3.md#pre-compromise-peer-pinning-outside-mls-validation)
+   to the whole tree before proceeding to step 10;
 10. stores the group state and routing information;
 11. rotates the consumed published KeyPackage when appropriate;
 12. deletes consumed `init_key` material according to the KeyPackage lifecycle rules;
 13. catches up on outstanding Commits as best it can;
 14. performs a self-update as soon as practical.
-
-Before installing an otherwise valid external Welcome, a v3-capable receiver applies the
-[v3 pin checks](../app-components/account-identity-proof-v3.md#pre-compromise-peer-pinning-outside-mls-validation)
-to the whole tree. A pin conflict can hold local acceptance without invalidating the group.
 
 Steps 4 through 9 are one tentative validation operation, which also runs any check a feature requires before a
 Welcome is joined, such as a new device's check of the Welcome's group and sender under a confirmed device link
@@ -178,9 +177,10 @@ application-defined; this signal is an activity heuristic, not a group-authentic
 
 ## Failure behavior
 
-If Welcome processing or any tentative validation through step 9 fails, the receiver MUST leave the referenced
-KeyPackage and its `init_key` material exactly as they were before processing. The inviter MAY retry or choose another
-KeyPackage.
+If Welcome processing or any tentative validation through step 9 fails or is held for pin confirmation, the receiver
+MUST leave the referenced KeyPackage, its `init_key` and any retained `resumption_psk_secret` exactly as they were
+before processing. A pin hold delays local acceptance without invalidating the group. The inviter MAY retry or
+choose another KeyPackage.
 
 A receiver MUST NOT let its refusal of one delivery stop it from processing another delivery of the same Welcome,
 unless that other delivery would necessarily be refused the same way. Only a refusal that follows from the Welcome

@@ -154,9 +154,9 @@ group it trusts, only when all of these hold:
 - the recipient's entry has status `active`, and the recipient's leaf in the group's current state carries a valid
   `LeafNode[0x8011]` whose `pq_pubkey` differs from the sender's own;
 - the sender's own leaf in that state carries a valid `LeafNode[0x8011]` with the `pq_pubkey` the seed derives, and
-- the sender's entry has no `linked_by`, the linking device has no leaf in that state, or its leaf carries a valid
-  `LeafNode[0x8011]` with the sender's `pq_pubkey`. While the linking leaf is present, a missing, invalid or different
-  proof cannot authorize the sender to pass on its own seed.
+- the sender's entry has no `linked_by`, the linking device has no leaf with a valid `LeafNode[0x8011]` in that
+  state, or its valid proof carries the sender's `pq_pubkey`. A device still waiting for a seed from a linking
+  device with a different verified key does not pass on its own.
 
 A sender repeats the message while the recipient's leaf still differs, so a missed or withdrawn message is recovered:
 after the first send, repeat after an hour and back off to at most one day between repeats. A recipient that adopted
@@ -197,9 +197,9 @@ substitution.
 
 Until a newly linked device holds the account's key, private KeyPackages it issues would add it to chats under its own
 key, which members who pinned the account's key ([Pre-compromise peer pinning](#pre-compromise-peer-pinning-outside-mls-validation))
-see as a key substitution. While its linking device has a leaf but no valid v3 proof matching the new device's key,
-the new device SHOULD NOT issue private KeyPackages for up to one hour after its entry's `linked_at`. After that it issues
-them under its own key, and still adopts a seed that arrives later.
+see as a key substitution. While the linking device's leaf carries a valid v3 proof with a different `pq_pubkey`,
+the new device SHOULD NOT issue private KeyPackages for up to one hour after its entry's `linked_at`. After that
+it issues them under its own key, and still adopts a seed that arrives later.
 
 #### Losing the seed
 
@@ -497,13 +497,12 @@ payload_sha256 = 94ea46c6d0471333af40e98eb49c072117e8423ea2e3b2d645b1e662bb873b9
 
 ### Required negative cases
 
-Apply [the validation scope above](#deterministic-mls-validation). Cases 1–3 fail proof verification.
-Cases 4–6 test group requirements and local pin policy.
+Cases 1–3 invalidate the proof. Reject the enclosing object for these defects only when
+[enforcing v3](#deterministic-mls-validation). Cases 4–6 test group requirements and local pin policy.
 
 1. `classical_proof.signer_pubkey != BasicCredential.identity`, or any `BasicCredential.identity` that is not a valid
    32-byte x-only `secp256k1` point;
-2. `ComponentData.data` length `!= 3,836` bytes, out-of-range `created_at` (`0` or `> 2^53 - 1`), or `0x8011` appearing
-   in `GroupContext` / `GroupInfo` / `AppEphemeral` / `SafeAAD`;
+2. `ComponentData.data` length `!= 3,836` bytes or out-of-range `created_at` (`0` or `> 2^53 - 1`);
 3. an invalid `kind 490` BIP-340 signature or an invalid Pure FIPS 204 `ML-DSA-44` signature (including non-canonical
    `sigDecode` encoding);
 4. a Commit removing `0x8011` from `GroupContext` `app_components`, or leaving neither `0x8009` nor `0x8011`;
@@ -511,6 +510,10 @@ Cases 4–6 test group requirements and local pin policy.
    pinned account without explicit out-of-band confirmation;
 6. accepting an external `Welcome` whose ratchet tree contains any leaf for a pinned account that omits `0x8011`
    (`0x8009`-only) or carries a mismatched `pq_pubkey` without explicit out-of-band confirmation.
+
+Test placement separately. Reject `0x8011` data in the GroupContext dictionary, `AppEphemeral` or `SafeAAD`
+with `invalid_encoding` even in a v2-only group. For an otherwise valid Welcome with `0x8011` data in the
+GroupInfo dictionary, ignore that entry if only v2 is required and reject it with `invalid_encoding` if v3 is required.
 
 ### Mixed-client conformance cases
 
