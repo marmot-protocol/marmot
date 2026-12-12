@@ -48,6 +48,10 @@ semantics; the pinned ids in [../foundation/registries.md](../foundation/registr
 draft-ietf-mls-extensions-10. Where OpenMLS's draft-08 implementation emits a different code point or wire layout than
 draft-10, that gap MUST be reconciled before interop rather than papered over locally.
 
+[Draft-11 §5](https://www.ietf.org/archive/id/draft-ietf-mls-extensions-11.html#section-5) adds checks coupling
+LeafNode entries to advertisements and GroupContext entries to requirements. Applying them to this profile
+would reject existing optional state. A change to that profile needs a separate migration.
+
 For the profile Marmot currently implements, the pinned upstream component, extension, and proposal ids are listed in
 [../foundation/registries.md](../foundation/registries.md). Changing them is a wire-compatibility change, not a local
 implementation detail.
@@ -100,8 +104,8 @@ Location also determines how the bytes change:
 An `AppDataUpdate` targets only the GroupContext dictionary. It MUST NOT be used or reinterpreted as an update mechanism
 for a LeafNode, KeyPackage, or GroupInfo component.
 
-`AppEphemeral` and SafeAAD are not interchangeable. A value whose lifetime is exactly one Commit SHOULD use
-`AppEphemeral`. SafeAAD is for component-separated contributions to the MLS `authenticated_data` field and changes the
+`AppEphemeral` and SafeAAD are not interchangeable. A future profile can use `AppEphemeral` for a
+value whose lifetime is exactly one Commit. SafeAAD is for component-separated contributions to the MLS `authenticated_data` field and changes the
 framing of that entire field when enabled in the GroupContext.
 
 ## Negotiation
@@ -159,19 +163,21 @@ replacement unnecessary. The delayed replacement is an ordinary Commit and follo
 
 ### Eligibility
 
-A group is eligible to require a component when every leaf in the current canonical state advertises that component id.
-Eligibility is read from authenticated leaves, so every member computes the same answer.
+A group is eligible to activate a component when every non-blank leaf in the current canonical state advertises
+its id and that state meets the owning document's activation conditions.
 
 ### Activation
 
-An activation Commit adds the component's initial GroupContext state, if the component has any, and adds its id to the
-required `app_components` list in the same Commit. It is valid only when every leaf in the resulting state advertises
-the id. Its authorization is the component's commit authorization: an active admin unless the component document says
-otherwise.
+An activation Commit establishes the component's initial GroupContext state, if any, and adds its id to the
+required `app_components` list in the same Commit. Every non-blank resulting leaf, including each unchanged leaf,
+MUST advertise the id and satisfy the component's member requirements. A Commit activating
+a component with no GroupContext data MUST remove any pre-existing opaque entry for it in that same Commit.
+This removes only GroupContext bytes. It cannot change a LeafNode. The component's commit authorization applies
+to activation. By default only an active admin can activate it.
 
 Activation is a decision by an authorized member. A client MUST NOT activate a component unless its user, or
 the component's own document, asks it to. Before committing, the client checks again that the component is not already
-required and that every leaf still advertises it, so it does not repeat an activation another admin already committed.
+required and that the group is still [eligible](#eligibility).
 If the activation Commit loses branch selection ([../protocol-core/convergence.md](../protocol-core/convergence.md)), or
 those checks fail when a queued activation is regenerated after convergence settles
 ([../protocol-core/group-state.md](../protocol-core/group-state.md), "Local actions during convergence"), the client
@@ -238,7 +244,7 @@ For v1 GroupContext component documents, these defaults apply unless the compone
 - An inline AppDataUpdate requires the sender to satisfy the component's commit authorization because the proposal
   sender and committer are the same member. For admin-gated components, the sender MUST be an active admin (defined
   in [admin-policy-v1.md](./admin-policy-v1.md)).
-- A component MUST NOT be removed while it is listed as required in the GroupContext `app_components` component.
+- Required GroupContext state MUST NOT be removed while its component remains required.
 
 Component state and update decoders follow the canonical decoding rule in
 [../foundation/canonical-encoding.md](../foundation/canonical-encoding.md): bytes that are not canonical are invalid,
@@ -247,6 +253,7 @@ component document marks as opaque hints are validated only against their stated
 
 ## GroupContext Update Processing
 
+For entries with [opaque handling](#unknown-data), apply the shared whole-entry rule below.
 Each Marmot GroupContext component document defines two byte formats:
 
 - state bytes stored in `AppDataDictionary.component_data.data`;
@@ -303,17 +310,89 @@ Removal is a component change and inherits that component's commit authorization
 defines a different removal actor. Each component's Removal section restates the authorized actor so the rule does not
 depend on treating the word "update" as implicit coverage of `remove`.
 
-Required components MUST NOT be present in the resulting epoch's required-component list after they are removed. One
+Removal of required GroupContext state MUST leave its component out of the resulting required list.
+[Activation](#activation) cleanup of an opaque entry is not removal of required state. One
 authorized Commit MAY atomically update `app_components` to stop requiring a component and remove that component from
 the dictionary unless the owning component freezes stricter legacy sequencing. Authorization is evaluated against the
 candidate parent and the required-component invariant against the complete resulting state, as defined above.
 
 ## Unknown Data
 
-Unknown required components fail closed through negotiation.
+### Which rules apply
 
-Unknown non-required component entries MUST be preserved byte-for-byte when a client rewrites `app_data_dictionary`. The
-client MUST NOT parse, normalize, sort inside, partially copy, or re-encode unknown component bytes.
+For a given authenticated state, component checks MUST agree on receipt, replay and reopening stored state.
+Use the authenticated source epoch for a standalone proposal. For a Commit, authorize proposals and the
+committer against the candidate parent, then check the complete resulting state, including referenced proposals,
+against its resulting requirements. A joiner checks the state in the Welcome. A client MUST NOT accept a
+requirement it cannot implement. An advertisement alone never makes a component required.
+
+Use the following rules for `app_data_dictionary` entries and GroupContext updates. The choice MUST NOT depend
+on locally installed features, trust decisions or which client produced the bytes.
+
+| Component ids | Receiver rule |
+| --- | --- |
+| `0x0000..0x0005` | Keep the [draft-10 registry](https://www.ietf.org/archive/id/draft-ietf-mls-extensions-10.html#section-7) restrictions and this profile's negotiation rules. These ids never use opaque updates. |
+| `0x8001..0x8009`, `0x800b`, `0x800c`, `0x8010` | Apply the [owning documents](../foundation/registries.md) even when optional. This preserves existing validation of group metadata, v2 proofs, lifecycle and ReInit. |
+| `0x8011` | The [v3 draft](./account-identity-proof-v3.md#deterministic-mls-validation) defines its validation scope. |
+| All other ids | Use the opaque rule below while unrequired. This includes unassigned ids, GREASE values, withdrawn `0x800a`, and never-required `0x800f`, `0x8013` and `0x8014`. |
+
+For the last row, the source or parent requirement selects the operation rules. For example, an update to
+`0x800e` in a device group is a roster diff. Outside a device group it replaces opaque bytes. Enforce all
+required component rules on the result, including [activation](#activation), initial state and placement.
+The owning document still controls whether the component can be required, activated or dropped. A client
+MUST reject an unsupported or forbidden requirement even if no entry exists. New optional components MUST
+preserve the opaque rule until negotiated.
+
+An opaque entry's presence, absence, placement, contents or mismatch with an advertisement MUST NOT by itself
+invalidate a KeyPackage in an Add, LeafNode, proposal, Commit or Welcome. Preserve authenticated bytes exactly.
+When rewriting a dictionary, a client MUST NOT parse, normalize, sort inside, partially copy or re-encode opaque
+data. MLS checks, dictionary framing, sorted unique ids, authorization and all required checks still apply.
+
+Producers still follow each component's location and encoding rules. Opaque handling grants no permission to
+advertise support, issue an update or rely on the bytes. A client MUST validate optional data under its owning
+rules before using it, including for invitation selection, pinning or key transfer. Invalid data supplies no
+verified value. A local refusal to use it MUST NOT veto an otherwise valid shared transition.
+
+### Opaque GroupContext updates
+
+For [draft-10 §4.7](https://www.ietf.org/archive/id/draft-ietf-mls-extensions-10.html#section-4.7), Marmot
+defines the following application logic for each id assigned the opaque rule above. The application knows how
+to update that id even without understanding its payload. Apply the rule to standalone proposals and to
+inline and referenced updates. This receive rule does not authorize senders to use reserved ids or to put
+GREASE data in GroupContext.
+
+- The proposal sender and committer MUST each be an active admin. Apply [authorization](#authorization-evaluation)
+  and the [one-operation limit](#groupcontext-update-processing) even for an id a client has never seen.
+- An `update` sets the entire entry to exactly the supplied bytes, including an empty value. A `remove` deletes
+  an existing entry and MUST fail if the entry is absent. Leave every untargeted entry unchanged.
+- Where `app_data_update` is required, including every new current-profile group, a GroupContextExtensions
+  proposal MUST NOT add, remove or change the dictionary.
+
+This rule is confined to dictionary state. The current profile defines no `AppEphemeral` payloads and no
+negotiated SafeAAD contributions. Reject `AppEphemeral` proposals and the `safe_aad` component in GroupContext,
+even with an empty list. This does not forbid advertising SafeAAD capabilities in a LeafNode.
+
+### Conformance cases
+
+Start each case with an otherwise valid current-profile group and authenticated inputs. For optional data,
+compare clients with and without support. For activation, use clients supporting the component.
+Hex values are the MLS `update` or dictionary `data` bytes, excluding the length. Reapply each accepted Commit to
+its original parent during replay. Both clients must get the same dictionary bytes and tree hash.
+
+- Process an admin Commit adding unrequired `0xf301` with `00 ff 80`, then a replacement with `00`, then a removal.
+  Expect those exact values, then absence. An unrelated Commit between writes preserves the entry.
+  Repeat with `0x0a0a`, `0x800e` outside a device group, `0x8013` and `0x8014`. None changes feature state.
+- Reject a non-admin proposal even if an admin references it, a non-admin Commit of an admin proposal, two
+  operations on the same id, removal of an absent entry, or a dictionary change via GroupContextExtensions.
+  Reject duplicate dictionary ids and unsupported requirements even when their data would otherwise be opaque.
+- Reject malformed optional group profile data (`0x8001`, empty payload), an `AppEphemeral` proposal or a
+  GroupContext `safe_aad` entry. Reject requiring `0x8013` or `0x8014`.
+- For `0x800d` activation with every leaf advertising support, leave a stray `0x800d` entry in the GroupContext
+  or on one unchanged leaf. Reject in either case. With clean leaves and the stray GroupContext entry present,
+  accept activation with its removal in either proposal order. Reject a subsequent update under that id.
+- A KeyPackage advertises `0x8014` but carries one byte `00` as its wrap key. A supporting inviter rejects the
+  candidate. Both receivers accept an otherwise valid Add of that package and an otherwise valid Welcome
+  with the same stray entry in GroupInfo. Neither may use those bytes as a key.
 
 ## Default GroupContext Authorization
 

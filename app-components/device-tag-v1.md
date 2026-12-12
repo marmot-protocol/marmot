@@ -161,6 +161,9 @@ about any tag.
 The entry belongs to its LeafNode. It changes only when the device creates a new or replacement LeafNode, and it MUST
 NOT be created, replaced or removed with `AppDataUpdate` ([README.md](./README.md), "Placement").
 
+A stray GroupContext entry and updates to it follow the [opaque rule](./README.md#unknown-data).
+They cannot change the LeafNode.
+
 ## Security considerations
 
 - Members outside the account see a tag as bytes that differ with every KeyPackage and reveal nothing without

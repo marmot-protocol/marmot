@@ -93,6 +93,9 @@ replacement of its own `LeafNode`.
 
 The entry disappears only when the member leaf itself is removed from the ratchet tree.
 
+A stray GroupContext entry and updates to it follow the [opaque rule](./README.md#unknown-data).
+They cannot change the LeafNode.
+
 ## Security considerations
 
 - **No public KeyPackage correlation:** Because `KeyPackage`s carry no `0x8013` data, `instance_id` is encrypted inside

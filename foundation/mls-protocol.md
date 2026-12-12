@@ -108,8 +108,11 @@ registered in [registries.md](./registries.md).
 
 ## Commit-attached data, authenticated data, and exporters
 
-Application data or an authorization proof whose lifetime is exactly one Commit SHOULD use an `AppEphemeral` proposal
-rather than MLS `authenticated_data`. The owning component document MUST define the ComponentID, exact bytes,
+The [current component profile](../app-components/README.md#opaque-groupcontext-updates) rejects
+`AppEphemeral` proposals and GroupContext `safe_aad`. The following rules govern future profiles that enable them.
+
+Application data or an authorization proof whose lifetime is exactly one Commit SHOULD use an `AppEphemeral`
+proposal. The owning component document MUST define the ComponentID, exact bytes,
 validation, and authorization rules. A group that permits such proposals MUST negotiate support for the registered
 `app_ephemeral` proposal type.
 
