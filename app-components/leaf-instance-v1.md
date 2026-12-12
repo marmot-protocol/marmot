@@ -72,8 +72,8 @@ optional and self-declared by that member when creating or replacing its active 
 `marmot.member.leaf-instance.v1` is advisory metadata at the MLS layer and MUST NOT cause MLS consensus forks:
 
 - A `0x8013` entry — whether absent, non-canonical in length, all-zero, unexpectedly changed on update, or present in
-  an unexpected location — MUST NEVER invalidate a `KeyPackage`, `LeafNode`, proposal, `Commit`, or `Welcome`. The sole
-  MLS-validity rule is the `GroupContext` required-list prohibition in "Registry" above.
+  an unexpected location — MUST NOT by itself invalidate a `KeyPackage`, `LeafNode`, proposal, `Commit`, or `Welcome`.
+  The required-list prohibition in "Registry" still applies.
 - Consuming features read a member leaf's `0x8013` entry directly from the active canonical ratchet tree. If a leaf has
   no `0x8013` entry, or its `data` is not exactly 32 bytes, or its 32 bytes are all zero, the feature MUST treat that
   leaf as having no valid membership instance.
@@ -81,20 +81,14 @@ optional and self-declared by that member when creating or replacing its active 
   leaf's `LeafNode[0x8013]` from the canonical ratchet tree do NOT inspect `leaf_node_source` or reject an active leaf's
   `0x8013` entry if an earlier `KeyPackage` improperly carried it (a buggy client reusing a `KeyPackage` with `0x8013`
   weakens only its own prior-membership isolation until it replaces its active leaf).
-- Any `0x8013` entry appearing outside an active group member's `LeafNode` (including in a `KeyPackage` or `GroupContext`
-  dictionary) MUST be ignored as unknown or inapplicable data by MLS validation
-  ([README.md](./README.md#unknown-data)).
+- Entries outside the member LeafNode are [opaque data](./README.md#unknown-data).
 
 ## Authorization and removal
 
-`marmot.member.leaf-instance.v1` is a `LeafNode`-scoped component. It MUST NOT be created, modified, or removed via
-`AppDataUpdate`. Only the leaf owner creates or preserves its `0x8013` entry as part of an MLS-authenticated
-replacement of its own `LeafNode`.
-
-The entry disappears only when the member leaf itself is removed from the ratchet tree.
-
-A stray GroupContext entry and updates to it follow the [opaque rule](./README.md#unknown-data).
-They cannot change the LeafNode.
+Only the leaf owner creates or preserves the instance in its MLS-authenticated LeafNode. The instance
+disappears when the leaf is removed. Producers MUST NOT issue an `AppDataUpdate` for `0x8013`. Receivers
+apply the [opaque rule](./README.md#opaque-groupcontext-updates), including authorization and removal
+checks, to updates under this id. They affect only GroupContext bytes.
 
 ## Security considerations
 

@@ -253,7 +253,6 @@ component document marks as opaque hints are validated only against their stated
 
 ## GroupContext Update Processing
 
-For entries with [opaque handling](#unknown-data), apply the shared whole-entry rule below.
 Each Marmot GroupContext component document defines two byte formats:
 
 - state bytes stored in `AppDataDictionary.component_data.data`;
@@ -263,13 +262,14 @@ For each Commit, a Marmot client groups AppDataUpdate operations by component id
 operation for a given component id, whether that operation adds, updates, or removes the component. More than one
 operation for the same component id makes the Commit invalid.
 
-The update rule returns new state bytes or rejects the Commit. A component's update rule decides how update bytes relate
-to prior state. In v1 every GroupContext component document defines its update payload as a full replacement state,
-except [device-roster-v1.md](./device-roster-v1.md), whose update is a diff. The
-client validates the operation's proposal sender, committer, component-local encoding, value rules, and removal policy.
-Any invalid operation makes the whole Commit invalid. Resulting-epoch and cross-component invariants are then checked
-against the complete final state. Last-wins processing is not defined, and partial field updates are not defined
-outside a diff-style update rule (see "Common Rules" above).
+After checking [authorization](#authorization-evaluation), select exactly one update rule per id using
+[the candidate parent](#which-rules-apply). For opaque data, apply only the
+[whole-entry rule](#opaque-groupcontext-updates). Otherwise apply the owner's encoding, value and removal
+rules. In v1, only a parent requiring [the roster](./device-roster-v1.md) interprets an `0x800e` update as
+a diff. Other permitted v1 updates replace the entire value.
+
+Any invalid operation makes the whole Commit invalid. Check resulting-epoch and cross-component invariants
+against the complete final state. Last-wins processing is not defined.
 
 A component MAY define a diff-style update rule, but it MUST say so explicitly in its own document, define how the
 update applies to the candidate parent's state, and make the result independent of the order of its operations.
@@ -284,10 +284,6 @@ mechanism for an admin-gated component change: the component's proposal authoriz
 group-level components default to the same active-admin role that may commit it. A non-admin request for an admin-gated
 component change, if a feature defines one, is carried as a Marmot app payload or feature-owned request flow rather than
 as an MLS AppDataUpdate proposal.
-
-For a Commit, a Marmot client evaluates the single AppDataUpdate operation, if any, for each component. The component
-validates the proposal sender, the committer, the prior state, and the operation. It returns the new state bytes, removes
-the component, or returns an invalid result. If any component operation is invalid, the Commit is invalid.
 
 ## Authorization Evaluation
 
@@ -323,18 +319,18 @@ candidate parent and the required-component invariant against the complete resul
 For a given authenticated state, component checks MUST agree on receipt, replay and reopening stored state.
 Use the authenticated source epoch for a standalone proposal. For a Commit, authorize proposals and the
 committer against the candidate parent, then check the complete resulting state, including referenced proposals,
-against its resulting requirements. A joiner checks the state in the Welcome. A client MUST NOT accept a
-requirement it cannot implement. An advertisement alone never makes a component required.
+against its resulting requirements. A joiner checks the state in the Welcome. An advertisement alone never
+makes a component required.
 
 Use the following rules for `app_data_dictionary` entries and GroupContext updates. The choice MUST NOT depend
 on locally installed features, trust decisions or which client produced the bytes.
 
 | Component ids | Receiver rule |
 | --- | --- |
-| `0x0001` | Apply [negotiation](#negotiation) to the LeafNode support list and GroupContext required list. An authorized update replaces the complete required list. Reject its removal. |
-| `0x0002` | Read LeafNode SafeAAD capabilities. Reject GroupContext `safe_aad`, including an empty list, and every AppDataUpdate targeting it. |
+| `0x0001` | Require a valid draft-10 `ComponentsList` and apply [negotiation](#negotiation) to the LeafNode support list and GroupContext required list. An authorized update replaces the complete required list. Reject its removal. |
+| `0x0002` | Treat LeafNode SafeAAD data as opaque for membership, even if the list is malformed. Reject GroupContext `safe_aad`, including an empty list, and every AppDataUpdate targeting it. |
 | `0x0004` | In a [KeyPackage dictionary](../foundation/key-packages.md#capability-advertising), an empty entry marks a last-resort package. Reject a nonempty entry there. In other dictionaries and for GroupContext updates use the opaque rule. |
-| `0x0000`, `0x0003`, `0x0005` | Reserved, content media types and AppAck respectively. Use the opaque rule in every dictionary and for updates. No entry changes application framing. |
+| `0x0000`, `0x0003`, `0x0005` | Reserved, content media types and AppAck respectively. Use the opaque rule in every dictionary and for updates. |
 | `0x8001..0x8009`, `0x800b`, `0x800c`, `0x8010` | Apply the [owning documents](../foundation/registries.md) even when optional. This preserves existing validation of group metadata, v2 proofs, lifecycle and ReInit. |
 | `0x8011` | The [v3 draft](./account-identity-proof-v3.md#deterministic-mls-validation) defines its validation scope. |
 | All other ids | Use the opaque rule below while unrequired. This includes unassigned ids, GREASE values, withdrawn `0x800a`, and never-required `0x800f`, `0x8013` and `0x8014`. |
@@ -345,7 +341,8 @@ In particular, this profile deliberately treats stray `0x0003` as inert on recei
 Applying [draft-10 §6.2](https://www.ietf.org/archive/id/draft-ietf-mls-extensions-10.html#section-6.2)
 framing there would change how members read existing Marmot application messages.
 
-Producers MUST respect [draft-10 locations](https://www.ietf.org/archive/id/draft-ietf-mls-extensions-10.html#section-7)
+A producer including LeafNode `safe_aad` MUST encode the [draft-10 ComponentsList](https://www.ietf.org/archive/id/draft-ietf-mls-extensions-10.html#section-5).
+A receiver MUST NOT infer support from a malformed list. Producers MUST respect [draft-10 locations](https://www.ietf.org/archive/id/draft-ietf-mls-extensions-10.html#section-7)
 and MUST NOT originate entries or updates under `0x0000`, `0x0003`, `0x0005` or withdrawn
 [`0x800a`](../foundation/registries.md). Reject requirements for those ids or `0x0004`. Preserving stray
 entries on receipt cannot enable a feature or change KeyPackage reuse.
@@ -362,8 +359,8 @@ invalidate a KeyPackage in an Add, LeafNode, proposal, Commit or Welcome. Preser
 When rewriting a dictionary, a client MUST NOT parse, normalize, sort inside, partially copy or re-encode opaque
 data. MLS checks, dictionary framing, sorted unique ids, authorization and all required checks still apply.
 
-Producers still follow each component's location and encoding rules. Opaque handling grants no permission to
-advertise support, issue an update or rely on the bytes. A client MUST validate optional data under its owning
+Opaque handling does not relax producer rules or authorize advertising support, issuing updates or relying
+on the bytes. A client MUST validate optional data under its owning
 rules before using it, including for invitation selection, pinning or key transfer. Invalid data supplies no
 verified value. A local refusal to use it MUST NOT veto an otherwise valid shared transition.
 
@@ -379,8 +376,8 @@ GREASE data in GroupContext.
   and the [one-operation limit](#groupcontext-update-processing) even for an id a client has never seen.
 - An `update` sets the entire entry to exactly the supplied bytes, including an empty value. A `remove` deletes
   an existing entry and MUST fail if the entry is absent. Leave every untargeted entry unchanged.
-- Where `app_data_update` is required, including every new current-profile group, a GroupContextExtensions
-  proposal MUST NOT add, remove or change the dictionary.
+- If the current or proposed GroupContext requires `app_data_update`, a GroupContextExtensions proposal
+  MUST NOT add, remove or change the dictionary.
 
 This rule is confined to dictionary state. The current profile defines no `AppEphemeral` payloads.
 Clients MUST NOT send and MUST reject all `AppEphemeral` proposals.
@@ -398,9 +395,13 @@ its original parent during replay. Both clients must get the same dictionary byt
   `0x8013` and `0x8014`. None changes feature state or message framing.
 - A `0x0004` entry in a LeafNode alone does not mark its KeyPackage as last-resort. Move it to the
   KeyPackage dictionary. Accept an empty value as the marker and reject a one-byte value `00` there.
-- Reject a non-admin proposal even if an admin references it, a non-admin Commit of an admin proposal, two
-  operations on the same id, removal of an absent entry, or a dictionary change via GroupContextExtensions.
-  Reject duplicate dictionary ids and unsupported requirements even when their data would otherwise be opaque.
+- Accept an otherwise valid Add or Update with LeafNode `0x0002` data `01 ff` (a truncated component id).
+  Preserve the bytes without inferring support. Reject that value as GroupContext `0x0002`.
+- For `0x800f` and `0x8013`, reject a non-admin proposal even if an admin references it, a non-admin Commit
+  of an admin proposal, two operations on the same id, removal of an absent entry, or a dictionary change
+  via GroupContextExtensions where AppDataUpdate is required.
+- In a device group reject `00 ff 80` as a roster diff.
+- Reject duplicate dictionary ids and unsupported requirements even when their data would otherwise be opaque.
 - Reject malformed optional group profile data (`0x8001`, empty payload), an `AppEphemeral` proposal or a
   GroupContext `safe_aad` entry even with an empty list. Reject requiring `0x8013` or `0x8014`.
 - For `0x800d` activation with every leaf advertising support, leave a stray `0x800d` entry in the GroupContext

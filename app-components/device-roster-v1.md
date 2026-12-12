@@ -285,9 +285,9 @@ While a state requires `0x800e`:
   This is checked against the complete resulting state of every Commit, whoever commits it, and by a joiner against the
   state a Welcome joins ([../protocol-core/joining.md](../protocol-core/joining.md), receiving flow, step 7).
 
-Outside device groups a client MUST NOT create a roster. Receivers apply the
-[opaque rule](./README.md#unknown-data) to `0x800e` entries and updates. Only a group that already requires
-`0x800e` interprets an update as a roster diff.
+Outside device groups, producers MUST NOT create a roster and receivers apply the
+[opaque rule](./README.md#unknown-data) to `0x800e` entries and updates. In a device group, receivers
+validate the roster and apply each update as a diff against the parent roster.
 
 ## Authorization
 

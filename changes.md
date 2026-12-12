@@ -27,7 +27,8 @@ updates even for unfamiliar ids. Keep existing component checks and verify data 
 continue to exclude invalid wrap keys from local selection without rejecting an otherwise valid Add.
 Accept authorized opaque updates under `0x8014`. Reject removal of an absent entry and dictionary changes via
 GroupContextExtensions where AppDataUpdate is required. Check unchanged leaves at activation. Reject AppEphemeral
-and GroupContext SafeAAD in this profile. Preserve unnegotiated media-type data without changing message framing.
+and GroupContext SafeAAD in this profile. Treat LeafNode SafeAAD advertisements as opaque for membership.
+Preserve unnegotiated media-type data without changing message framing.
 
 ## 2026-12-11: ReInit abandonment deadline with refreshed offers
 
