@@ -21,8 +21,8 @@ speculative fields inside `0x8011`.
 - Valid component location: the `app_data_dictionary` in an MLS `LeafNode`, including the `LeafNode` embedded in a
   `KeyPackage`
 
-The component is invalid in a `GroupContext`, KeyPackage-level dictionary, `GroupInfo`, `AppEphemeral` proposal, or
-`SafeAAD` item.
+Producers MUST NOT put this component in a `GroupContext`, KeyPackage-level dictionary, `GroupInfo`, `AppEphemeral`
+proposal, or `SafeAAD` item. [Validation](#deterministic-mls-validation) defines when a receiver enforces placement.
 
 ## Component data
 
@@ -153,10 +153,10 @@ group it trusts, only when all of these hold:
 - the device group's ciphersuite is post-quantum, as above;
 - the recipient's entry has status `active`, and the recipient's leaf in the group's current state carries a valid
   `LeafNode[0x8011]` whose `pq_pubkey` differs from the sender's own;
-- the sender's own leaf in that state carries `LeafNode[0x8011]` with the `pq_pubkey` the seed derives; and
-- the sender holds the account's key itself: its entry has no `linked_by`, or the device it names has no leaf carrying
-  a valid `LeafNode[0x8011]` in that state, or that leaf carries the sender's `pq_pubkey`. A device still waiting for
-  the seed, whose linking device's leaf carries a different `pq_pubkey`, does not pass on its own.
+- the sender's own leaf in that state carries a valid `LeafNode[0x8011]` with the `pq_pubkey` the seed derives, and
+- the sender's entry has no `linked_by`, the linking device has no leaf in that state, or its leaf carries a valid
+  `LeafNode[0x8011]` with the sender's `pq_pubkey`. While the linking leaf is present, a missing, invalid or different
+  proof cannot authorize the sender to pass on its own seed.
 
 A sender repeats the message while the recipient's leaf still differs, so a missed or withdrawn message is recovered:
 after the first send, repeat after an hour and back off to at most one day between repeats. A recipient that adopted
@@ -168,7 +168,7 @@ A device accepts kind `478` only inside the device group it trusts, while that g
 addressed to its own slot, and sent by the leaf whose device tag reads as the slot its own entry names in `linked_by`,
 authenticated at the message epoch as for private sibling messages
 ([device-group.md](../features/device-group.md#receiving)). The `ML-DSA-44` public key the seed derives MUST equal
-the `pq_pubkey` of the `LeafNode[0x8011]` on that sender's leaf in the group's current state. A device whose entry has
+the `pq_pubkey` of a valid `LeafNode[0x8011]` on that sender's leaf in the group's current state. A device whose entry has
 no `linked_by` (the device that founded the group) accepts none. A device ignores every other kind `478`, including a
 malformed one.
 
@@ -197,9 +197,9 @@ substitution.
 
 Until a newly linked device holds the account's key, private KeyPackages it issues would add it to chats under its own
 key, which members who pinned the account's key ([Pre-compromise peer pinning](#pre-compromise-peer-pinning-outside-mls-validation))
-see as a key substitution. So while the leaf of the device its entry names in `linked_by` carries a `LeafNode[0x8011]`
-whose `pq_pubkey` differs from its own, it SHOULD NOT issue private KeyPackages, for up to one hour after its entry's
-`linked_at`. After that it issues them under its own key, and still adopts a seed that arrives later.
+see as a key substitution. While its linking device has a leaf but no valid v3 proof matching the new device's key,
+the new device SHOULD NOT issue private KeyPackages for up to one hour after its entry's `linked_at`. After that it issues
+them under its own key, and still adopts a seed that arrives later.
 
 #### Losing the seed
 
@@ -217,7 +217,7 @@ linked, and peers holding a pin for the account see a key substitution they conf
 Every Marmot `GroupContext` MUST require at least one of `{0x8009, 0x8011}` in its `app_components` required-component
 list:
 
-- **v2-only (`{0x8009}`):** Every member leaf carries a valid `0x8009` proof; `0x8011` leaves are optional.
+- **v2-only (`{0x8009}`):** Every member leaf carries a valid `0x8009` proof. A v3 proof is optional for membership.
 - **Dual transition (`{0x8009, 0x8011}`):** Every member leaf carries both a valid `0x8009` proof and a valid `0x8011`
   proof.
 - **v3-only (`{0x8011}`):** Every member leaf carries a valid `0x8011` proof; `0x8009` is not required on member leaves.
@@ -274,50 +274,60 @@ as a required component.
 
 ## Deterministic MLS validation
 
-To preserve deterministic group convergence (G4, [../protocol-core/convergence.md](../protocol-core/convergence.md)), MLS
-`KeyPackage`, `Proposal`, `Commit`, and `Welcome` validation MUST depend solely on the validated MLS bytes and
-candidate parent state. Validators MUST NOT perform relay fetches, consult local key-pin stores, or compare `created_at`
-to a local wall clock during MLS `LeafNode` or `Commit` validation.
+Advertising v3 signals support. The group's required-component list determines whether a v3 proof is necessary
+for membership. A v3-capable client MUST apply these rules for each decision.
 
-A client MUST reject a `KeyPackage`, proposed `LeafNode`, resulting group state, or received group member leaf if:
+| Decision | When to enforce v3 |
+| --- | --- |
+| Select a KeyPackage for an invitation, link or ReInit | Reject the candidate if it advertises or carries v3 and fails the checks below. Require v3 when the target group requires it. |
+| Validate a standalone Add or Update | Use the requirements of its authenticated source epoch. |
+| Validate a Commit, including inline and referenced proposals and the UpdatePath | Use the resulting GroupContext of this candidate branch. If it requires v3, check every non-blank resulting leaf, including unchanged leaves. |
+| Validate the tree in a Welcome | Use the joined GroupContext. Apply [external Welcome pin checks](#pre-compromise-peer-pinning-outside-mls-validation) separately before installing the group. |
 
-1. `0x8011` appears in an invalid location (`GroupContext`, `KeyPackage`-level dictionary, `GroupInfo`, `AppEphemeral`, or
-   `SafeAAD`) -> `invalid_encoding`.
-2. The `LeafNode` advertises `0x8011` in `app_components` without carrying exactly one `0x8011` dictionary entry, or
-   carries a `0x8011` entry without advertising `0x8011`, or carries more than one `0x8011` entry -> `invalid_encoding`.
-3. `ComponentData.data` is not exactly `3,836` bytes or contains an out-of-range `created_at` (`0` or `> 2^53 - 1`) ->
-   `invalid_encoding`.
-4. `BasicCredential.identity` is not a valid 32-byte x-only `secp256k1` public key, or
-   `classical_proof.signer_pubkey != BasicCredential.identity` -> `invalid_encoding`.
-5. The reconstructed `kind 490` NIP-01 event id or BIP-340 signature fails verification under
-   `classical_proof.signer_pubkey` -> `invalid_signature`.
-6. `pq_signature` fails Pure FIPS 204 `ML-DSA-44` verification (including canonical `sigDecode`) under `pq_pubkey` with
-   `ctx = "marmot.account-identity-proof.v3"` over `canonical_encode(AccountIdentityProofV3TBS)` -> `invalid_signature`.
-7. On a `Commit` or `Welcome`:
-   - the resulting `GroupContext` requires neither `0x8009` nor `0x8011` -> `invalid_encoding`;
-   - the `Commit` drops `0x8011` from a parent `GroupContext` that required it -> `authorization_failed`;
-   - any non-blank resulting member leaf lacks a valid `0x8011` entry when `0x8011` is required -> `invalid_encoding`.
+While only v2 is required, members MUST NOT reject a proposal, Commit or Welcome for a missing, malformed,
+misplaced or unverifiable optional v3 entry in a LeafNode, KeyPackage or GroupInfo dictionary, or a mismatch
+between that entry and its advertisement. Preserve the authenticated bytes. A local rejection of a KeyPackage
+for its optional proof MUST NOT disqualify an Add during branch selection or replay.
+
+MLS validation, dictionary framing (including sorted, unique ids) and required proofs still apply. A v3 entry
+in the GroupContext dictionary remains invalid (`invalid_encoding`). The [rules for proposals and
+SafeAAD](#lifecycle-authorization-and-removal) still apply.
+
+A client MUST verify a v3 proof before using it for activation readiness, pinning or seed transfer. An invalid
+optional proof provides no verified key, even if its `pq_pubkey` bytes match a pin. The producer rules still apply
+before activation. Group validation MUST depend only on authenticated MLS bytes and the candidate parent state.
+Members MUST NOT fetch from relays, consult local pins or compare `created_at` with a local clock to decide
+group validity ([convergence](../protocol-core/convergence.md)).
+
+When enforcing v3, a client MUST reject with `invalid_encoding` if any of these checks fails.
+
+- The entry occurs only in a LeafNode. The leaf advertises `0x8011` and carries exactly one such entry.
+- `ComponentData.data` has exactly `3,836` bytes and `created_at` is in `1..2^53 - 1`.
+- `BasicCredential.identity` is a valid 32-byte x-only `secp256k1` public key and equals `classical_proof.signer_pubkey`.
+
+When enforcing v3, reject with `invalid_signature` if verification of the reconstructed `kind 490` event id, BIP-340
+signature or [post-quantum signature](#post-quantum-tbs-accountidentityproofv3tbs) fails, including canonical
+`sigDecode` checks. A resulting GroupContext requiring neither proof is `invalid_encoding`. The
+[anti-downgrade rule](#anti-downgrade) applies even when the proposed result would require only v2.
 
 ## Pre-compromise peer pinning (outside MLS validation)
 
 Because a live `secp256k1` adversary who breaks ECC live can forge both `kind 490` and `kind 30443` (or fall back to
 forging a `0x8009`-only proof), `0x8011` protects existing `npub1...` accounts against live `secp256k1` impersonation
 ONLY when peers locally pin each account's `ML-DSA-44` public key `(account_identity -> pq_pubkey)` upon first verified
-pre-compromise contact (for example, an existing group leaf or previously verified `0x8011` KeyPackage):
+pre-compromise contact (for example, an existing group leaf or previously verified `0x8011` KeyPackage).
 
-- **KeyPackage selection and external Welcome acceptance:** While a local pin exists for `account_identity`, if an
-  incoming `KeyPackage` OR **any leaf for `account_identity` in an incoming external `Welcome`'s ratchet tree** either
-  (a) carries a `0x8011` proof whose `pq_pubkey` differs from the local pin, OR (b) **omits `0x8011` (`0x8009`-only
-  classical downgrade)**, the client MUST reject it or hold it pending explicit out-of-band user confirmation (such as
-  after total device loss without a backup or key export) before accepting it or updating the pin.
-- **Intra-group Commit conflict handling:** If a deterministically valid MLS `Commit` (a) adds (`Add`) or replaces
-  (`Update` or Commit `UpdatePath`) a leaf for a pinned account carrying a `LeafNode[0x8011]` whose `pq_pubkey` differs
-  from the local pin, or (b) inside a `{0x8009}` group not yet requiring `0x8011`, adds (`Add`) a `0x8009`-only leaf
-  for a pinned account or replaces (`Update` or `UpdatePath`) a leaf that previously carried `LeafNode[0x8011]` with one
-  omitting `0x8011`, the member still applies the `Commit` (preserving G4 convergence) and MUST surface a high-severity
-  key-substitution / PQ-downgrade alert naming the conflicting leaf and account so an active admin can remove the suspect
-  leaf. Routine updates by a pre-existing un-upgraded leaf that never carried `0x8011` in a `{0x8009}` group do not
-  raise a new downgrade alert.
+For a pinned account, apply the following rules. A leaf without a valid v3 proof counts as missing v3, including
+one with an invalid optional proof. No confirmation can make an invalid proof valid or override a required check.
+
+- **KeyPackage selection and external Welcome acceptance.** If the candidate or any leaf for that account in the
+  external Welcome tree lacks v3 or has a different verified key, the client MUST reject or hold for explicit
+  out-of-band user confirmation before accepting or changing the pin. An invalid candidate remains ineligible
+  under [selection](#deterministic-mls-validation).
+- **In-group Commit.** Apply an otherwise valid selected Commit. The client MUST surface a high-severity alert
+  naming the leaf and account when an Add, Update or UpdatePath introduces a different verified key, an Add lacks
+  v3, or a replacement loses a previously valid v3 proof. An active admin can then remove the suspect leaf.
+  A routine replacement that had no valid v3 proof before and still has none raises no new downgrade alert.
 
 ## Test vectors
 
@@ -487,7 +497,8 @@ payload_sha256 = 94ea46c6d0471333af40e98eb49c072117e8423ea2e3b2d645b1e662bb873b9
 
 ### Required negative cases
 
-Verifiers and policy checks MUST reject (or hold for explicit out-of-band confirmation where noted):
+Apply [the validation scope above](#deterministic-mls-validation). Cases 1–3 fail proof verification.
+Cases 4–6 test group requirements and local pin policy.
 
 1. `classical_proof.signer_pubkey != BasicCredential.identity`, or any `BasicCredential.identity` that is not a valid
    32-byte x-only `secp256k1` point;
@@ -501,13 +512,30 @@ Verifiers and policy checks MUST reject (or hold for explicit out-of-band confir
 6. accepting an external `Welcome` whose ratchet tree contains any leaf for a pinned account that omits `0x8011`
    (`0x8009`-only) or carries a mismatched `pq_pubkey` without explicit out-of-band confirmation.
 
+### Mixed-client conformance cases
+
+Start with a v2-only group, valid v2 proofs and otherwise valid MLS objects. Compare a v2-only member and a
+v3-capable member processing the same authenticated input. Make each test leaf validly MLS-signed over its exact
+dictionary bytes.
+
+1. Supply a KeyPackage with a bad v3 signature. The upgraded inviter excludes that candidate locally. If another
+   member adds it, both clients accept the otherwise valid Commit and compute the same tree hash. Repeat with an
+   advertised but absent proof, a 3,835-byte proof and an entry without an advertisement. Neither member accepts
+   duplicate dictionary ids.
+2. Replace a pinned leaf's valid v3 proof with an invalid signature over the same key. Both members apply the
+   Update or UpdatePath when committed. The pinned member raises the downgrade alert. A pinned external joiner
+   seeing that leaf refuses or holds the Welcome before consuming its KeyPackage.
+3. With all members upgraded and advertising v3, leave one bad signature on an unchanged leaf. Reject the
+   activation Commit with `invalid_signature`. Repair the proof and retry. After activation reject an Update
+   with the same defect. Replaying case 1 against its v2-only parent still gives the original result.
+
 ## Migration from v2
 
 `marmot.member.account-identity-proof.v3` (`0x8011`) does not silently replace
 [marmot.member.account-identity-proof.v2](./account-identity-proof-v2.md) (`0x8009`) inside `0x8009`-only groups:
 
 - A client MUST NOT accept `0x8011` as a substitute for `0x8009` in a group whose `GroupContext` requires `0x8009`.
-- Groups upgrade in place via standard MLS `app_components` activation once every member leaf advertises and carries
-  `0x8011`, and MAY drop `0x8009` in the same or a subsequent Commit.
+- Groups upgrade in place via standard MLS `app_components` activation once every member leaf advertises `0x8011`
+  and carries a valid proof, and MAY drop `0x8009` in the same or a subsequent Commit.
 - While this component is `draft`, its encoding may evolve under `0x8011` without mixed-revision interop guarantees;
   once adopted, any breaking change requires a new component id and document.

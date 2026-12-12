@@ -95,7 +95,7 @@ After unwrapping a Welcome, the receiver:
    [reinit.md](./reinit.md), tentatively supplies `ReInitInfo.resumption_psk_secret` to decrypt `GroupInfo`, and
    validates `ReInitPredecessorMismatch` (including verifying `GroupInfo.signer` against
    `ReInitInfo.primary_creator_signature_key`) and `ReInitLeafMismatch` against decrypted `GroupInfo` and `ReInitInfo`;
-5. validates every resulting member identity and account identity proof;
+5. validates every resulting member identity and each proof required by the joined GroupContext;
 6. identifies the Welcome author from the MLS GroupInfo signer leaf and validates that author's Marmot account identity;
 7. validates the resulting Marmot group state and required components;
 8. rejects the Welcome unless the author is authorized to add in the resulting group state: either the author is an
@@ -110,6 +110,10 @@ After unwrapping a Welcome, the receiver:
 12. deletes consumed `init_key` material according to the KeyPackage lifecycle rules;
 13. catches up on outstanding Commits as best it can;
 14. performs a self-update as soon as practical.
+
+Before installing an otherwise valid external Welcome, a v3-capable receiver applies the
+[v3 pin checks](../app-components/account-identity-proof-v3.md#pre-compromise-peer-pinning-outside-mls-validation)
+to the whole tree. A pin conflict can hold local acceptance without invalidating the group.
 
 Steps 4 through 9 are one tentative validation operation, which also runs any check a feature requires before a
 Welcome is joined, such as a new device's check of the Welcome's group and sender under a confirmed device link
@@ -197,7 +201,7 @@ A receiver rejects the Welcome if:
 - bytes that match a ratchet tree reference's hash fail its decryption, padding or decoding checks, or MLS does not
   accept the tree they carry ([../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md),
   "Failures");
-- any resulting member leaf is missing a valid account identity proof;
+- any resulting member leaf lacks a valid proof for any required account identity proof component;
 - the Welcome author cannot be identified as a member leaf in the resulting group;
 - the resulting group state lacks required Marmot state;
 - the resulting MLS group id matches retained active cryptographic state;

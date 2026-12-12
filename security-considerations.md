@@ -2319,7 +2319,9 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   `kind 490` event and `AccountIdentityProofV3TBS`, and publishes a bogus `kind 30443` KeyPackage, OR publishes a
   `0x8009`-only `kind 30443` KeyPackage / sends an external `0x8009` Welcome omitting `0x8011`; OR an active member or
   insider attempts to strip `0x8011` from `GroupContext` `app_components` or drop it across `ReInit`; OR peers consult
-  varying local pin stores inside MLS Commit validation and fork group convergence.
+  varying local pin stores inside MLS Commit validation and fork group convergence. Even before a classical break,
+  a member can supply a valid v2 leaf with a bad optional v3 proof. If only upgraded clients reject the Commit,
+  the group splits.
 - **Affected property and assumptions:** A1–A3 and G2–G4: live `secp256k1` breaks defeat unpinned `hybrid` proofs and
   `0x8009`-only downgrade fallbacks, component stripping defeats PQ account binding, and local-pin checks inside MLS
   Commit validation would break G4 deterministic convergence.
@@ -2332,7 +2334,8 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   MLS Commit validation purely deterministic over MLS bytes while surfacing a high-severity key-substitution /
   PQ-downgrade alert on conflicting `Add` / `Update` / `UpdatePath` leaves, newly added `0x8009`-only leaves for a
   pinned account, or replacements dropping `0x8011` from a leaf that carried it, so an active admin can remove the suspect
-  leaf.
+  leaf. In a v2-only group, an invalid optional v3 proof supplies no authenticated PQ key. It cannot satisfy a pin,
+  authorize seed transfer or establish readiness for activation. Its failure alone leaves the Commit valid.
 - **Residual risk:** A peer with no prior pre-compromise pin for an `npub1...` account cannot distinguish a genuine
   first-contact `ML-DSA-44` key from one forged after `secp256k1` falls; during migration from `0x8009` to `0x8011`,
   external Welcomes for legacy `{0x8009}` groups containing an un-upgraded leaf of an already-pinned contact trigger
@@ -2353,7 +2356,8 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   `ReInit` downgrade refusal, pre-compromise pin conflict AND `0x8009`-only downgrade blocking at KeyPackage and
   Welcome ratchet-tree selection, and deterministic Commit convergence with alert surfacing on conflicting `Add` /
   `Update` / `UpdatePath` leaves, newly added `0x8009`-only leaves, and replacements dropping `0x8011` (without
-  false alerts on routine updates of un-upgraded legacy leaves).
+  false alerts on routine updates of un-upgraded legacy leaves). Compare mixed clients before activation and
+  repeat with the proof required in the [mixed-client cases](app-components/account-identity-proof-v3.md#mixed-client-conformance-cases).
 
 ## Questions for maintainer review
 

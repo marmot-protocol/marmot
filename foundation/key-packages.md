@@ -237,6 +237,9 @@ KeyPackage belonging to the same logical device in one Commit.
 Before ranking candidates, an inviter MUST perform the validation listed below and any additional checks required by the
 active transport binding. It MUST reject malformed or incompatible candidates (and candidates covered by a transport
 deletion request, including secondary slots covered by a deletion of their primary slot) before selecting any.
+For [v3 account proofs](../app-components/account-identity-proof-v3.md#deterministic-mls-validation), distinguish
+selecting a candidate from processing an authenticated Add. A member processing the Add MUST use the group's proof
+requirements even if it would have excluded that KeyPackage from its own selection.
 
 A candidate is compatible only when its ciphersuite matches the group's ciphersuite (or candidate ciphersuite during
 founding selection) and it advertises support for every MLS primitive, app component, and component-owned role
