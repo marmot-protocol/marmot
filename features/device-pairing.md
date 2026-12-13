@@ -264,9 +264,9 @@ A receiver MUST compare MACs in constant time.
    that KeyPackage or cannot resolve its primary slot under
    [Before answering](./device-group.md#before-answering) does not answer. It sends Cancel `cannot_link`
    where the device group requires it, and MAY send it otherwise.
-3. It sends an Answer with a fresh key and its own slot id, subject to "Competing requests" and "Rate limit".
-4. A Reveal whose `answer_slot` is not its own slot means the new device took another answer. The device ends the
-   session, whether or not it answered, and sends nothing. On a Reveal naming its own slot, for a session it answered:
+3. It sends an Answer with a fresh key and its own primary slot id, subject to "Competing requests" and "Rate limit".
+4. A Reveal whose `answer_slot` differs from its primary slot means the new device took another answer. The device
+   ends the session without sending anything. On a Reveal naming its primary slot for a session it answered:
    - if the commitment computed from the revealed key and the request does not equal the request's `commitment`, it
      sends Cancel `mismatched_commitment` and ends the session;
    - if the shared secret is invalid, it sends Cancel `unexpected_message` and ends the session;

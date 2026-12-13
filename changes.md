@@ -23,7 +23,8 @@ Pull request: [marmot#565](https://github.com/marmot-protocol/marmot/pull/565)
 
 Devices supporting `0x0020` must request and found on that suite without classical fallback. Require
 `0x8011`, `0x800d` and `0x800e` for PQ links. Check the profile before approval and during tentative join.
-Bind the confirmed secondary package to its primary roster slot and add that exact package. Existing
+Check both the requested and primary slots for duplicates and rejections before answering, confirming
+and committing. Use the primary roster slot and add the exact confirmed package. Existing
 device groups keep their suite. A device supporting `0x0020` cannot link into a classical device group.
 An older PQ device group missing `0x8011` or `0x800d` must activate it before admitting another link.
 Ordinary chat creation and stored group validation are unchanged.

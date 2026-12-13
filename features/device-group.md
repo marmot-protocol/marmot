@@ -158,8 +158,9 @@ and whose `derive_suite_slot(d_primary, 0x0020)` equals the requested slot. A st
 does not establish this mapping. Without a unique binding the approver MUST NOT answer or approve.
 It MAY retry discovery within the session's time limits. Missing data alone does not establish lack of support.
 
-Use the primary slot for duplicate and rejection checks and the roster. Use the exact requested package
-for pairing and the Add. Never substitute the primary package for a secondary one.
+Check both the requested publication slot and the resolved primary slot for duplicates and rejections.
+The secondary may have been [rejected on its own](#answers) before the primary was visible. Write the
+new roster entry only under the primary slot. Use the exact requested package for pairing and the Add.
 
 An existing device answers a pairing request only if it is not running a session as a new device itself or keeping a
 link that waits for its Welcome ("Joining"), and only if it would link the KeyPackage the request names
@@ -167,8 +168,8 @@ link that waits for its Welcome ("Joining"), and only if it would link the KeyPa
 has none yet. An old-sibling guidance exception after a [move](#moving-between-device-groups) suppresses proactive
 sign-in questions, not an ordinary pairing Request from that sibling. It would not link the KeyPackage when:
 
-- the resolved primary slot is its own, is already in its roster, or was rejected by the roster or locally
-  ("Answers");
+- either slot is its own, is listed as a device in its roster, is rejected there (`not_me` or `removed`)
+  or locally, or belongs to another confirmed link it is still approving;
 - either device cannot meet the [link profile](#link-profile), or the KeyPackage fails selection for
   the group the device trusts or would create;
 - its roster already lists `max_leaves_per_account` devices, the most a roster holds
@@ -181,9 +182,10 @@ When the slot is rejected, it MAY send it.
 ### Approving
 
 Before confirming and again before committing, the approver MUST recheck the held package and slot
-binding against the request and apply the eligibility checks above to its current local state, including
-the roster, rejections and trusted group. This requires no new fetch. If a check fails it MUST NOT
-proceed, change the confirmed target or substitute another package.
+binding against the request and apply the checks above to its current local state. This includes both
+slots and any [known deletion](../foundation/key-packages.md#selection-and-lifecycle) covering a
+publication used for the link. This requires no new fetch. If a check fails it MUST NOT proceed, change
+the confirmed target or substitute another package.
 
 On the existing device, the user who confirms the link also names the new device and sets its "add to all my chats"
 and "bring chat history" settings ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md),
@@ -2135,6 +2137,9 @@ unless a case says otherwise.
 - Withhold the primary publication, then supply one that omits `0x0020`. Neither permits approval. With a
   matching primary, refuse a link if the roster rejects that slot or the package does not match the
   request's reference. A later refresh alone does not prevent adding the still-valid confirmed package.
+- Reject a standalone secondary sign-in, then supply its matching primary. Refuse the link whether the
+  rejection is local or in the roster. Repeat with a sibling's rejection arriving after Answer or after
+  Confirm but before committing. Refuse at the next recheck and do not add the device.
 - With a confirmed PQ link, omit each required component in turn from the joined requirements, keeping its
   advertisement. Also try a different group, signer, package or roster slot. Refuse each Welcome before
   consuming the package or changing trust. Accept the correct Welcome within the same wait.
