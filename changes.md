@@ -24,7 +24,9 @@ Pull request: [marmot#564](https://github.com/marmot-protocol/marmot/pull/564)
 [joining](./protocol-core/joining.md#receiving-flow) and [SC-088](./security-considerations.md#sc-088).
 
 Exclude candidates with outer `0x8009` data or invalid advertised or supplied v3 proofs. On an Add, ignore
-outer `0x8009` data and always verify the embedded v2 proof. Keep rejecting `0x8009` in GroupInfo.
+outer `0x8009` data only while v2 alone is required. Reject it when v3 is required, including at activation.
+Verify v2 on every KeyPackage-source leaf and wherever else carried or required, including at join.
+Keep rejecting `0x8009` in GroupInfo.
 While only v2 is required, preserve optional v3 entries and accept authorized opaque updates. Treat an
 invalid optional proof as missing for pins and seed transfer. Preserve existing pins across Commits.
 Leave join keys untouched during a pin hold.

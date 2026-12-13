@@ -89,10 +89,11 @@ authority.
 
 ## Negotiation and presence
 
-Every Marmot KeyPackage and every current Marmot member LeafNode in a group whose `GroupContext` requires `0x8009` MUST:
+Every LeafNode with `leaf_node_source = key_package` MUST advertise `0x8009` in its `app_components` support
+list and carry exactly one valid `0x8009` proof in its own dictionary. This applies to public, private and
+ReInit KeyPackages, even for a group requiring only v3. It continues to apply to that leaf in the tree.
 
-- advertise component id `0x8009` in its LeafNode `app_components` support list; and
-- contain exactly one `0x8009` component data entry in that LeafNode's `app_data_dictionary`.
+When the group requires `0x8009`, every non-blank member leaf MUST meet the same requirements.
 
 Every Marmot GroupContext MUST require component id `0x8009` in its `app_components` required-component list unless the
 group instead requires `marmot.member.account-identity-proof.v3` (`0x8011`,
@@ -127,13 +128,14 @@ Reject `0x8009` data in the GroupContext dictionary, GroupInfo, an `AppEphemeral
 and reject any AppDataUpdate targeting `0x8009`. These checks apply even in a v3-only group.
 
 When selecting a KeyPackage, a client MUST exclude candidates with `0x8009` in the outer KeyPackage dictionary.
-When processing an authenticated Add (standalone, inline or referenced), a client MUST instead treat that outer
-entry as opaque. Preserve the signed bytes and enforce normal MLS and dictionary checks. Only the embedded
-LeafNode can supply the proof. An outer entry cannot replace a missing or invalid leaf proof.
+For an authenticated Add, use the [applicable group requirements](./README.md#which-rules-apply) of the
+source epoch for a standalone proposal and of the resulting GroupContext for a Commit, including referenced
+Adds. If v3 is required, reject an outer `0x8009` entry (`invalid_encoding`). While only v2 is required, treat
+that entry as opaque. Preserve the signed bytes and enforce normal MLS and dictionary checks. Only the
+embedded LeafNode can supply the proof.
 
-Check each KeyPackage's embedded LeafNode, each member leaf when the group requires `0x8009`, and any other
-leaf carrying `0x8009` data. Use the [applicable group requirements](./README.md#which-rules-apply) for the
-operation. A client MUST reject the enclosing object if any checked leaf fails these checks:
+Check every leaf [required to carry v2](#negotiation-and-presence) and any other leaf carrying `0x8009`
+data. A client MUST reject the enclosing object if any checked leaf fails these checks:
 
 - the leaf advertises `0x8009` and contains exactly one `0x8009` dictionary entry;
 - the entry contains exactly one valid `MarmotAuthorizationProof`;
@@ -143,10 +145,16 @@ operation. A client MUST reject the enclosing object if any checked leaf fails t
 
 ### Placement cases
 
-Start with an otherwise valid Add. Include `0x8009` data in the outer KeyPackage dictionary and sign the
-KeyPackage over those bytes. Exclude it from selection but accept the Add. Repeat with the proof only in the outer
-dictionary, re-signing both objects. Reject the candidate and the Add.
-Reject a Welcome with `0x8009` data in GroupInfo even when every leaf has a valid proof.
+Use otherwise valid, correctly signed objects.
+
+- Add outer `0x8009` data to a KeyPackage with both leaf proofs. Exclude it from selection. Accept a standalone
+  Add in a v2-only group and a Commit referencing it that keeps the group v2-only. Reject the same Add in
+  a Commit activating v3 or in a group already requiring v3.
+- Move the v2 proof to the outer dictionary. Reject the Add even in a v2-only group.
+- In a v3-only group, omit both the v2 advertisement and proof from a KeyPackage with valid v3. Reject the
+  Add and a Welcome containing that KeyPackage-source leaf. Accept the same omissions on an Update or
+  UpdatePath. Reject a replacement with an invalid v2 proof.
+- Reject a Welcome with `0x8009` data in GroupInfo even when every leaf has a valid proof.
 
 ## Signing test vector
 

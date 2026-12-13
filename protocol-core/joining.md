@@ -95,7 +95,10 @@ After unwrapping a Welcome, the receiver:
    [reinit.md](./reinit.md), tentatively supplies `ReInitInfo.resumption_psk_secret` to decrypt `GroupInfo`, and
    validates `ReInitPredecessorMismatch` (including verifying `GroupInfo.signer` against
    `ReInitInfo.primary_creator_signature_key`) and `ReInitLeafMismatch` against decrypted `GroupInfo` and `ReInitInfo`;
-5. validates every resulting member identity and each proof required by the joined GroupContext;
+5. validates every resulting member identity and applies the
+   [v2](../app-components/account-identity-proof-v2.md#validation) and
+   [v3](../app-components/account-identity-proof-v3.md#deterministic-mls-validation) receiver rules for the
+   joined GroupContext, including v2 checks on KeyPackage-source leaves and any other leaf carrying v2;
 6. identifies the Welcome author from the MLS GroupInfo signer leaf and validates that author's Marmot account identity;
 7. validates the resulting Marmot group state and required components;
 8. rejects the Welcome unless the author is authorized to add in the resulting group state: either the author is an
@@ -201,7 +204,7 @@ A receiver rejects the Welcome if:
 - bytes that match a ratchet tree reference's hash fail its decryption, padding or decoding checks, or MLS does not
   accept the tree they carry ([../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md),
   "Failures");
-- any resulting member leaf lacks a valid proof for any required account identity proof component;
+- a member leaf fails the account proof checks in step 5;
 - the Welcome author cannot be identified as a member leaf in the resulting group;
 - the resulting group state lacks required Marmot state;
 - the resulting MLS group id matches retained active cryptographic state;
