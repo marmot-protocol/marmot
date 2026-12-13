@@ -5,7 +5,7 @@ Status: adopted.
 `marmot.member.account-identity-proof.v2` proves that the Nostr account named by an MLS `BasicCredential` authorized
 the MLS signature public key of that exact member leaf.
 
-This is a required LeafNode application component and a clean break from the legacy
+This LeafNode application component replaces the legacy
 `marmot.account-identity-proof.v1` custom extension.
 
 ## Registry
@@ -17,8 +17,7 @@ This is a required LeafNode application component and a clean break from the leg
   KeyPackage
 - Signature algorithm: Nostr account-key BIP-340 Schnorr signature over a NIP-01 event id
 
-The component is invalid in a GroupContext, KeyPackage-level dictionary, GroupInfo, `AppEphemeral` proposal, or SafeAAD
-item.
+Producers MUST originate proof data only in the LeafNode. Receivers apply the [placement checks](#validation) below.
 
 ## Component data
 
@@ -124,26 +123,30 @@ rule in [./README.md#enabling-a-component-in-an-existing-group](./README.md#enab
 
 ## Validation
 
-When validating a KeyPackage, when `0x8009` is required by the group (in the Commit's resulting `GroupContext`, or the
-candidate parent `GroupContext` when validating a standalone proposal), or whenever a `0x8009` component data entry
-appears on any LeafNode, a client MUST reject the KeyPackage, proposed LeafNode, resulting group state, or received
-group member leaf if:
+Reject `0x8009` data in the GroupContext dictionary, GroupInfo, an `AppEphemeral` proposal or a SafeAAD item,
+and reject any AppDataUpdate targeting `0x8009`. These checks apply even in a v3-only group.
 
-- component id `0x8009` is absent from the LeafNode's support list;
-- the LeafNode has no `0x8009` component data entry (when validating a KeyPackage or when `0x8009` is required by the
-  Commit's resulting `GroupContext`, or candidate parent `GroupContext` for a standalone proposal) or has more than one
-  `0x8009` dictionary entry;
-- the component appears at an invalid location;
-- the component data is not exactly one valid `MarmotAuthorizationProof`;
-- `proof.signer_pubkey` is not exactly equal to the 32-byte `BasicCredential.identity`;
-- the credential identity is not a valid x-only secp256k1 public key;
-- the ciphersuite or signature scheme used to reconstruct the event does not match the validated MLS context;
-- the signed MLS signature key is not exactly the signature key in that LeafNode;
-- the event id or BIP-340 signature does not verify under `proof.signer_pubkey`.
+When selecting a KeyPackage, a client MUST exclude candidates with `0x8009` in the outer KeyPackage dictionary.
+When processing an authenticated Add (standalone, inline or referenced), a client MUST instead treat that outer
+entry as opaque. Preserve the signed bytes and enforce normal MLS and dictionary checks. Only the embedded
+LeafNode can supply the proof. An outer entry cannot replace a missing or invalid leaf proof.
 
-A Marmot group requiring `0x8009` is invalid if a current member does not advertise support for `0x8009` or lacks valid
-`0x8009` component data; see [account-identity-proof-v3.md](./account-identity-proof-v3.md) for groups that require
-`0x8011` without `0x8009`.
+Check each KeyPackage's embedded LeafNode, each member leaf when the group requires `0x8009`, and any other
+leaf carrying `0x8009` data. Use the [applicable group requirements](./README.md#which-rules-apply) for the
+operation. A client MUST reject the enclosing object if any checked leaf fails these checks:
+
+- the leaf advertises `0x8009` and contains exactly one `0x8009` dictionary entry;
+- the entry contains exactly one valid `MarmotAuthorizationProof`;
+- `proof.signer_pubkey` equals the 32-byte `BasicCredential.identity`, a valid x-only secp256k1 public key;
+- the event uses the validated ciphersuite, signature scheme and exact MLS signature key of that leaf;
+- the event id and BIP-340 signature verify under `proof.signer_pubkey`.
+
+### Placement cases
+
+Start with an otherwise valid Add. Include `0x8009` data in the outer KeyPackage dictionary and sign the
+KeyPackage over those bytes. Exclude it from selection but accept the Add. Repeat with the proof only in the outer
+dictionary, re-signing both objects. Reject the candidate and the Add.
+Reject a Welcome with `0x8009` data in GroupInfo even when every leaf has a valid proof.
 
 ## Signing test vector
 

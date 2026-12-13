@@ -13,6 +13,24 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2026-12-13: Account proof validation in mixed groups
+
+Pull request: [marmot#564](https://github.com/marmot-protocol/marmot/pull/564)
+(part of [#562](https://github.com/marmot-protocol/marmot/issues/562)). Changes
+[component validation](./app-components/README.md#which-rules-apply),
+[v2 placement](./app-components/account-identity-proof-v2.md#validation),
+[v3 proofs](./app-components/account-identity-proof-v3.md#deterministic-mls-validation),
+[KeyPackage selection](./foundation/key-packages.md#selection-and-lifecycle),
+[joining](./protocol-core/joining.md#receiving-flow) and [SC-088](./security-considerations.md#sc-088).
+
+Exclude candidates with outer `0x8009` data or invalid advertised or supplied v3 proofs. On an Add, ignore
+outer `0x8009` data and always verify the embedded v2 proof. Keep rejecting `0x8009` in GroupInfo.
+While only v2 is required, preserve optional v3 entries and accept authorized opaque updates. Treat an
+invalid optional proof as missing for pins and seed transfer. Preserve existing pins across Commits.
+Leave join keys untouched during a pin hold.
+Remove stray GroupContext data for v3 at activation and verify all resulting leaves. Upgrade clients using
+the earlier v3 draft together, since they can reject Commits that v2-only peers accept.
+
 ## 2026-12-12: Shared validation of optional component data
 
 Pull request: [marmot#563](https://github.com/marmot-protocol/marmot/pull/563)

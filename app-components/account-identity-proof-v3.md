@@ -21,8 +21,8 @@ speculative fields inside `0x8011`.
 - Valid component location: the `app_data_dictionary` in an MLS `LeafNode`, including the `LeafNode` embedded in a
   `KeyPackage`
 
-Producers MUST NOT put this component in a `GroupContext`, KeyPackage-level dictionary, `GroupInfo`, `AppEphemeral`
-proposal, or `SafeAAD` item. [Validation](#deterministic-mls-validation) defines when a receiver enforces placement.
+Producers MUST originate proof data only in the LeafNode. [Validation](#deterministic-mls-validation) defines
+when a receiver enforces placement.
 
 ## Component data
 
@@ -236,8 +236,9 @@ to the following `LeafNode`-population preconditions:
 
 1. An upgraded client MUST attach a valid `LeafNode[0x8011]` whenever its replacement `LeafNode` advertises `0x8011` in
    `app_components`.
-2. An active admin (`0x8003`) MAY commit adding `0x8011` to `GroupContext` `app_components` ONLY once every current
-   non-blank leaf in the resulting state BOTH advertises `0x8011` AND carries a valid `LeafNode[0x8011]`.
+2. For [eligibility](./README.md#eligibility), every current non-blank leaf must advertise `0x8011` and carry
+   a valid v3 proof. An active admin MAY then activate v3. The same Commit MUST remove any existing opaque
+   `0x8011` entry from the GroupContext dictionary. Every resulting non-blank leaf must pass the v3 checks.
 3. An active admin MAY remove `0x8009` from `GroupContext` `app_components` in the same activating Commit or in a later
    Commit, ONLY while `0x8011` remains required in the resulting epoch and every resulting non-blank leaf carries a
    valid `LeafNode[0x8011]`. This `0x8009` removal once `0x8011` is required is an explicit component-level exception to
@@ -263,7 +264,10 @@ as a required component.
 
 ## Lifecycle, authorization, and removal
 
-- `0x8011` is `LeafNode`-scoped only and MUST NOT be added, modified, or removed via `AppDataUpdate`.
+- An `AppDataUpdate` cannot change a leaf proof. Producers MUST NOT target `0x8011` with an `AppDataUpdate`
+  except to remove an existing opaque GroupContext entry at activation. Receivers apply the
+  [opaque update rule](./README.md#opaque-groupcontext-updates) when the source or candidate parent does
+  not require v3. Once it requires v3, reject any such proposal (`invalid_encoding`).
 - An existing member MAY update its `0x8011` component only as part of an MLS-authenticated replacement of its own
   `LeafNode` (`Update` or Commit `UpdatePath`).
 - The replacement `LeafNode`'s `BasicCredential.identity` MUST equal the member's prior `BasicCredential.identity`.
@@ -284,24 +288,25 @@ for membership. A v3-capable client MUST apply these rules for each decision.
 | Validate a Commit, including inline and referenced proposals and the UpdatePath | Use the resulting GroupContext of this candidate branch. If it requires v3, check every non-blank resulting leaf, including unchanged leaves. |
 | Validate the tree in a Welcome | Use the joined GroupContext. Apply [external Welcome pin checks](#pre-compromise-peer-pinning-outside-mls-validation) separately before installing the group. |
 
-While only v2 is required, members MUST NOT reject a proposal, Commit or Welcome for a missing, malformed,
-misplaced or unverifiable optional v3 entry in a LeafNode, KeyPackage or GroupInfo dictionary, or a mismatch
-between that entry and its advertisement. Preserve the authenticated bytes. A local rejection of a KeyPackage
-for its optional proof MUST NOT disqualify an Add during branch selection or replay.
+While only v2 is required, apply the [opaque rule](./README.md#which-rules-apply) to `0x8011` in every
+dictionary, including GroupContext. A missing, misplaced, malformed or unverifiable optional proof or a
+mismatch with its advertisement MUST NOT by itself invalidate a proposal, Commit or Welcome. A local
+selection refusal MUST NOT disqualify an Add during branch selection or replay. MLS validation, dictionary
+framing, authorization, [v2 checks](./account-identity-proof-v2.md#validation) and the profile's bans on
+`AppEphemeral` and GroupContext `safe_aad` still apply.
 
-MLS validation, dictionary framing (including sorted, unique ids) and required proofs still apply. A v3 entry
-in the GroupContext dictionary remains invalid (`invalid_encoding`). The [rules for proposals and
-SafeAAD](#lifecycle-authorization-and-removal) still apply.
+Before using a leaf for activation readiness, pinning or seed transfer, a client MUST check that leaf's v3
+advertisement, entry and signatures as below. An invalid optional proof provides no verified key, even if its
+`pq_pubkey` bytes match a pin. The producer rules still apply before activation.
 
-A client MUST verify a v3 proof before using it for activation readiness, pinning or seed transfer. An invalid
-optional proof provides no verified key, even if its `pq_pubkey` bytes match a pin. The producer rules still apply
-before activation. Group validation MUST depend only on authenticated MLS bytes and the candidate parent state.
+Group validation MUST depend only on authenticated MLS bytes and the candidate parent state.
 Members MUST NOT fetch from relays, consult local pins or compare `created_at` with a local clock to decide
 group validity ([convergence](../protocol-core/convergence.md)).
 
 When enforcing v3, a client MUST reject with `invalid_encoding` if any of these checks fails.
 
-- The entry occurs only in a LeafNode. The leaf advertises `0x8011` and carries exactly one such entry.
+- Only LeafNode dictionaries contain `0x8011` data. Each checked leaf advertises `0x8011` and carries exactly
+  one such entry.
 - `ComponentData.data` has exactly `3,836` bytes and `created_at` is in `1..2^53 - 1`.
 - `BasicCredential.identity` is a valid 32-byte x-only `secp256k1` public key and equals `classical_proof.signer_pubkey`.
 
@@ -328,6 +333,7 @@ one with an invalid optional proof. No confirmation can make an invalid proof va
   naming the leaf and account when an Add, Update or UpdatePath introduces a different verified key, an Add lacks
   v3, or a replacement loses a previously valid v3 proof. An active admin can then remove the suspect leaf.
   A routine replacement that had no valid v3 proof before and still has none raises no new downgrade alert.
+  A Commit by itself MUST NOT replace or clear an existing pin.
 
 ## Test vectors
 
@@ -497,8 +503,9 @@ payload_sha256 = 94ea46c6d0471333af40e98eb49c072117e8423ea2e3b2d645b1e662bb873b9
 
 ### Required negative cases
 
-Cases 1–3 invalidate the proof. Reject the enclosing object for these defects only when
-[enforcing v3](#deterministic-mls-validation). Cases 4–6 test group requirements and local pin policy.
+Cases 1–3 invalidate the proof. Apply [the decision table](#deterministic-mls-validation) to proof failures.
+An invalid credential independently fails [identity validation](../foundation/identity.md) in every group.
+Cases 4–6 test group requirements and local pin policy.
 
 1. `classical_proof.signer_pubkey != BasicCredential.identity`, or any `BasicCredential.identity` that is not a valid
    32-byte x-only `secp256k1` point;
@@ -511,9 +518,9 @@ Cases 1–3 invalidate the proof. Reject the enclosing object for these defects 
 6. accepting an external `Welcome` whose ratchet tree contains any leaf for a pinned account that omits `0x8011`
    (`0x8009`-only) or carries a mismatched `pq_pubkey` without explicit out-of-band confirmation.
 
-Test placement separately. Reject `0x8011` data in the GroupContext dictionary, `AppEphemeral` or `SafeAAD`
-with `invalid_encoding` even in a v2-only group. For an otherwise valid Welcome with `0x8011` data in the
-GroupInfo dictionary, ignore that entry if only v2 is required and reject it with `invalid_encoding` if v3 is required.
+Test placement separately. With v3 required, reject `0x8011` data in the GroupContext, outer KeyPackage
+or GroupInfo dictionary with `invalid_encoding`. With only v2 required, accept otherwise valid objects
+with those entries. Reject `AppEphemeral` proposals and GroupContext `safe_aad` in either case.
 
 ### Mixed-client conformance cases
 
@@ -531,6 +538,13 @@ dictionary bytes.
 3. With all members upgraded and advertising v3, leave one bad signature on an unchanged leaf. Reject the
    activation Commit with `invalid_signature`. Repair the proof and retry. After activation reject an Update
    with the same defect. Replaying case 1 against its v2-only parent still gives the original result.
+4. Apply an authorized admin update writing `00 ff 80` under `0x8011` in GroupContext. Both members preserve
+   those exact bytes on replay and reopen. Reject a non-admin write. Once all leaves qualify, reject activation
+   that leaves the entry in place. Accept activation with a simultaneous removal. Reject a later write.
+5. Repeat the [outer v2 placement case](./account-identity-proof-v2.md#placement-cases) with an additional
+   outer `0x8011` entry. Both members accept the Add only with a valid embedded v2 proof.
+6. On first contact a bad optional proof establishes no pin. A valid proof on a later replacement can establish
+   one. A device ignores a seed matching only the key bytes of its linker's invalid proof.
 
 ## Migration from v2
 
