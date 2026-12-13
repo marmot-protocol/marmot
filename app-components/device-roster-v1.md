@@ -96,10 +96,9 @@ cryptographically secure random source. No update changes it in this version.
 
 Each device the account has linked has one `DeviceEntryV1`:
 
-- `slot` is the device's KeyPackage publication slot id ([../foundation/key-packages.md](../foundation/key-packages.md),
-  "Devices and publication slots"). On the Nostr binding it is the 32 bytes of the KeyPackage event's `d` value
-  ([../transports/nostr.md](../transports/nostr.md), "KeyPackage publication"). The slot identifies the device in the
-  roster.
+- `slot` identifies the device by its [primary publication slot](../foundation/key-packages.md#devices-and-publication-slots)
+  even when the link confirms a [secondary package](../features/device-group.md#before-answering).
+  On the Nostr binding it is the 32 bytes of the primary publication's `d` value.
 - `label` is the name the user gave the device, `client` its client name, and `platform` its platform. Each is UTF-8,
   compared and stored as bytes and never normalized; a decoder rejects bytes that are not UTF-8.
 - `rename_id` is 16 random bytes. Every entry is created with a fresh one. Every user edit of its label or settings
@@ -113,7 +112,8 @@ Each device the account has linked has one `DeviceEntryV1`:
   is signing out), or `moved` (it left this device group for another,
   [../features/device-group.md](../features/device-group.md#moving-between-device-groups)).
 - `announced_key_package` is the `KeyPackageRef` ([RFC 9420](https://www.rfc-editor.org/rfc/rfc9420), section 5.2) of
-  the KeyPackage the device announced for its slot, if it announced one. A `KeyPackageRefV1` holds the raw output of
+  the confirmed package when the device is added, then of the primary package it announces, if any.
+  The creator starts with its last published primary package, if any. A `KeyPackageRefV1` holds the raw output of
   `MakeKeyPackageRef` under the KeyPackage's ciphersuite, without the length prefix MLS gives a `HashReference`: its
   byte length equals the hash output length `Nh` (`32` bytes for `SHA-256` under `0x0001`; `48` bytes for `SHA-384`
   post-quantum suites; up to `64` bytes in `KeyPackageRefV1<1..64>`). See

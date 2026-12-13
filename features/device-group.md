@@ -24,9 +24,9 @@ also defines [gap filling](#filling-a-missing-chat) and its advisory [claims](#g
   roster's bytes, its update operations and their validation. Requiring it marks a group as a device group.
 - App component: [marmot.member.device-tag.v1](../app-components/device-tag-v1.md) (`0x800f`), the LeafNode tag that
   tells the account's devices which of its leaves in any group belongs to which device.
-- App component: [marmot.group.account-devices.v1](../app-components/account-devices-v1.md) (`0x800d`), which a device
-  group requires under the ordinary creation rule, and whose same-account Remove takes the leaves of a removed or
-  otherwise gone device out of other groups ([Removing it from chats](#removing-it-from-chats)).
+- App component: [marmot.group.account-devices.v1](../app-components/account-devices-v1.md) (`0x800d`), required
+  for [PQ links](#link-profile). Its same-account Remove takes the leaves of a removed or otherwise gone
+  device out of other groups ([Removing it from chats](#removing-it-from-chats)).
 - Feature: [device-pairing.md](./device-pairing.md), the exchange that authenticates a new device before it is
   linked.
 - Feature: [ratchet-tree-reference.md](./ratchet-tree-reference.md), optional delivery of a Welcome's ratchet tree via
@@ -59,13 +59,44 @@ The marker never makes a group trusted. Anyone holding the account's signing key
 `0x800e` and send a Welcome for it to the account. A device acts on a group as its device group only under the trust
 rule below.
 
+## Link profile
+
+The new device MUST request its `0x0020` KeyPackage if it supports that suite, otherwise its `0x0001`
+KeyPackage. An approver without a trusted device group MUST choose the same way using its own support.
+If the choices differ, the link fails. A device supporting `0x0020` MUST NOT request a classical package
+or found a classical device group, even after a missing publication, refusal or timeout. Two classical-only
+devices can still found at `0x0001`.
+
+An approver with a trusted group uses only that group's suite. An existing `0x0001` group can still admit
+a classical-only device. The approver MUST support the requested suite and it MUST match the target group.
+A mismatch stops the link. It never authorizes switching groups or founding another one.
+
+A `0x0020` device group MUST require all three components below in its GroupContext at founding and
+on each new link, in addition to the ordinary [group requirements](../protocol-core/group-setup.md):
+
+- [v3 account proofs](../app-components/account-identity-proof-v3.md) (`0x8011`),
+- [account devices](../app-components/account-devices-v1.md) (`0x800d`), and
+- [the roster](../app-components/device-roster-v1.md) (`0x800e`).
+
+For a PQ link the new device MUST use a package whose leaf advertises all three and carries a valid v3
+proof. At founding the creator's leaf MUST meet the same conditions. The confirmed package still needs
+its [embedded v2 proof](../app-components/account-identity-proof-v2.md#negotiation-and-presence).
+The new device may have a temporary account PQ key. Its proof must verify, but key equality is not a
+membership condition. [Pin checks](../app-components/account-identity-proof-v3.md#pre-compromise-peer-pinning-outside-mls-validation)
+and [seed transfer](../app-components/account-identity-proof-v3.md#account-seed-transfer-kind-478) still apply.
+
+These are creation and link admission checks. They do not change validation of an existing group's
+Commits, replay or reopening. An existing `0x0020` group missing a requirement cannot take a new link
+while it lacks that requirement. Eligible groups can activate
+[`0x8011`](../app-components/account-identity-proof-v3.md#enabling-0x8011-in-an-existing-0x8009-group)
+or [`0x800d`](../app-components/account-devices-v1.md#activation-in-an-existing-group) before linking.
+
 ## Creating the device group
 
 The device that approves a link creates the device group if it trusts none yet ("Trust"), and adds the newly linked
 device in the founding Add:
 
-- The device group's ciphersuite is the confirmed KeyPackage's ciphersuite; the creating device MUST NOT link a
-  KeyPackage whose ciphersuite it does not support ("Before answering").
+- Use the confirmed KeyPackage's suite and the [link profile](#link-profile) at epoch 0 and in the founding Add.
 - The founding state, the group's state at epoch 0, requires `0x800e` and carries a roster that lists only the creating
   device, with the rejected sign-ins it already keeps ("Answers"), which never name the linked device's slot ("Before
   answering"). The founding Add sets the linked device's roster entry, as every later Add sets the entry of the device
@@ -73,7 +104,7 @@ device in the founding Add:
   "bring chat history" settings on, as a new device's are unless its user turns them off ("Approving"). Its
   "keep while inactive" setting is off when this entry is created.
 - The group runs under the ordinary group rules. The creating device's account is its only admin: the creator passes
-  no other initial admin. Whether the founding state requires `0x800d` follows the ordinary creation rule
+  no other initial admin. For `0x0001`, whether the founding state requires `0x800d` follows the ordinary creation rule
   ([../protocol-core/group-setup.md](../protocol-core/group-setup.md)).
 - The founding Add contains exactly one KeyPackage: the one the link confirmed, identified by its `KeyPackageRef`. A
   client MUST NOT found a device group with any other KeyPackage, and MUST NOT select one from the account's
@@ -81,7 +112,7 @@ device in the founding Add:
   [../app-components/account-devices-v1.md](../app-components/account-devices-v1.md) ("Sender rules"), which lets a
   creator add its own account's published KeyPackages to a new group. A device group never relies on that exemption.
 - The creating device's entry in the founding state sets `announced_key_package` to the `KeyPackageRef` of the
-  KeyPackage the creating device generated and last published to its own slot, if any, whatever the slot serves now
+  KeyPackage the creating device generated and last published to its primary slot, if any, whatever the slot serves now
   ([Slot announcements](#slot-announcements)). The founding Add sets the linked device's to the KeyPackage the link
   confirmed ("Approving").
 
@@ -90,8 +121,9 @@ roster entry, so each change of membership and its record are one decision. Such
 it is `privileged` in branch selection ([../protocol-core/convergence.md](../protocol-core/convergence.md), "Candidate
 branches").
 
-These are sender rules. A receiver cannot tell where a KeyPackage came from, so it does not reject a Commit or a
-Welcome for breaking them. That every added leaf gets an entry with its key is also a receiver rule
+The creator's choice of publication and pairing evidence are sender checks. Other members do not use
+them to validate a Commit. The joining device checks its own [confirmed link](#joining).
+That every added leaf gets an entry with its key is also a receiver rule
 ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md), "Key binding").
 
 ## Trust
@@ -101,7 +133,7 @@ A device treats a group as its device group only if:
 - it created the group itself, as above; or
 - it joined the group through the Welcome a confirmed link named: into the group the link named, from the leaf whose
   signature key the link named, for the KeyPackage the link confirmed ([device-pairing.md](./device-pairing.md), "New
-  device", step 5), and the group requires `0x800e`.
+  device", step 5), passing [Joining](#joining).
 
 A device MUST NOT join a group that requires `0x800e` through any other Welcome, and decides that before it joins, so
 a refused Welcome uses up neither the KeyPackage nor the group id ("Joining"). The group id alone proves nothing:
@@ -119,25 +151,41 @@ leaf in that group. This section covers what each device does around that exchan
 
 ### Before answering
 
+Resolve the requested publication to the new device's [primary slot](../foundation/key-packages.md#devices-and-publication-slots).
+For `0x0001` use the publication's own slot. For `0x0020` require exactly one distinct primary slot of the
+same account with a valid, non-deleted `0x0001` KeyPackage advertising `0x0020` in its LeafNode ciphersuites
+and whose `derive_suite_slot(d_primary, 0x0020)` equals the requested slot. A standalone sign-in listing
+does not establish this mapping. Without a unique binding the approver MUST NOT answer or approve.
+It MAY retry discovery within the session's time limits. Missing data alone does not establish lack of support.
+
+Check both the requested publication slot and the resolved primary slot for duplicates and rejections.
+The secondary may have been [rejected on its own](#answers) before the primary was visible. Write the
+new roster entry only under the primary slot. Use the exact requested package for pairing and the Add.
+
 An existing device answers a pairing request only if it is not running a session as a new device itself or keeping a
 link that waits for its Welcome ("Joining"), and only if it would link the KeyPackage the request names
 ([device-pairing.md](./device-pairing.md), "Existing device", step 2). It answers whether it trusts a device group or
 has none yet. An old-sibling guidance exception after a [move](#moving-between-device-groups) suppresses proactive
 sign-in questions, not an ordinary pairing Request from that sibling. It would not link the KeyPackage when:
 
-- the KeyPackage's slot is already a device in its roster, the roster rejects that slot, or the device rejected that
-  slot itself ("Answers");
-- the device trusts a device group whose ciphersuite does not match the KeyPackage's ciphersuite, it does not support
-  the KeyPackage's ciphersuite, or the KeyPackage does not support everything its device group requires (or, when it has
-  no device group yet, everything a device group created under that KeyPackage's ciphersuite will require);
+- either slot is its own, is listed as a device in its roster, is rejected there (`not_me` or `removed`)
+  or locally, or belongs to another confirmed link it is still approving;
+- either device cannot meet the [link profile](#link-profile), or the KeyPackage fails selection for
+  the group the device trusts or would create;
 - its roster already lists `max_leaves_per_account` devices, the most a roster holds
   ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md), "Validation").
 
-A device that would not link the KeyPackage does not offer Link, and tells its user why: what the new device's client
-lacks, or that the account has as many devices as it can, so the user removes one first. In those two cases it sends
-Cancel `cannot_link`, so the new device stops waiting. When the slot is rejected, it MAY send it.
+A device that would not link the KeyPackage does not offer Link. It tells its user why, identifying which
+device needs an update when known. For incompatible clients or a full roster it sends Cancel `cannot_link`.
+When the slot is rejected, it MAY send it.
 
 ### Approving
+
+Before confirming and again before committing, the approver MUST recheck the held package and slot
+binding against the request and apply the checks above to its current local state. This includes both
+slots and any [known deletion](../foundation/key-packages.md#selection-and-lifecycle) covering a
+publication used for the link. This requires no new fetch. If a check fails it MUST NOT proceed, change
+the confirmed target or substitute another package.
 
 On the existing device, the user who confirms the link also names the new device and sets its "add to all my chats"
 and "bring chat history" settings ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md),
@@ -193,15 +241,21 @@ once the new device's entry is in its roster, and shows the labels of the new de
 
 ### Joining
 
+During [tentative Welcome validation](../protocol-core/joining.md#receiving-flow), the new device MUST
+check the joined suite and required list against the [link profile](#link-profile) for its confirmed
+KeyPackage. Check the authenticated requirements even when every leaf advertises the components.
+The same check applies whether the link founds a group or joins an existing one.
+
 By the time it sends its Confirm, the new device has recorded the link: the pairing session's id, the confirmed
 `KeyPackageRef`, the group id, the signature key of the sender's leaf, and when its wait ends. It keeps that record
 across restarts until the link ends, so that after a restart has erased the session's secrets it can still check a
 Welcome and act on a Cancel. It then waits for a Welcome into that group from that leaf for that KeyPackage, the one
-whose `KeyPackageRef` the Welcome's secrets for this device name. It joins only through that Welcome, only if the group
-requires `0x800e`, and only if the roster the Welcome gives lists its own slot with the signature key of the confirmed
-KeyPackage's LeafNode as its `tag_signature_key`. On joining it records the group as its device group ("Trust"), except
-during a [move](#moving-between-device-groups), whose trust switch waits until the move is made. While it waits, the
-group id is reserved: the device joins no other Welcome into it, whether or not that group requires `0x800e`. The
+whose `KeyPackageRef` the Welcome's secrets for this device name. It joins only through that Welcome, only if
+the link profile check passes, the group requires `0x800e` and the roster lists its primary slot with the
+signature key of the confirmed KeyPackage's LeafNode as its `tag_signature_key`. On joining it records the
+group as its device group ("Trust"), except during a [move](#moving-between-device-groups), whose trust
+switch waits until the move is made. While it waits, the group id is reserved:
+the device joins no other Welcome into it, whether or not that group requires `0x800e`. The
 confirmed KeyPackage is reserved too: the device joins no other Welcome that adds it, into any group, such as an invite
 to a chat built from its publication, so no other join uses it up. A Welcome it refuses leaves the KeyPackage and the
 group id for the real one, so a forged Welcome that arrives first does not make the link fail.
@@ -585,9 +639,9 @@ founding Add using one unused, unexpired private KeyPackage of that ciphersuite 
 ### Upgrading a chat group with linked siblings (ReInit)
 
 Device groups (`0x800e`) do not use `ReInit` ([../protocol-core/reinit.md#non-device-groups-only](../protocol-core/reinit.md#non-device-groups-only)).
-An existing `0x0001` device group upgrades through fresh pairing and relocation using
-[Explicit local reset](#explicit-local-reset), [Creating the device group](#creating-the-device-group), and
-[Moving between device groups](#moving-between-device-groups).
+An existing `0x0001` device group stays classical. Fresh pairing into a different group
+([Moving between device groups](#moving-between-device-groups) or [Explicit local reset](#explicit-local-reset)
+followed by a new link) does not upgrade the original group or inherit its roster as a whole.
 
 When upgrading a non-device chat group (`G_old`) under [../protocol-core/reinit.md](../protocol-core/reinit.md) and
 [group-reinit.md](./group-reinit.md):
@@ -1272,9 +1326,10 @@ secondary slot as belonging to the device under [Evidence](#evidence).
   secondary slot after a timeout, and SHOULD tell its user while held back (mirroring the primary-slot rule above).
   Once `cs` is advertised by the device's own current LeafNode in the device group, subsequent refreshes of
   `derive_suite_slot(d_primary, cs)` need no additional device-group Commit.
-- The founding state announces the KeyPackage the creating device last published to its primary slot, if any, and the founding Add the one
-  the link confirmed ([Creating the device group](#creating-the-device-group)), so neither device owes a Commit before
-  it publishes one of those KeyPackages again. Any other primary-slot KeyPackage, including every refresh, is announced as above.
+- The founding state announces the creator's last primary package, if any. An Add initially records the
+  confirmed package reference ([Approving](#approving)). A secondary reference there does not announce
+  the primary package. Before its next primary publication the linked device must announce that package
+  as above. This does not change which package the link confirmed.
 - A device with no device group publishes as before, unless its device group unlinked it ([On the removed
   device](#on-the-removed-device)).
 
@@ -2066,6 +2121,31 @@ them. Because a device removed for inactivity keeps its slot, inviters can still
 there until that KeyPackage's `Lifetime` ends ([../foundation/key-packages.md](../foundation/key-packages.md)); after
 90 days without running, the device has published none that is still valid unless it kept running without reaching
 its device group.
+
+## Link conformance cases
+
+Use otherwise valid packages, confirmations and Welcomes for one account. Start without a trusted group
+unless a case says otherwise.
+
+- Two devices supporting `0x0020` link with the new device's secondary package. Check the three required
+  components of the [PQ link profile](#link-profile) at epoch 0 and after the founding Add. The roster uses
+  the primary slot and initially names the confirmed secondary reference. Different valid account PQ keys
+  alone do not invalidate either leaf.
+- Give just one side `0x0020` support, then swap sides. Neither exchange founds a group. Repeat with a
+  missing required capability or invalid v3 proof. After a PQ Request, withhold its publication
+  from the approver through timeout. The PQ device never retries with a classical package.
+- Withhold the primary publication, then supply one that omits `0x0020`. Neither permits approval. With a
+  matching primary, refuse a link if the roster rejects that slot or the package does not match the
+  request's reference. A later refresh alone does not prevent adding the still-valid confirmed package.
+- Reject a standalone secondary sign-in, then supply its matching primary. Refuse the link whether the
+  rejection is local or in the roster. Repeat with a sibling's rejection arriving after Answer or after
+  Confirm but before committing. Refuse at the next recheck and do not add the device.
+- With a confirmed PQ link, omit each required component in turn from the joined requirements, keeping its
+  advertisement. Also try a different group, signer, package or roster slot. Refuse each Welcome before
+  consuming the package or changing trust. Accept the correct Welcome within the same wait.
+- Outside pairing, accept an otherwise valid `0x0020` chat Welcome that omits the `0x800d` requirement.
+- Reopen a classical device group after enabling `0x0020`. It stays classical. A PQ request cannot join it
+  or cause its approver to found a second group. A compatible classical-only sibling can still link to it.
 
 ## Security considerations
 
