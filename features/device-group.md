@@ -24,9 +24,9 @@ also defines [gap filling](#filling-a-missing-chat) and its advisory [claims](#g
   roster's bytes, its update operations and their validation. Requiring it marks a group as a device group.
 - App component: [marmot.member.device-tag.v1](../app-components/device-tag-v1.md) (`0x800f`), the LeafNode tag that
   tells the account's devices which of its leaves in any group belongs to which device.
-- App component: [marmot.group.account-devices.v1](../app-components/account-devices-v1.md) (`0x800d`), which a device
-  group requires under the ordinary creation rule, and whose same-account Remove takes the leaves of a removed or
-  otherwise gone device out of other groups ([Removing it from chats](#removing-it-from-chats)).
+- App component: [marmot.group.account-devices.v1](../app-components/account-devices-v1.md) (`0x800d`), required
+  for [PQ links](#link-profile). Its same-account Remove takes the leaves of a removed or otherwise gone
+  device out of other groups ([Removing it from chats](#removing-it-from-chats)).
 - Feature: [device-pairing.md](./device-pairing.md), the exchange that authenticates a new device before it is
   linked.
 - Feature: [ratchet-tree-reference.md](./ratchet-tree-reference.md), optional delivery of a Welcome's ratchet tree via
@@ -87,7 +87,9 @@ and [seed transfer](../app-components/account-identity-proof-v3.md#account-seed-
 
 These are creation and link admission checks. They do not change validation of an existing group's
 Commits, replay or reopening. An existing `0x0020` group missing a requirement cannot take a new link
-while it lacks that requirement.
+while it lacks that requirement. Eligible groups can activate
+[`0x8011`](../app-components/account-identity-proof-v3.md#enabling-0x8011-in-an-existing-0x8009-group)
+or [`0x800d`](../app-components/account-devices-v1.md#activation-in-an-existing-group) before linking.
 
 ## Creating the device group
 
@@ -178,9 +180,10 @@ When the slot is rejected, it MAY send it.
 
 ### Approving
 
-Before confirming and again before committing, the approver MUST recheck the package, slot binding and
-group eligibility above against the group it will use. If a check fails it MUST NOT proceed, change the
-confirmed target or substitute another package.
+Before confirming and again before committing, the approver MUST recheck the held package and slot
+binding against the request and apply the eligibility checks above to its current local state, including
+the roster, rejections and trusted group. This requires no new fetch. If a check fails it MUST NOT
+proceed, change the confirmed target or substitute another package.
 
 On the existing device, the user who confirms the link also names the new device and sets its "add to all my chats"
 and "bring chat history" settings ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md),
@@ -245,11 +248,12 @@ By the time it sends its Confirm, the new device has recorded the link: the pair
 `KeyPackageRef`, the group id, the signature key of the sender's leaf, and when its wait ends. It keeps that record
 across restarts until the link ends, so that after a restart has erased the session's secrets it can still check a
 Welcome and act on a Cancel. It then waits for a Welcome into that group from that leaf for that KeyPackage, the one
-whose `KeyPackageRef` the Welcome's secrets for this device name. It joins only through that Welcome, only if the group
-requires `0x800e`, and only if the roster the Welcome gives lists its primary slot with the signature key of the confirmed
-KeyPackage's LeafNode as its `tag_signature_key`. On joining it records the group as its device group ("Trust"), except
-during a [move](#moving-between-device-groups), whose trust switch waits until the move is made. While it waits, the
-group id is reserved: the device joins no other Welcome into it, whether or not that group requires `0x800e`. The
+whose `KeyPackageRef` the Welcome's secrets for this device name. It joins only through that Welcome, only if
+the link profile check passes, the group requires `0x800e` and the roster lists its primary slot with the
+signature key of the confirmed KeyPackage's LeafNode as its `tag_signature_key`. On joining it records the
+group as its device group ("Trust"), except during a [move](#moving-between-device-groups), whose trust
+switch waits until the move is made. While it waits, the group id is reserved:
+the device joins no other Welcome into it, whether or not that group requires `0x800e`. The
 confirmed KeyPackage is reserved too: the device joins no other Welcome that adds it, into any group, such as an invite
 to a chat built from its publication, so no other join uses it up. A Welcome it refuses leaves the KeyPackage and the
 group id for the real one, so a forged Welcome that arrives first does not make the link fail.
@@ -2129,11 +2133,12 @@ unless a case says otherwise.
   missing required capability or invalid v3 proof. After a PQ Request, withhold its publication
   from the approver through timeout. The PQ device never retries with a classical package.
 - Withhold the primary publication, then supply one that omits `0x0020`. Neither permits approval. With a
-  matching primary, refuse a link if the roster rejects that slot or the package reference changed.
-  A later valid request for an eligible slot can proceed.
+  matching primary, refuse a link if the roster rejects that slot or the package does not match the
+  request's reference. A later refresh alone does not prevent adding the still-valid confirmed package.
 - With a confirmed PQ link, omit each required component in turn from the joined requirements, keeping its
   advertisement. Also try a different group, signer, package or roster slot. Refuse each Welcome before
   consuming the package or changing trust. Accept the correct Welcome within the same wait.
+- Outside pairing, accept an otherwise valid `0x0020` chat Welcome that omits the `0x800d` requirement.
 - Reopen a classical device group after enabling `0x0020`. It stays classical. A PQ request cannot join it
   or cause its approver to found a second group. A compatible classical-only sibling can still link to it.
 

@@ -45,8 +45,10 @@ completes its explicit negotiated enablement.
 A creator whose client supports `marmot.group.account-devices.v1` (`0x800d`) MUST require it in a new group when the
 creator's own leaf, and every KeyPackage in the founding Add Commit if there is one, advertise it. Each member's devices
 can then add and remove leaves of their own account from the start, and the founding Add Commit has to respect the
-component's leaf limit. This rule binds the creator. A group that does not require the component is valid, so a joiner
-MUST NOT reject a Welcome because the group omits it. A group created without it can activate it later
+component's leaf limit. This rule binds the creator. Omission of `0x800d` alone does not invalidate group state.
+For a confirmed `0x0020` [device link](../features/device-group.md#link-profile), the joiner MUST refuse
+a Welcome that omits this requirement. Otherwise a joiner MUST NOT reject a Welcome solely because the
+group omits it. A group created without it can activate it later
 ([../app-components/account-devices-v1.md](../app-components/account-devices-v1.md)).
 
 The account-proof and admin-policy requirements are lifetime invariants, not creation defaults. Every resulting epoch
