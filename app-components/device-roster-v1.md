@@ -285,10 +285,9 @@ While a state requires `0x800e`:
   This is checked against the complete resulting state of every Commit, whoever commits it, and by a joiner against the
   state a Welcome joins ([../protocol-core/joining.md](../protocol-core/joining.md), receiving flow, step 7).
 
-Before a group requires the component, a client that supports it treats an entry under `0x800e`, and an AppDataUpdate
-for it, as it treats those of any unknown component ([README.md](./README.md), "Unknown Data"): an update replaces the
-bytes whole and nobody parses them. This keeps its validity decisions equal to those of members that do not support the
-component. A client MUST NOT create an entry under `0x800e` in a group that does not require it.
+Outside device groups, producers MUST NOT create a roster and receivers apply the
+[opaque rule](./README.md#unknown-data) to `0x800e` entries and updates. In a device group, receivers
+validate the roster and apply each update as a diff against the parent roster.
 
 ## Authorization
 

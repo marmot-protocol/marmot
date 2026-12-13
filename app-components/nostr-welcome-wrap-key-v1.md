@@ -131,7 +131,7 @@ The private wrap key `wrap_sk` MUST follow the exact retention and deletion boun
 
 ## Authorization and removal
 
-`0x8014` never enters `GroupContext`, so `AppDataUpdate` is undefined and forbidden (`invalid_encoding`). Replacing or
+Producers MUST NOT issue an `AppDataUpdate` for `0x8014`. Replacing or
 retiring a `0x8014` entry occurs exclusively by replacing or deleting the containing `KeyPackage` under the active
 transport's KeyPackage publication/slot-deletion rules (`kind 30443` / `kind 5` in
 [../transports/nostr.md#keypackage-publication](../transports/nostr.md#keypackage-publication)) or the `ReInit` offer
@@ -151,10 +151,9 @@ downgrading to legacy classical `kind 444` Welcomes) and reject the candidate or
 - `kem_id` is not a supported registered `0x8014` KEM (`0x647a`);
 - `public_key` fails the exact byte-length check, FIPS 203 modulus check (`< 3329`), or low-order X25519 point rejection check.
 
-**MLS consensus safety:** Because `KeyPackage.extensions` do not enter the MLS ratchet tree on `Add`, and `0x8014` is
-never required in `GroupContext`, an unexpected or malformed `0x8014` entry inside an active group `LeafNode` or
-`GroupInfo` MUST NOT invalidate a Commit or fork group consensus; only listing `0x8014` as required in
-`GroupContext.app_components` invalidates a Commit or Welcome (`invalid_encoding`).
+Receivers apply the [opaque rule](./README.md#unknown-data) to `0x8014` in every dictionary and to
+AppDataUpdates under that id. The inviter's checks above do not apply to a KeyPackage received in an Add.
+Only the validated KeyPackage entry can supply a wrap key. The required-list prohibition still applies.
 
 ## Migration
 

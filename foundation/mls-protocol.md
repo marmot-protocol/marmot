@@ -108,10 +108,11 @@ registered in [registries.md](./registries.md).
 
 ## Commit-attached data, authenticated data, and exporters
 
-Application data or an authorization proof whose lifetime is exactly one Commit SHOULD use an `AppEphemeral` proposal
-rather than MLS `authenticated_data`. The owning component document MUST define the ComponentID, exact bytes,
-validation, and authorization rules. A group that permits such proposals MUST negotiate support for the registered
-`app_ephemeral` proposal type.
+The [current component profile](../app-components/README.md#unknown-data) rejects `AppEphemeral` proposals
+and GroupContext `safe_aad`. In a future profile enabling `AppEphemeral`, application data or an authorization
+proof whose lifetime is exactly one Commit SHOULD use that proposal. The owning component document MUST
+define the ComponentID, exact bytes, validation, and authorization rules. A group that permits such proposals MUST
+negotiate support for the registered `app_ephemeral` proposal type.
 
 `AppEphemeral` data is included in the Commit transcript but does not change persistent GroupContext state. It is not an
 `AppDataUpdate`, and it MUST NOT be retained as component state merely because a Commit carried it.
@@ -122,7 +123,7 @@ other contributors.
 SafeAAD is appropriate when a feature genuinely needs to contribute to the MLS `authenticated_data` field. It SHOULD
 NOT be enabled solely to attach component-owned data to a Commit when `AppEphemeral` provides the required lifecycle.
 
-If the GroupContext dictionary contains the upstream `safe_aad` component, the entire `authenticated_data` field MUST
+In a future profile enabling GroupContext `safe_aad`, its presence means the entire `authenticated_data` field MUST
 be the draft-10 `SafeAAD` structure. No unframed prefix or suffix is permitted. A feature that enables `safe_aad` MUST
 define its component id, require that id in the GroupContext `safe_aad` list, and require every member LeafNode to
 advertise support for that SafeAAD component.

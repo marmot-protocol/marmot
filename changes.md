@@ -13,6 +13,23 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2026-12-12: Shared validation of optional component data
+
+Pull request: [marmot#563](https://github.com/marmot-protocol/marmot/pull/563)
+(part of [#562](https://github.com/marmot-protocol/marmot/issues/562)). Changes
+[component validation](./app-components/README.md#unknown-data), [MLS profile](./foundation/mls-protocol.md#commit-attached-data-authenticated-data-and-exporters),
+[account devices](./app-components/account-devices-v1.md), [roster](./app-components/device-roster-v1.md),
+[device tags](./app-components/device-tag-v1.md), [leaf instances](./app-components/leaf-instance-v1.md),
+[Welcome wrap keys](./app-components/nostr-welcome-wrap-key-v1.md) and [SC-054](./security-considerations.md#sc-054).
+
+Use the same per-id rules on receipt, replay and reopen. Preserve opaque data and apply authorized whole-entry
+updates even for unfamiliar ids. Keep existing component checks and verify data before use. In particular,
+continue to exclude invalid wrap keys from local selection without rejecting an otherwise valid Add.
+Accept authorized opaque updates under `0x8014`. Reject removal of an absent entry and dictionary changes via
+GroupContextExtensions where AppDataUpdate is required. Check unchanged leaves at activation. Reject AppEphemeral
+and GroupContext SafeAAD in this profile. Treat LeafNode SafeAAD advertisements as opaque for membership.
+Preserve unnegotiated media-type data without changing message framing.
+
 ## 2026-12-11: ReInit abandonment deadline with refreshed offers
 
 Pull request: [marmot#559](https://github.com/marmot-protocol/marmot/pull/559)

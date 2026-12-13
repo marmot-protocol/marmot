@@ -1570,9 +1570,14 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 - **Affected property and assumptions:** G3 checks parent authority and resulting support; G4 needs the same
   policy/profile (A4).
 - **Mitigations:** Use component ids as version boundaries, fail closed on unknown required features and
-  preserve unknown optional bytes. Enforce component-specific non-removability.
+  preserve unknown optional bytes. Apply the same [receiver rules](app-components/README.md#unknown-data)
+  regardless of local feature support. Require parent authority even to replace opaque bytes. Check every
+  resulting leaf at activation and verify optional data before use. Enforce component-specific non-removability.
 - **Residual risk:** Not every authorized capability change is forbidden, and a version label alone cannot
-  prevent downgrade. The old monolithic extension-version detection scheme is superseded.
+  prevent downgrade. Older clients that impose different checks on the same id can diverge on a single
+  authenticated Commit. For example, an admin writing withdrawn [`0x800a`](foundation/registries.md) can split
+  clients still enforcing its former prohibition from those preserving opaque data. Compare actual receiver
+  decisions across releases before enabling new components.
 - **Normative owners:** [Component framework](app-components/README.md#component-ids), [Component
   framework](app-components/README.md#unknown-data), [Identity](foundation/identity.md#capability-negotiation),
   [Account devices](app-components/account-devices-v1.md#removal), [Group

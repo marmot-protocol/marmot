@@ -150,16 +150,15 @@ approving device is in; that flow defines the selected-parent presence recheck a
 
 ## Validity
 
-A device tag never makes a KeyPackage, LeafNode, proposal, Commit or Welcome invalid, and a receiver checks nothing
-about the entry. Most members cannot open a tag, so a rule that rejected one would split the members who can from
-those who cannot. To a device that can read tags, an entry that does not decode, open or verify is the same as no tag.
-The only rule a receiver enforces is the one on required lists in "Registry", which is about the GroupContext, not
-about any tag.
+Most members cannot open a device tag. Its presence, location or contents MUST NOT by themselves make a
+KeyPackage, LeafNode, proposal, Commit or Welcome invalid. A device that can read tags treats a tag that
+does not decode, open or verify as absent. The required-list prohibition in "Registry" still applies.
 
 ## Lifecycle
 
-The entry belongs to its LeafNode. It changes only when the device creates a new or replacement LeafNode, and it MUST
-NOT be created, replaced or removed with `AppDataUpdate` ([README.md](./README.md), "Placement").
+Only the device creating a new or replacement LeafNode can change its tag. Producers MUST NOT issue an
+`AppDataUpdate` for `0x800f`. Receivers apply the [opaque rule](./README.md#opaque-groupcontext-updates),
+including authorization and removal checks, to updates under this id. They affect only GroupContext bytes.
 
 ## Security considerations
 
