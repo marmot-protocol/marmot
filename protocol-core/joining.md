@@ -95,7 +95,10 @@ After unwrapping a Welcome, the receiver:
    [reinit.md](./reinit.md), tentatively supplies `ReInitInfo.resumption_psk_secret` to decrypt `GroupInfo`, and
    validates `ReInitPredecessorMismatch` (including verifying `GroupInfo.signer` against
    `ReInitInfo.primary_creator_signature_key`) and `ReInitLeafMismatch` against decrypted `GroupInfo` and `ReInitInfo`;
-5. validates every resulting member identity and account identity proof;
+5. validates every resulting member identity and applies the
+   [v2](../app-components/account-identity-proof-v2.md#validation) and
+   [v3](../app-components/account-identity-proof-v3.md#deterministic-mls-validation) receiver rules for the
+   joined GroupContext, including v2 checks on every leaf carrying v2 data;
 6. identifies the Welcome author from the MLS GroupInfo signer leaf and validates that author's Marmot account identity;
 7. validates the resulting Marmot group state and required components;
 8. rejects the Welcome unless the author is authorized to add in the resulting group state: either the author is an
@@ -104,7 +107,10 @@ After unwrapping a Welcome, the receiver:
    equals the receiver's own account identity and the resulting state requires `marmot.group.account-devices.v1`
    ([../app-components/account-devices-v1.md](../app-components/account-devices-v1.md));
 9. checks whether the client already retains the resulting MLS group id; outside a separately verified repair or rejoin
-   path, it rejects a match without modifying the existing state or the referenced KeyPackage material;
+   path, it rejects a match without modifying the existing state or the referenced KeyPackage material.
+   For an external Welcome, a v3-capable receiver then applies the
+   [v3 pin checks](../app-components/account-identity-proof-v3.md#pre-compromise-peer-pinning-outside-mls-validation)
+   to the whole tree before proceeding to step 10;
 10. stores the group state and routing information;
 11. rotates the consumed published KeyPackage when appropriate;
 12. deletes consumed `init_key` material according to the KeyPackage lifecycle rules;
@@ -174,9 +180,10 @@ application-defined; this signal is an activity heuristic, not a group-authentic
 
 ## Failure behavior
 
-If Welcome processing or any tentative validation through step 9 fails, the receiver MUST leave the referenced
-KeyPackage and its `init_key` material exactly as they were before processing. The inviter MAY retry or choose another
-KeyPackage.
+If Welcome processing or any tentative validation through step 9 fails or is held for pin confirmation, the receiver
+MUST leave the referenced KeyPackage, its `init_key` and any retained `resumption_psk_secret` exactly as they were
+before processing. A pin hold delays local acceptance without invalidating the group. The inviter MAY retry or
+choose another KeyPackage.
 
 A receiver MUST NOT let its refusal of one delivery stop it from processing another delivery of the same Welcome,
 unless that other delivery would necessarily be refused the same way. Only a refusal that follows from the Welcome
@@ -197,7 +204,7 @@ A receiver rejects the Welcome if:
 - bytes that match a ratchet tree reference's hash fail its decryption, padding or decoding checks, or MLS does not
   accept the tree they carry ([../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md),
   "Failures");
-- any resulting member leaf is missing a valid account identity proof;
+- a member leaf fails the account proof checks in step 5;
 - the Welcome author cannot be identified as a member leaf in the resulting group;
 - the resulting group state lacks required Marmot state;
 - the resulting MLS group id matches retained active cryptographic state;

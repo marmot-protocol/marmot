@@ -332,8 +332,7 @@ on locally installed features, trust decisions or which client produced the byte
 | `0x0004` | In a [KeyPackage dictionary](../foundation/key-packages.md#capability-advertising), an empty entry marks a last-resort package. Reject a nonempty entry there. In other dictionaries and for GroupContext updates use the opaque rule. |
 | `0x0000`, `0x0003`, `0x0005` | Reserved, content media types and AppAck respectively. Use the opaque rule in every dictionary and for updates. |
 | `0x8001..0x8009`, `0x800b`, `0x800c`, `0x8010` | Apply the [owning documents](../foundation/registries.md) even when optional. This preserves existing validation of group metadata, v2 proofs, lifecycle and ReInit. |
-| `0x8011` | The [v3 draft](./account-identity-proof-v3.md#deterministic-mls-validation) defines its validation scope. |
-| All other ids | Use the opaque rule below while unrequired. This includes unassigned ids, GREASE values, withdrawn `0x800a`, and never-required `0x800f`, `0x8013` and `0x8014`. |
+| All other ids | Use the opaque rule below while unrequired. This includes [v3 proofs](./account-identity-proof-v3.md#deterministic-mls-validation) (`0x8011`), unassigned ids, GREASE values, withdrawn `0x800a`, and never-required `0x800f`, `0x8013` and `0x8014`. |
 
 For `0x0001` and `0x0002` in KeyPackage and GroupInfo dictionaries, preserve the entry as opaque.
 Only the embedded LeafNode advertises support. Marmot does not enable AppAck or content advertisement.
