@@ -89,11 +89,13 @@ authority.
 
 ## Negotiation and presence
 
-Every LeafNode with `leaf_node_source = key_package` MUST advertise `0x8009` in its `app_components` support
-list and carry exactly one valid `0x8009` proof in its own dictionary. This applies to public, private and
-ReInit KeyPackages, even for a group requiring only v3. It continues to apply to that leaf in the tree.
+Every Marmot KeyPackage MUST advertise `0x8009` in its embedded LeafNode's `app_components` support list
+and carry exactly one valid `0x8009` proof in that leaf's dictionary. Enforce this on public, private and
+ReInit KeyPackages, including every Add, even when the target group requires only v3.
 
-When the group requires `0x8009`, every non-blank member leaf MUST meet the same requirements.
+When validating the tree, every non-blank member leaf MUST meet the same requirements if the group requires
+`0x8009`. Otherwise check v2 only on leaves carrying v2 data. A client MUST NOT infer a KeyPackage from
+`leaf_node_source = key_package` alone. A creator's initial leaf can have that source without an Add.
 
 Every Marmot GroupContext MUST require component id `0x8009` in its `app_components` required-component list unless the
 group instead requires `marmot.member.account-identity-proof.v3` (`0x8011`,
@@ -152,8 +154,10 @@ Use otherwise valid, correctly signed objects.
   a Commit activating v3 or in a group already requiring v3.
 - Move the v2 proof to the outer dictionary. Reject the Add even in a v2-only group.
 - In a v3-only group, omit both the v2 advertisement and proof from a KeyPackage with valid v3. Reject the
-  Add and a Welcome containing that KeyPackage-source leaf. Accept the same omissions on an Update or
-  UpdatePath. Reject a replacement with an invalid v2 proof.
+  Add. Accept the same omissions on an Update or UpdatePath. Reject a replacement with an invalid v2 proof.
+- In a v3-only group, give the creator's initial leaf source `key_package`, a valid v3 proof and no v2 data.
+  Accept the tree at join and on reopen, including after ReInit. Repeat with an invalid v2 proof on that
+  leaf and reject the tree both times.
 - Reject a Welcome with `0x8009` data in GroupInfo even when every leaf has a valid proof.
 
 ## Signing test vector

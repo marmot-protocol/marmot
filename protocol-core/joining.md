@@ -98,7 +98,7 @@ After unwrapping a Welcome, the receiver:
 5. validates every resulting member identity and applies the
    [v2](../app-components/account-identity-proof-v2.md#validation) and
    [v3](../app-components/account-identity-proof-v3.md#deterministic-mls-validation) receiver rules for the
-   joined GroupContext, including v2 checks on KeyPackage-source leaves and any other leaf carrying v2;
+   joined GroupContext, including v2 checks on every leaf carrying v2 data;
 6. identifies the Welcome author from the MLS GroupInfo signer leaf and validates that author's Marmot account identity;
 7. validates the resulting Marmot group state and required components;
 8. rejects the Welcome unless the author is authorized to add in the resulting group state: either the author is an

@@ -25,8 +25,8 @@ Pull request: [marmot#564](https://github.com/marmot-protocol/marmot/pull/564)
 
 Exclude candidates with outer `0x8009` data or invalid advertised or supplied v3 proofs. On an Add, ignore
 outer `0x8009` data only while v2 alone is required. Reject it when v3 is required, including at activation.
-Verify v2 on every KeyPackage-source leaf and wherever else carried or required, including at join.
-Keep rejecting `0x8009` in GroupInfo.
+Verify v2 on every KeyPackage. In the tree, check v2 wherever required or carried, including at join and
+on reopen. The leaf source alone does not require v2. Keep rejecting `0x8009` in GroupInfo.
 While only v2 is required, preserve optional v3 entries and accept authorized opaque updates. Treat an
 invalid optional proof as missing for pins and seed transfer. Preserve existing pins across Commits.
 Leave join keys untouched during a pin hold.
