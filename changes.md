@@ -13,6 +13,19 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2026-12-13: Post-quantum first links for upgraded devices
+
+Pull request: [marmot#565](https://github.com/marmot-protocol/marmot/pull/565)
+(part of [#562](https://github.com/marmot-protocol/marmot/issues/562)). Changes
+[device groups](./features/device-group.md#link-profile), [pairing](./features/device-pairing.md#session-rules),
+[roster entries](./app-components/device-roster-v1.md), [group creation](./protocol-core/group-setup.md),
+[the MLS profile](./foundation/mls-protocol.md#ciphersuite-profile) and [SC-049](./security-considerations.md#sc-049).
+
+Devices supporting `0x0020` must request and found on that suite without classical fallback. Require
+`0x8011`, `0x800d` and `0x800e` for PQ links. Check the profile before approval and during tentative join.
+Bind the confirmed secondary package to its primary roster slot and add that exact package. Existing
+device groups keep their suite. Ordinary chat creation and stored group validation are unchanged.
+
 ## 2026-12-13: Account proof validation in mixed groups
 
 Pull request: [marmot#564](https://github.com/marmot-protocol/marmot/pull/564)

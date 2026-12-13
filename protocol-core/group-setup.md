@@ -33,7 +33,8 @@ selected by the feature set. The GroupContext `app_components` list MUST require
 component — `marmot.member.account-identity-proof.v3` (`0x8011`), `marmot.member.account-identity-proof.v2` (`0x8009`),
 or both — together with `marmot.group.admin-policy.v1` and every other component required by the selected feature set,
 including any required component whose data appears only in member LeafNodes rather than in the GroupContext dictionary.
-The creator SHOULD require `{0x8011}` (without `0x8009`) whenever the creator and every selected initial invitee
+Subject to the [device group link profile](../features/device-group.md#link-profile), the creator SHOULD
+require `{0x8011}` (without `0x8009`) whenever the creator and every selected initial invitee
 advertise `0x8011` and carry valid `LeafNode[0x8011]` proofs, and otherwise falls back to `{0x8009}`.
 
 Newly created groups MUST also require component id `0x800c` and contain
@@ -78,10 +79,9 @@ When creating a group, the creator chooses the group's MLS ciphersuite from the 
 [../foundation/registries.md](../foundation/registries.md#ciphersuites) according to Marmot's default preference order
 ([../foundation/mls-protocol.md](../foundation/mls-protocol.md#ciphersuite-profile)):
 
-- if a required feature pins the ciphersuite, the creator MUST use the ciphersuite that feature's creation rule pins. A
-  device group requiring `0x800e` uses the ciphersuite of the KeyPackage its link confirmed, which the creating device
-  supports ([../features/device-group.md](../features/device-group.md#creating-the-device-group)): `0x0001` for a
-  classical KeyPackage, or the supported post-quantum suite (such as `0x0020`) of a post-quantum one;
+- if a required feature pins the ciphersuite, the creator MUST use that suite. A device group (`0x800e`)
+  MUST use the [link profile](../features/device-group.md#link-profile) and the exact confirmed KeyPackage.
+  The fallback below does not apply;
 - for a one-member creation with no initial invitees that no required feature pins, the creator MUST select `0x0001`
   while KeyPackages are published and exchanged only for `0x0001` (otherwise neither other accounts nor the account's
   own devices could be added later);

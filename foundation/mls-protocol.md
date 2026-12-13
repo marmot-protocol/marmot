@@ -34,8 +34,8 @@ default new-group preference order (`0x0020` preferred over `0x0001`) are record
 A group uses one MLS ciphersuite for an epoch, and can use only a ciphersuite supported by every current member and by
 every KeyPackage used to add a new member. Features whose wire formats still keep classical key or signature bounds
 remain pinned to `0x0001`. Migrating an existing non-device group from one ciphersuite to another uses RFC 9420 §11.2
-`ReInit` ([../protocol-core/reinit.md](../protocol-core/reinit.md)), while device groups upgrade by relinking into a new
-device group ([../features/device-group.md#moving-between-device-groups](../features/device-group.md#moving-between-device-groups)).
+`ReInit` ([../protocol-core/reinit.md](../protocol-core/reinit.md)). A device group keeps its founding suite
+for its lifetime. [Linking into another group](../features/device-group.md#link-profile) creates a separate admission.
 
 Every surface that carries, stores, or validates a `KeyPackageRef` ([key-packages.md](./key-packages.md#behavior)) MUST
 accept the variable hash output length `Nh` of the KeyPackage's ciphersuite rather than assuming 32 bytes.

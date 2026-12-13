@@ -1452,19 +1452,22 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   `LeafNode.capabilities.ciphersuites`, rejects a peer's 48-byte `SHA-384` `KeyPackageRef`, ships malformed or missing
   `0x8014` data while advertising `0x8014` to coerce silent legacy `kind 444` fallback, replays an older non-`0x8014`
   `kind 30443` event in a slot that already upgraded, or changes wire codepoints without an explicit registry update,
-  causing silent downgrade, rejection, or split groups.
+  causing silent downgrade, rejection, or split groups. Withholding a device's PQ package could induce a
+  classical first link that fixes the device group's suite for its lifetime.
 - **Affected property and assumptions:** G2–G4 depend on common profile/validation rules (A1, A4); cryptographic
   agility is not unilateral replacement.
 - **Mitigations:** Honor the registered ciphersuite table (including explicit provisional vs. final codepoint
-  status), full-list capability advertisement, preference-ordered group-creation selection with `0x0001` fallback,
+  status), full-list capability advertisement, preference-ordered chat creation with `0x0001` fallback,
   variable `Nh` `KeyPackageRef` length handling, `0x8014` fail-closed anti-downgrade (never silently falling back to
   legacy `kind 444` on malformed/missing `0x8014` data, and holding/aborting Phase-1 `ReInit` rather than omitting any
   surviving leaf), per-slot newest-event ordering (`MUST NOT` select an older pre-`0x8014` candidate when a newer valid
   `0x8014` candidate is observed in the same slot; inviters `MAY` query multiple write-capable `kind 10002` relays),
   explicit `kind 442` vs `kind 444` rumor dispatch under standard NIP-59 framing, and component/proof version rules.
-- **Residual risk:** Availability or PQ protection can drop back to `0x0001` when some participants lack PQ support,
-  device groups founded on a `0x0001` confirmed KeyPackage stay classical until their devices relink into a
-  post-quantum device group, historical `0x0001` non-device groups require `ReInit` migration under
+  The [device group link profile](features/device-group.md#link-profile) forbids classical fallback on a
+  PQ first link and checks the group's requirements before joining.
+- **Residual risk:** Suppressing either required publication can prevent linking. Pairing itself still uses
+  classical X25519. Classical device groups stay classical. Chats can still fall back to `0x0001` when
+  some participants lack PQ support. Historical `0x0001` non-device groups require `ReInit` migration under
   [reinit](protocol-core/reinit.md), and mixed-device accounts holding both `0x8014`
   and legacy `non-0x8014` KeyPackages still receive legacy `kind 444` Welcome copies for the legacy devices unless strict
   PQ-only sender/receiver policy is enabled. Additionally, if every relay an inviter queries serves only a still-valid
