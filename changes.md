@@ -13,6 +13,24 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2026-12-15: Group- and member-salted push token fingerprints
+
+Pull request: [marmot#569](https://github.com/marmot-protocol/marmot/pull/569). Changes
+[push notifications](./features/push-notifications.md#token-fingerprint) and
+[T10](./security-considerations.md#t10-notification-service-and-platform-trust).
+
+Do:
+
+- Derive `token_fingerprint` per `(group_id, member_id)` as
+  `sha256:` plus the first 24 lowercase hex characters of
+  `SHA-256("marmot-push-token-fingerprint-v1" || group_id<1..255> || member_id[32] || platform_byte[1] || device_token<1..1021>)`
+  instead of unsalted `SHA-256(platform_byte || device_token)`.
+- Keep the existing `sha256:<24 lowercase hex characters>` wire format and recipient validation rules unchanged so
+  upgraded and legacy producers interoperate seamlessly; re-share active registrations into existing groups on upgrade
+  so peers replace older unsalted fingerprints.
+- When emitting a kind `449` removal, use the group-scoped `token_fingerprint` rather than an unsalted hash of the
+  platform token.
+
 ## 2026-12-13: Post-quantum first links for upgraded devices
 
 Pull request: [marmot#565](https://github.com/marmot-protocol/marmot/pull/565)

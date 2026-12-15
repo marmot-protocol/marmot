@@ -169,6 +169,65 @@ The token is encrypted with ChaCha20-Poly1305, a random 12-byte nonce, and empty
 AEAD output: the 1024-byte ciphertext of `TokenPlaintext` followed by the 16-byte Poly1305 authentication tag as a
 suffix (1024 + 16 = 1040). A recipient splits off the trailing 16 bytes as the tag and authenticates before decrypting.
 
+## Token fingerprint
+
+Both `marmot-push-v2` and `marmot-push-v1` carry a `token_fingerprint` string formatted as `sha256:` followed by 24
+lowercase hexadecimal characters (12 bytes). To prevent cross-group and cross-account correlation of a device's platform
+token — and offline matching by parties that do not know the MLS group id — a producer MUST derive `token_fingerprint`
+per `(group_id, member_id)` using SHA-256 over the canonical preimage:
+
+```text
+PushTokenFingerprintPreimage =
+    "marmot-push-token-fingerprint-v1"
+ || group_id<1..255>
+ || member_id[32]
+ || platform_byte[1]
+ || device_token<1..1021>
+
+token_fingerprint = "sha256:" || lowercase_hex(SHA-256(PushTokenFingerprintPreimage)[0..12])
+```
+
+- `"marmot-push-token-fingerprint-v1"` is the 32-byte ASCII domain prefix with no null terminator;
+- `group_id<1..255>` is the carrying group's raw MLS group id (`1..255` bytes) with a QUIC variable-length prefix
+  ([../foundation/canonical-encoding.md](../foundation/canonical-encoding.md));
+- `member_id[32]` is the owning member's raw 32-byte `BasicCredential.identity` (no length prefix);
+- `platform_byte[1]` is `0x01` for APNs or `0x02` for FCM;
+- `device_token<1..1021>` is the raw platform token bytes (`1..1021` bytes) with a QUIC variable-length prefix; and
+- `[0..12]` takes the first 12 bytes of the 32-byte SHA-256 digest.
+
+Producers MUST NOT emit the legacy unsalted `SHA-256(platform_byte || device_token)` fingerprint. Because `group_id` and
+`member_id` are fixed across a device's reinstall into the same group, duplicate leaves belonging to the same member and
+device inside one group still produce the same `token_fingerprint` and can be deduplicated on outbound triggers, while
+different groups and different accounts on the same device produce unlinkable fingerprints.
+
+Recipients do not hold `device_token` and therefore cannot verify the preimage; they validate only the wire syntax
+(`sha256:` followed by 24 lowercase hex characters) and authenticate those 12 bytes inside the owner proof. Legacy
+producers that emit unsalted fingerprints remain wire-compatible during rollout. When sending a kind `449` removal, a
+producer SHOULD carry the group-scoped `token_fingerprint` of the record being revoked and MUST NOT substitute an
+unsalted hash of `device_token`.
+
+### Token fingerprint test vector
+
+Using:
+
+```text
+group_id     = 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
+member_id    = f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9
+platform     = 0x01 (apns)
+device_token = deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef
+```
+
+The 131-byte `PushTokenFingerprintPreimage` and outputs are:
+
+```text
+preimage (131B)   = 6d61726d6f742d707573682d746f6b656e2d66696e6765727072696e742d7631
+                    20000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
+                    f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9
+                    0120deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef
+sha256            = 6f84acbda1460b2190f074601b481a6afc7bacd3b19395902f25511a27d63091
+token_fingerprint = sha256:6f84acbda1460b2190f07460
+```
+
 ## Token gossip event shapes
 
 Token distribution uses Marmot app events carried inside ordinary group messages:
@@ -224,8 +283,8 @@ Kinds `447` and `448` share one per-version content shape.
   ([../app-components/leaf-instance-v1.md](../app-components/leaf-instance-v1.md)) as 64 lowercase hex characters
   (MUST NOT be all zero).
 - `platform` is the string `"apns"` (`0x01`) or `"fcm"` (`0x02`).
-- `token_fingerprint` is the string `sha256:` followed by 24 lowercase hex characters encoding the first 12 bytes of
-  `SHA-256(platform_byte || device_token)`.
+- `token_fingerprint` is the string `sha256:` followed by 24 lowercase hex characters derived per
+  `(group_id, member_id)` as defined in [Token fingerprint](#token-fingerprint).
 - `server_pubkey_hex` is the notification server's 32-byte Nostr public key as 64 lowercase hex characters.
 - `relay_hint` is an optional relay URL where the server accepts notification triggers. It is omitted when not set, and
   a recipient treats an empty or whitespace-only value as absent. When non-empty, its UTF-8 encoding MUST be at most
@@ -272,9 +331,9 @@ non-blank leaf in the current canonical ratchet tree), or fails `VerifyWithLabel
 - `member_id_hex` is the owning member's account public key as 32-byte lowercase hex.
 - `leaf_index` is the owning device's MLS leaf index as an unsigned-integer JSON number.
 - `platform` is the string `apns` or `fcm`.
-- `token_fingerprint` is the string `sha256:` followed by the first 24 lowercase hex characters of
-  `SHA-256(platform_byte || device_token)`, where `platform_byte` is the one-byte platform value from "Token
-  encryption". It names a token in gossip and removals without revealing token bytes.
+- `token_fingerprint` is the string `sha256:` followed by 24 lowercase hex characters derived per
+  `(group_id, member_id)` as defined in [Token fingerprint](#token-fingerprint). It names a token in gossip and removals
+  without revealing token bytes or correlating devices across groups or accounts.
 - `server_pubkey_hex` is the notification server's Nostr public key as 32-byte lowercase hex.
 - `relay_hint` is an optional relay URL where the server accepts notification triggers. It is omitted when not set,
   and a recipient treats an empty or whitespace-only value as absent.

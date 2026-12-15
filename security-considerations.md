@@ -335,7 +335,9 @@ validation](app-components/agent-text-stream-quic-v1.md#validation).
 Push is optional and advisory. Token gossip adds group-visible metadata and encrypted server-specific token material;
 the designated notification server decrypts the platform tokens it serves and participates in dispatch with the
 platform provider. Encryption to that server does not hide those tokens from it or establish unlinkability of dispatch
-and connection patterns. Under draft `marmot-push-v2` ([#540](https://github.com/marmot-protocol/marmot/issues/540),
+and connection patterns. Scoping `token_fingerprint` per `(group_id, member_id)` prevents cross-group and cross-account
+device correlation in gossip and blocks offline token matching without the MLS group id, though a member colluding with
+the notification server can already decrypt `EncryptedToken` or `EncryptedTokenV2` directly. Under draft `marmot-push-v2` ([#540](https://github.com/marmot-protocol/marmot/issues/540),
 [#460](https://github.com/marmot-protocol/marmot/issues/460)), `EncryptedTokenV2` upgrades inner token confidentiality to
 hybrid HPKE `MLKEM768-X25519` (`0x647a`) bound to an authenticated server KEM key, and owner proofs authenticate via
 MLS-leaf `SignWithLabel` (`ML-DSA-44` under `0x0020`) bound to per-membership `LeafNode[0x8013]`
