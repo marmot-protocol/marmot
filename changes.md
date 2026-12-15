@@ -27,7 +27,8 @@ Do:
   instead of unsalted `SHA-256(platform_byte || device_token)`.
 - Keep the existing `sha256:<24 lowercase hex characters>` wire format and recipient validation rules unchanged so
   upgraded and legacy producers interoperate seamlessly; re-share active registrations into existing groups on upgrade
-  so peers replace older unsalted fingerprints.
+  with an `owner_ts` strictly greater than the previously published stamp (or retry once local clock catches up if a
+  prior stamp lies beyond the recipient future-skew bound) so peers replace older unsalted fingerprints.
 - When emitting a kind `449` removal, use the group-scoped `token_fingerprint` rather than an unsalted hash of the
   platform token.
 

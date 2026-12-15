@@ -198,11 +198,15 @@ token_fingerprint = "sha256:" || lowercase_hex(SHA-256(PushTokenFingerprintPreim
 Producers MUST NOT emit the legacy unsalted `SHA-256(platform_byte || device_token)` fingerprint. Because `group_id` and
 `member_id` are fixed across a device's reinstall into the same group, duplicate leaves belonging to the same member and
 device inside one group still produce the same `token_fingerprint` and can be deduplicated on outbound triggers, while
-different groups and different accounts on the same device produce unlinkable fingerprints.
+different groups and different accounts on the same device produce unlinkable fingerprints. Offline-matching resistance
+relies on `group_id` being high-entropy and unpredictable (as standard random 16-byte MLS group ids are); short or
+predictable group ids weaken or remove offline resistance.
 
 Recipients do not hold `device_token` and therefore cannot verify the preimage; they validate only the wire syntax
 (`sha256:` followed by 24 lowercase hex characters) and authenticate those 12 bytes inside the owner proof. Legacy
-producers that emit unsalted fingerprints remain wire-compatible during rollout. When sending a kind `449` removal, a
+producers that emit unsalted fingerprints remain wire-compatible during rollout; during mixed rollout, a legacy leaf
+retaining an unsalted fingerprint and an upgraded leaf for the same device will not deduplicate against each other until
+the legacy leaf is replaced or removed. When sending a kind `449` removal, a
 producer SHOULD carry the group-scoped `token_fingerprint` of the record being revoked and MUST NOT substitute an
 unsalted hash of `device_token`.
 
