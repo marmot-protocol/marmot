@@ -1,0 +1,65 @@
+name: Spec defect or ambiguity
+description: Report a contradiction, security gap, or ambiguity in the Marmot protocol specification
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Issues in this repository are public.** If you are reporting a suspected protocol or cryptographic vulnerability, use [GitHub private vulnerability reporting](https://github.com/marmot-protocol/marmot/security/advisories/new) instead.
+  - type: markdown
+    attributes:
+      value: |
+        <details>
+        <summary>Agent filing guidance</summary>
+
+        Before filing an agent-researched issue, read [AGENTS.md](https://github.com/marmot-protocol/marmot/blob/master/AGENTS.md), [layout.md](https://github.com/marmot-protocol/marmot/blob/master/layout.md), and [principles.md](https://github.com/marmot-protocol/marmot/blob/master/principles.md). Put a concise analysis in **Evidence** below; this guidance is not included in the submitted issue body.
+
+        - [ ] Check current `origin/master` text in the owning surface (`foundation/`, `protocol-core/`, `app-components/`, `transports/`, `features/`, or `security-considerations.md`).
+        - [ ] Search open and closed issues and PRs for prior discussion or canonical tracking issues.
+        - [ ] Keep normative protocol rules separate from implementation-specific internals (MDK crate names, local storage schemas, or host-app UI belong in implementation repos, not normative spec docs).
+        - [ ] Never claim or overwrite an issue already assigned to a teammate or linked to an open PR.
+
+        Ordinary reporters can submit their observations without completing this checklist.
+
+        </details>
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or ambiguity
+      description: Which normative requirement is contradictory, underspecified, or broken, and why does it matter for clean-room implementations?
+    validations:
+      required: true
+  - type: input
+    id: document
+    attributes:
+      label: Spec document(s) and section
+      placeholder: e.g. protocol-core/group-evolution.md §4.2 or transports/nostr.md
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Spec surface
+      options:
+        - foundation (identity, encodings, registries, errors)
+        - protocol-core (group flows, state transitions)
+        - app-components (app_data_dictionary payloads)
+        - transports (Nostr routing & envelopes)
+        - features (optional / user-visible flows)
+        - security-considerations / threat model
+        - mip-coverage / implementation-model / docs
+        - Unsure
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence or concrete scenario
+      description: Walk through the concrete wire sequence, state transition, or interop failure case.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched open and closed issues for this problem.
+          required: true
