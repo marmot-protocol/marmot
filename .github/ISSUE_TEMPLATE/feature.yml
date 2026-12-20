@@ -1,0 +1,65 @@
+name: Protocol or feature proposal
+description: Propose a new Marmot protocol surface, component version, or specification refinement
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Issues in this repository are public.** Before proposing a protocol change, please review [layout.md](https://github.com/marmot-protocol/marmot/blob/master/layout.md), [principles.md](https://github.com/marmot-protocol/marmot/blob/master/principles.md), and [security-considerations.md](https://github.com/marmot-protocol/marmot/blob/master/security-considerations.md). For suspected vulnerabilities, use [GitHub private vulnerability reporting](https://github.com/marmot-protocol/marmot/security/advisories/new).
+  - type: markdown
+    attributes:
+      value: |
+        <details>
+        <summary>Agent filing guidance</summary>
+
+        Before filing an agent-researched proposal, read [AGENTS.md](https://github.com/marmot-protocol/marmot/blob/master/AGENTS.md), [layout.md](https://github.com/marmot-protocol/marmot/blob/master/layout.md), and [principles.md](https://github.com/marmot-protocol/marmot/blob/master/principles.md). Put a concise analysis in **Context and alternatives** below; this guidance is not included in the submitted issue body.
+
+        - [ ] Confirm the change belongs in the implementation-neutral protocol spec rather than MDK or a host app.
+        - [ ] Check whether the change is backward-compatible or requires a new major component id / wire version.
+        - [ ] Identify security, privacy, metadata-leakage, and forward-secrecy / PCS impacts.
+        - [ ] Search open and closed issues, `ideas/`, and PRs for prior art.
+
+        Ordinary reporters can submit their proposal without completing this checklist.
+
+        </details>
+  - type: textarea
+    id: need
+    attributes:
+      label: Problem or interoperability need
+      description: What problem requires protocol-level standardization across independent implementations?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Proposed behavior
+      description: Describe the desired wire/state behavior and compatibility constraints.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Spec surface
+      options:
+        - foundation (identity, encodings, registries, errors)
+        - protocol-core (group flows, state transitions)
+        - app-components (app_data_dictionary payloads)
+        - transports (Nostr routing & envelopes)
+        - features (optional / user-visible flows)
+        - ideas (early non-normative exploration)
+        - security-considerations / threat model
+        - Unsure
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context and alternatives
+      description: Link related issues, existing documents, security trade-offs, or alternatives considered.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched open and closed issues for the same proposal.
+          required: true
