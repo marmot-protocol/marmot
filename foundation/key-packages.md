@@ -157,9 +157,9 @@ ciphersuite into that slot:
 Each of these publications carries a newly generated KeyPackage and is a replacement under the deletion bound in
 "Selection and lifecycle" below.
 
-A device MUST NOT date a publication of its own more than 300 seconds ahead of its clock. That leaves it room to
-outrank a publication dated from a clock that runs a little ahead of its own ("A publication the device did not make"
-below).
+A device MUST NOT date a publication of its own more than 300 seconds ahead of its clock, which it reads in whole
+seconds here and in "A publication the device did not make" below. That leaves it room to outrank a publication dated
+from a clock that runs a little ahead of its own.
 
 An inviter can fetch the superseded KeyPackage just before the replacement reaches it. A device SHOULD therefore keep
 the `init_key` of a superseded KeyPackage that no Welcome has consumed until the replacement grace period in

@@ -19,8 +19,8 @@ Pull request: [marmot#541](https://github.com/marmot-protocol/marmot/pull/541), 
 Changes [foundation/key-packages.md](./foundation/key-packages.md#refreshing-a-slot) and
 [features/device-group.md](./features/device-group.md#the-removed-devices-slot).
 
-- A device must not date a KeyPackage publication of its own more than 300 seconds ahead of its clock. Before, the
-  text spoke of how far ahead a device would date its own publication but gave no number.
+- A device must not date a KeyPackage publication of its own more than 300 seconds ahead of its clock, read in whole
+  seconds. Before, the text spoke of how far ahead a device would date its own publication but gave no number.
 - A device can outrank a publication in its own slot that it did not make only when that publication is dated less
   than 300 seconds ahead of the device's clock. One dated 300 seconds or more ahead cannot be outranked; the device
   may still ask the transport to delete it by its identifier.
