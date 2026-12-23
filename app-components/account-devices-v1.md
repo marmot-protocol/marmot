@@ -46,11 +46,9 @@ advertises the component, so every member that continues in it applies the same 
 - AppDataUpdate: a Commit whose candidate parent state requires `0x800d` is invalid if it contains an AppDataUpdate
   targeting `0x800d`.
 
-Before a group requires the component, a client that supports it treats such an entry at any location, and an
-AppDataUpdate for it, as it treats those of any unknown component ([README.md](./README.md), "Unknown Data"), so that
-its validity decisions match those of members that do not support the component. If the GroupContext carries such an
-entry, the activation Commit removes it with an AppDataUpdate `remove`; a leaf that carries one has to be replaced
-before activation.
+Before activation, dictionary entries and AppDataUpdates for `0x800d` use the
+[opaque rule](./README.md#unknown-data). If the GroupContext carries an entry, activation removes it with
+an AppDataUpdate `remove` authorized against the parent. Replace any leaf carrying one before activation.
 
 ## Same-account operations
 

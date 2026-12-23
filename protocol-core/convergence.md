@@ -127,7 +127,9 @@ from the abandoned batch.
 A recovering client returns to `Stable` only after successfully selecting and applying a non-terminal canonical
 branch. If the selected branch ends in `disbanded`, recovery instead enters the terminal `Disbanded` state, releases
 live MLS and convergence state, and does not allow a later branch to supersede it, as defined in "Applying the selected
-branch." A linear pass that began in `Stable` remains `Stable` after applying its selected advancement. If required
+branch." If the selected branch ends in a validated `ReInit` Commit ([reinit.md](./reinit.md)), recovery enters the
+terminal `Reinitialized` predecessor state, persists `ReInitInfo`, stops ordinary `G_old` commit progression, and cannot
+be superseded by later branches. A linear pass that began in `Stable` remains `Stable` after applying its selected advancement. If required
 retained state, including the retained anchor, is permanently missing or corrupt and no verified repair path is
 available, the client does not mutate canonical group state and enters `Unrecoverable` as required below. Temporary
 unavailability instead leaves the immutable work unapplied and `Blocked`. Input retained after the cutoff is not
@@ -167,12 +169,13 @@ divergent edge then provide at least two candidate branches from a shared `fork_
 
 A valid Commit that advances the current canonical tip, with no divergent eligible edge, is linear advancement and does
 not by itself enter `Recovering`; it still follows the bounded-pass apply timing above. The exception is a valid
-Commit that changes `marmot.group.lifecycle.v1` to `disbanded`: admission of that candidate forces
-`Stable -> Recovering` so terminalization can occur only after selection, whether or not a divergent edge exists. A
-Commit with an unavailable parent remains deferred and does not trigger recovery until replay against retained state
-produces a valid divergent edge or validates it as the disband exception. Invalid, stale, duplicate, or outside-horizon
-input does not trigger recovery. Fork detection derives parentage from validated MLS bytes and retained states, never
-from transport metadata.
+Commit that changes `marmot.group.lifecycle.v1` to `disbanded` or a valid inline sole `ReInit` Commit
+([reinit.md](./reinit.md)): admission of that candidate forces `Stable -> Recovering` so terminalization or
+reinitialization can occur only after selection, whether or not a divergent edge exists. A Commit with an unavailable
+parent remains deferred and does not trigger recovery until replay against retained state produces a valid divergent
+edge or validates it as the disband or `ReInit` exception. Invalid, stale, duplicate, or outside-horizon input does not
+trigger recovery. Fork detection derives parentage from validated MLS bytes and retained states, never from transport
+metadata.
 
 ## Candidate branches
 
@@ -195,9 +198,10 @@ match is not an authorization failure and cannot reject the Commit. The Commit c
 parent when all checks succeed. A candidate edge whose resulting state fails Marmot component invariants MUST NOT be
 created, so convergence can never select that invalid transition.
 
-A valid Commit that changes `marmot.group.lifecycle.v1` to `disbanded` is
-always admitted through a bounded convergence pass, even when it would
-otherwise be a linear edge. This mandatory pass is a terminalization boundary,
+A valid Commit that changes `marmot.group.lifecycle.v1` to `disbanded` — or a
+valid inline sole `ReInit` Commit ([reinit.md](./reinit.md)) — is always
+admitted through a bounded convergence pass, even when it would otherwise be a
+linear edge. This mandatory pass is a terminalization/reinitialization boundary,
 not a new branch-scoring rule.
 
 If no retained state passes the Commit's parent-dependent MLS authentication, the Commit remains deferred while its
@@ -409,6 +413,16 @@ leaf-scoped removal outcome and self-removal realization still apply for each
 local leaf removed by the Commit, but they do not produce another presentation
 row. The client then releases live MLS and convergence state. Later branches
 cannot supersede a terminalized disband copy.
+
+When the selected branch ends in a validated `ReInit` Commit ([reinit.md](./reinit.md)),
+the client follows [reinit.md](./reinit.md#phase-1) to atomically extract and
+durably store `ReInitInfo` (including `resumption_psk_secret`,
+`(old_group_id, old_group_epoch)`, `new_group_id`, `new_ciphersuite`, `new_extensions`, `primary_creator`, and `old_leaf_keys`),
+transition `G_old` to `Reinitialized`, preserve `G_old` history read-only, and
+emit one commit-attributed state notification carrying `(old_group_id,
+old_group_epoch, new_group_id, new_ciphersuite)` without synthesizing a disband
+or removal presentation row. Live commit progression on `G_old` stops; later
+branches cannot supersede a settled `Reinitialized` transition.
 
 State notifications are derived only from accepted commits on the selected branch and the canonical resulting state
 they produce. A state notification derived from a commit is attributed to that commit's `commit_digest` (the same

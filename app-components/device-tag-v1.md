@@ -30,12 +30,12 @@ unknown data ([README.md](./README.md), "Unknown Data").
 ```text
 struct {
   opaque nonce[12];
-  opaque sealed<1..255>;
+  opaque sealed<1..8192>;
 } DeviceTagV1;
 
 struct {
   opaque slot[32];
-  opaque signature<1..255>;
+  opaque signature<1..8192>;
 } DeviceTagContentV1;
 
 struct {
@@ -64,9 +64,11 @@ sealed = ChaCha20-Poly1305.encrypt(leaf_tag_key, nonce, DeviceTagContentV1, aad 
   group's ciphersuite. Its `slot` and `leaf_signature_key` are the same values as above. The public key is the device's
   `tag_signature_key` in the roster.
 
-Under ciphersuite `0x0001` a `DeviceTagContentV1` is 98 bytes: the slot, a 2-byte length prefix and a 64-byte Ed25519
-signature. Sealing adds a 16-byte authentication tag, so a `DeviceTagV1` is 128 bytes: the nonce, a 2-byte length
-prefix and 114 sealed bytes.
+Under ciphersuite `0x0001` (`Ed25519`) a `DeviceTagContentV1` is 98 bytes: the slot, a 2-byte length prefix and a 64-byte
+signature; sealing adds a 16-byte authentication tag, so a `DeviceTagV1` is 128 bytes: the nonce, a 2-byte length
+prefix and 114 sealed bytes. Under post-quantum signature schemes, `sealed<1..8192>` and `signature<1..8192>`
+accommodate larger signatures (`2,420`-byte `ML-DSA-44` gives `2,454`-byte `DeviceTagContentV1`, `2,470`-byte `sealed`,
+`2,484`-byte `DeviceTagV1`; `4,627`-byte `ML-DSA-87` gives `4,691`-byte `DeviceTagV1`).
 
 ## Producing tags
 
@@ -148,24 +150,24 @@ approving device is in; that flow defines the selected-parent presence recheck a
 
 ## Validity
 
-A device tag never makes a KeyPackage, LeafNode, proposal, Commit or Welcome invalid, and a receiver checks nothing
-about the entry. Most members cannot open a tag, so a rule that rejected one would split the members who can from
-those who cannot. To a device that can read tags, an entry that does not decode, open or verify is the same as no tag.
-The only rule a receiver enforces is the one on required lists in "Registry", which is about the GroupContext, not
-about any tag.
+Most members cannot open a device tag. Its presence, location or contents MUST NOT by themselves make a
+KeyPackage, LeafNode, proposal, Commit or Welcome invalid. A device that can read tags treats a tag that
+does not decode, open or verify as absent. The required-list prohibition in "Registry" still applies.
 
 ## Lifecycle
 
-The entry belongs to its LeafNode. It changes only when the device creates a new or replacement LeafNode, and it MUST
-NOT be created, replaced or removed with `AppDataUpdate` ([README.md](./README.md), "Placement").
+Only the device creating a new or replacement LeafNode can change its tag. Producers MUST NOT issue an
+`AppDataUpdate` for `0x800f`. Receivers apply the [opaque rule](./README.md#opaque-groupcontext-updates),
+including authorization and removal checks, to updates under this id. They affect only GroupContext bytes.
 
 ## Security considerations
 
 - Members outside the account see a tag as bytes that differ with every KeyPackage and reveal nothing without
   `leaf_tag_key`. The entry's presence is not hidden: it shows other members, and anyone who fetches the account's
-  KeyPackages, that the account has linked devices. The account's KeyPackage publications already show that, one slot
-  per device ([../foundation/key-packages.md](../foundation/key-packages.md)). A KeyPackage used in several groups,
-  such as a last-resort one, shows the same tag in each, as it already shows the same leaf signature key.
+  KeyPackages, that the account has linked devices. The account's KeyPackage publications already show that, one primary
+  slot (plus derived ciphersuite slots) per device ([../foundation/key-packages.md](../foundation/key-packages.md)). A
+  KeyPackage used in several groups, such as a last-resort one, shows the same tag in each, as it already shows the same
+  leaf signature key.
 - A tag is bound to its leaf's signature key both as `aad` and inside the signature. Copying a tag from a published
   KeyPackage into another leaf gives a leaf whose tag does not open, so that leaf is unclaimed.
 - Holding the account's signing key gives neither `leaf_tag_key` nor any device's tag signature key, so a leaf added
@@ -195,7 +197,7 @@ The `DeviceTagContentV1`, 98 bytes:
 
 ```text
 1111111111111111111111111111111111111111111111111111111111111111 slot
-4040                                                             signature<1..255>, 64 bytes
+4040                                                             signature<1..8192>, 64 bytes
 601cd5e2a4fc4fc0871cac3ce66a8f2376b199110700f92abb693460bb282849
 695ff8afe6da3432ca7a60a1b409195e9cac96b3ed1ff25a31ab138f8c455e01
 ```
@@ -204,7 +206,7 @@ The `DeviceTagV1`, 128 bytes, whose `sealed` ends with the 16-byte authenticatio
 
 ```text
 777777777777777777777777                                         nonce
-4072                                                             sealed<1..255>, 114 bytes
+4072                                                             sealed<1..8192>, 114 bytes
 711af2f06f38f0f04032cfdf0f23a8ea57773ecac4fde7f4b8e7d4789c38ba13
 4a727afee6b3858640acf81557466cdb6abd9251bafa8de2c6cb69d4e15993fe
 39ed1ca968e78f4b4e804bf74ed76d782a2ba3d3a3ac51afda04f00318e3a2a5
@@ -213,4 +215,7 @@ The `DeviceTagV1`, 128 bytes, whose `sealed` ends with the 16-byte authenticatio
 
 ## Migration
 
-This is the first version. A breaking change gets a new component id and document.
+This component remains a draft under `0x800f`. Widening `sealed` and `signature` from `255` to `8,192` bytes over QUIC
+variable-length integers preserves byte-identical wire encodings for all tags up to `255` bytes (including all `0x0001`
+tags). Mixed-revision `> 255`-byte tags against legacy `255`-byte draft decoders are not supported. Once this component
+is adopted, a breaking change gets a new component id and document.

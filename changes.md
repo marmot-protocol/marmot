@@ -13,7 +13,7 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
-## 2026-12-04: KeyPackage publications at most 300 seconds ahead of the device's clock
+## 2026-12-23: KeyPackage publications at most 300 seconds ahead of the device's clock
 
 Pull request: [marmot#541](https://github.com/marmot-protocol/marmot/pull/541), for [marmot#473](https://github.com/marmot-protocol/marmot/issues/473).
 Changes [foundation/key-packages.md](./foundation/key-packages.md#refreshing-a-slot) and
@@ -24,9 +24,441 @@ Changes [foundation/key-packages.md](./foundation/key-packages.md#refreshing-a-s
 - A device can outrank a publication in its own slot that it did not make only when that publication is dated less
   than 300 seconds ahead of the device's clock. One dated 300 seconds or more ahead cannot be outranked; the device
   may still ask the transport to delete it by its identifier.
-- The device that decided a sibling's removal stamps the deletion of that sibling's slot 300 seconds ahead of its
-  clock. Before, how much that deletion covered depended on the client. A publication dated after the deletion, such
+- The device that decided a sibling's removal stamps the deletion of each of that sibling's slots 300 seconds ahead
+  of its clock. Before, how much those deletions covered depended on the client. A publication dated after them, such
   as one the removed device made with a clock running more than 300 seconds ahead, is still not covered.
+
+## 2026-12-15: Group- and member-salted push token fingerprints
+
+Pull request: [marmot#569](https://github.com/marmot-protocol/marmot/pull/569). Changes
+[push notifications](./features/push-notifications.md#token-fingerprint) and
+[T10](./security-considerations.md#t10-notification-service-and-platform-trust).
+
+Do:
+
+- Derive `token_fingerprint` per `(group_id, member_id)` as
+  `sha256:` plus the first 24 lowercase hex characters of
+  `SHA-256("marmot-push-token-fingerprint-v1" || group_id<1..255> || member_id[32] || platform_byte[1] || device_token<1..1021>)`
+  instead of unsalted `SHA-256(platform_byte || device_token)`.
+- Keep the existing `sha256:<24 lowercase hex characters>` wire format and recipient validation rules unchanged so
+  upgraded and legacy producers interoperate seamlessly; re-share active registrations into existing groups on upgrade
+  with an `owner_ts` strictly greater than the previously published stamp (or retry once local clock catches up if a
+  prior stamp lies beyond the recipient future-skew bound) so peers replace older unsalted fingerprints.
+- When emitting a kind `449` removal, use the group-scoped `token_fingerprint` rather than an unsalted hash of the
+  platform token.
+
+## 2026-12-13: Post-quantum first links for upgraded devices
+
+Pull request: [marmot#565](https://github.com/marmot-protocol/marmot/pull/565)
+(part of [#562](https://github.com/marmot-protocol/marmot/issues/562)). Changes
+[device groups](./features/device-group.md#link-profile), [pairing](./features/device-pairing.md#session-rules),
+[roster entries](./app-components/device-roster-v1.md), [group creation](./protocol-core/group-setup.md),
+[the MLS profile](./foundation/mls-protocol.md#ciphersuite-profile) and [SC-049](./security-considerations.md#sc-049).
+
+Devices supporting `0x0020` must request and found on that suite without classical fallback. Require
+`0x8011`, `0x800d` and `0x800e` for PQ links. Check the profile before approval and during tentative join.
+Check both the requested and primary slots for duplicates and rejections before answering, confirming
+and committing. Use the primary roster slot and add the exact confirmed package. Existing
+device groups keep their suite. A device supporting `0x0020` cannot link into a classical device group.
+An older PQ device group missing `0x8011` or `0x800d` must activate it before admitting another link.
+Ordinary chat creation and stored group validation are unchanged.
+
+## 2026-12-13: Account proof validation in mixed groups
+
+Pull request: [marmot#564](https://github.com/marmot-protocol/marmot/pull/564)
+(part of [#562](https://github.com/marmot-protocol/marmot/issues/562)). Changes
+[component validation](./app-components/README.md#which-rules-apply),
+[v2 placement](./app-components/account-identity-proof-v2.md#validation),
+[v3 proofs](./app-components/account-identity-proof-v3.md#deterministic-mls-validation),
+[KeyPackage selection](./foundation/key-packages.md#selection-and-lifecycle),
+[joining](./protocol-core/joining.md#receiving-flow) and [SC-088](./security-considerations.md#sc-088).
+
+Exclude candidates with outer `0x8009` data or invalid advertised or supplied v3 proofs. On an Add, ignore
+outer `0x8009` data only while v2 alone is required. Reject it when v3 is required, including at activation.
+Verify v2 on every KeyPackage. In the tree, check v2 wherever required or carried, including at join and
+on reopen. The leaf source alone does not require v2. Keep rejecting `0x8009` in GroupInfo.
+While only v2 is required, preserve optional v3 entries and accept authorized opaque updates. Treat an
+invalid optional proof as missing for pins and seed transfer. Preserve existing pins across Commits.
+Leave join keys untouched during a pin hold.
+Remove stray GroupContext data for v3 at activation and verify all resulting leaves. Upgrade clients using
+the earlier v3 draft together, since they can reject Commits that v2-only peers accept.
+
+## 2026-12-12: Shared validation of optional component data
+
+Pull request: [marmot#563](https://github.com/marmot-protocol/marmot/pull/563)
+(part of [#562](https://github.com/marmot-protocol/marmot/issues/562)). Changes
+[component validation](./app-components/README.md#unknown-data), [MLS profile](./foundation/mls-protocol.md#commit-attached-data-authenticated-data-and-exporters),
+[account devices](./app-components/account-devices-v1.md), [roster](./app-components/device-roster-v1.md),
+[device tags](./app-components/device-tag-v1.md), [leaf instances](./app-components/leaf-instance-v1.md),
+[Welcome wrap keys](./app-components/nostr-welcome-wrap-key-v1.md) and [SC-054](./security-considerations.md#sc-054).
+
+Use the same per-id rules on receipt, replay and reopen. Preserve opaque data and apply authorized whole-entry
+updates even for unfamiliar ids. Keep existing component checks and verify data before use. In particular,
+continue to exclude invalid wrap keys from local selection without rejecting an otherwise valid Add.
+Accept authorized opaque updates under `0x8014`. Reject removal of an absent entry and dictionary changes via
+GroupContextExtensions where AppDataUpdate is required. Check unchanged leaves at activation. Reject AppEphemeral
+and GroupContext SafeAAD in this profile. Treat LeafNode SafeAAD advertisements as opaque for membership.
+Preserve unnegotiated media-type data without changing message framing.
+
+## 2026-12-11: ReInit abandonment deadline with refreshed offers
+
+Pull request: [marmot#559](https://github.com/marmot-protocol/marmot/pull/559)
+([#552](https://github.com/marmot-protocol/marmot/issues/552), part of
+[#413](https://github.com/marmot-protocol/marmot/issues/413)). Changes
+[protocol-core/reinit.md](./protocol-core/reinit.md#predecessor-psk-abandonment-deadline).
+
+Do:
+
+- As a non-creator member, compute the abandonment deadline from the latest `not_after` among your retained offers that
+  the settled `ReInit` could have selected: the new ciphersuite, bound to your own leaf and leaf key in `old_leaf_keys`,
+  and satisfying the new group's required capabilities and components. Do not end the wait when an earlier offer
+  expires while a later one is still valid.
+- The creator still uses its earliest staged offer, and the 84-day bound and explicit dismissal are unchanged.
+
+## 2026-12-11: Device groups take the confirmed KeyPackage's ciphersuite in core creation
+
+Pull request: [marmot#558](https://github.com/marmot-protocol/marmot/pull/558) (fixes
+[#547](https://github.com/marmot-protocol/marmot/issues/547), part of
+[#413](https://github.com/marmot-protocol/marmot/issues/413)). Changes
+[protocol-core/group-setup.md](./protocol-core/group-setup.md#creation-flow) and
+[security-considerations.md](./security-considerations.md#assumptions) (assumptions,
+[SC-047](./security-considerations.md#sc-047) and [SC-049](./security-considerations.md#sc-049)).
+
+Do:
+
+- Found a device group under the ciphersuite of the KeyPackage its link confirmed, as
+  [features/device-group.md](./features/device-group.md#creating-the-device-group) already required: `0x0001` for a
+  classical KeyPackage, a supported post-quantum suite for a post-quantum one. The core creation rule no longer pins
+  device groups to `0x0001`.
+- Keep refusing a link whose KeyPackage uses a ciphersuite you do not support, or one that does not match the
+  ciphersuite of the device group you already trust.
+
+## 2026-12-11: Account seed transfer follow-ups
+
+Pull request: [marmot#557](https://github.com/marmot-protocol/marmot/pull/557) (part of
+[#413](https://github.com/marmot-protocol/marmot/issues/413)). Changes
+[features/device-group.md](./features/device-group.md#surfaces) and
+[app-components/account-identity-proof-v3.md](./app-components/account-identity-proof-v3.md#account-seed-transfer-kind-478).
+
+Do:
+
+- Treat adoption of a received seed as state: a proof, KeyPackage or leaf under a key other than the one your seed
+  derives is stale, so finish replacing or refreshing it after a restart, without needing the seed again. A seed you
+  hold but do not yet sign with is adopted, not ignored.
+- After losing the seed, refresh your leaves under the new key; your new device-group leaf is what prompts the device
+  that linked you to send the account's seed again.
+- Expect a sibling to use a private KeyPackage you issued under the previous key; refresh your leaf in that chat.
+- Expect more than one account key when a linking device leaves before the device it linked has its key.
+
+## 2026-12-11: Account post-quantum seed transfer (kind `478`)
+
+Pull request: [marmot#556](https://github.com/marmot-protocol/marmot/pull/556) (part of
+[#413](https://github.com/marmot-protocol/marmot/issues/413)). Changes
+[foundation/registries.md](./foundation/registries.md#nostr-event-kinds-used-by-marmot),
+[features/device-group.md](./features/device-group.md#surfaces) and
+[app-components/account-identity-proof-v3.md](./app-components/account-identity-proof-v3.md#account-seed-transfer-kind-478).
+
+Do:
+
+- Give an account one `ML-DSA-44` keypair: send its 32-byte seed as kind `478` (`v`, `to`, `seed`) to each device you
+  linked whose device-group leaf carries a different `0x8011` key, only in a device group on a post-quantum ciphersuite
+  (such as `0x0020`), never over a classical-only channel. Repeat with backoff until that leaf matches.
+- Accept kind `478` only from the device that linked you, only when the seed derives that device's leaf `pq_pubkey`.
+  The linking device's key wins: replace your own seed, re-sign `0x8011` proofs, replace published KeyPackages, stop
+  counting private KeyPackages issued under the old key, and refresh your leaves. The founder accepts none.
+- As a newly linked device, hold back private KeyPackages for up to an hour after `linked_at` while your linking
+  device's key differs from yours.
+- Keep the seed out of backups. A device that loses it gets it again from its linking device; otherwise the account's
+  key changes and pinning peers confirm it.
+
+## 2026-12-09: Post-quantum Welcome outer envelopes via NIP-59 `kind 442` (`0x8014`)
+
+Pull request: [marmot#553](https://github.com/marmot-protocol/marmot/pull/553) ([#539](https://github.com/marmot-protocol/marmot/issues/539), part of
+[#413](https://github.com/marmot-protocol/marmot/issues/413)). Adds
+[app-components/nostr-welcome-wrap-key-v1.md](./app-components/nostr-welcome-wrap-key-v1.md). Changes
+[transports/nostr.md](./transports/nostr.md#post-quantum-welcome-outer-envelope),
+[foundation/registries.md](./foundation/registries.md#app-component-ids),
+[features/ratchet-tree-reference.md](./features/ratchet-tree-reference.md),
+[features/group-reinit.md](./features/group-reinit.md#delivery-and-post-join-continuity),
+[features/device-group.md](./features/device-group.md#upgrading-a-chat-group-with-linked-siblings-reinit), and
+[security-considerations.md](./security-considerations.md#sc-047).
+
+Do:
+
+- Register optional never-required `KeyPackage` component `0x8014` (`marmot.transport.nostr.welcome-wrap-key.v1`, valid
+  only in `KeyPackage.extensions[app_data_dictionary]`, listed in `LeafNode.app_components` on `kind 30443` and
+  `kind 463` KeyPackages, omitted from `kind 460` private sibling KeyPackages) carrying a fresh per-KeyPackage CSPRNG
+  `MLKEM768-X25519` (`0x647a`, `draft-ietf-hpke-pq`, `1,216`-byte) wrap public key (`1,220` bytes canonical) rather
+  than reusing `init_key` (so `0x0001` Welcomes are also protected and `init_key` stays encapsulated in MLS), with zero
+  external Nostr key discovery (`kind 10203` not used), `kind 463` offer regeneration on `0x8014` upgrade, and deletion
+  bounds for `wrap_sk` matching `init_key` (including FIPS 203 `< 3329` and low-order X25519 rejection).
+- Register unsigned Nostr rumor kind `442` (`MarmotPqWelcomeV1`) carried inside standard NIP-59 gift wraps (`kind 1059`
+  with ephemeral key `E1` -> `kind 13` seal with distinct ephemeral key `E2`, keeping standard `0x02` NIP-44 v2 framing,
+  `kind 10050` relay admission, NIP-42 AUTH, unmodified NIP-17 client compatibility, and zero remote-signer calls on
+  send). Require `kind 442.tags = []` and randomized `kind 442.created_at`.
+- Specify `MarmotPqWelcomeV1` (`0x01 || u16_be(kem_id) || enc || HPKE_Seal` under RFC 9180 HPKE Base Mode with
+  `HKDF-SHA384` / `ChaCha20Poly1305`, `120`-byte `hpke_info` binding `delivery_kind`, `recipient_secp_pk`,
+  `SHA-256(wrap_pk)`, and `SHA-256(key_package_ref)`, empty `aad = ""`) over `padded_len`-bucketed
+  `MarmotPqWelcomePayloadV1` (`mls_welcome` and `RatchetTreeReferenceV1` when `has_ratchet_tree == 1`; wire-size
+  accounting in [transports/nostr.md](./transports/nostr.md#wire-size-accounting)); omit `relays` tags (canonical group
+  relays read solely from MLS-encrypted `GroupInfo` `0x8004`) and defer pre-Blossom outer inviter visibility to a future
+  envelope version; enforce a dedicated per-account and per-KeyPackage held-delivery sub-bound for identity-free
+  `kind 442` external ratchet-tree deliveries so they cannot evict sender-identified deliveries.
+- Enforce fail-closed anti-downgrade: senders MUST NOT silently fall back to legacy classical `kind 444` when a
+  KeyPackage carries malformed/unsupported `0x8014` data or advertises `0x8014` without an entry (rejecting `kind 30443`
+  candidates, and holding or aborting Phase-1 `ReInit` rather than omitting any surviving leaf); under the per-slot
+  newest-event rule, senders MAY query multiple `kind 10002` write relays and MUST NOT select older pre-`0x8014`
+  candidates in the same slot when a newer valid `0x8014` candidate is observed; support transitional mixed-device
+  `kind 444` acceptance alongside an opt-in strict PQ-only receiver policy.
+
+## 2026-12-09: Hybrid post-quantum account identity proof v3 (`0x8011`)
+
+Pull request: [marmot#554](https://github.com/marmot-protocol/marmot/pull/554) ([#538](https://github.com/marmot-protocol/marmot/issues/538), part of
+[#413](https://github.com/marmot-protocol/marmot/issues/413)). Adds
+[app-components/account-identity-proof-v3.md](./app-components/account-identity-proof-v3.md). Changes
+[app-components/account-identity-proof-v2.md](./app-components/account-identity-proof-v2.md),
+[app-components/group-reinit-v1.md](./app-components/group-reinit-v1.md),
+[foundation/identity.md](./foundation/identity.md#account-identity-proof),
+[foundation/registries.md](./foundation/registries.md),
+[foundation/key-packages.md](./foundation/key-packages.md),
+[foundation/mls-protocol.md](./foundation/mls-protocol.md),
+[protocol-core/group-setup.md](./protocol-core/group-setup.md),
+[protocol-core/reinit.md](./protocol-core/reinit.md),
+[features/group-reinit.md](./features/group-reinit.md),
+[transports/nostr.md](./transports/nostr.md#keypackage-publication), and
+[security-considerations.md](./security-considerations.md#sc-088).
+
+Do:
+
+- Register draft LeafNode component `0x8011` (`marmot.member.account-identity-proof.v3`) and local-only signing event
+  kind `490` using a fixed `3,836`-byte payload (`104`-byte `MarmotAuthorizationProof` + `1,312`-byte FIPS 204
+  `ML-DSA-44` public key + `2,420`-byte Pure `ML-DSA-44` signature over `AccountIdentityProofV3TBS`).
+- Keep `0x8009` on every KeyPackage with `v3`-capable clients adding `0x8011`, allow replacement leaves in `{0x8011}`-only
+  groups to omit `0x8009` data while continuing to advertise `0x8009` support, scope `v2` / `ReInit` `0x8009` leaf
+  checks cleanly so `{0x8011}`-only groups do not fail `0x8009` validation, validate staged `ReInit` offers against
+  `ReInit.extensions` and regenerate retained offers when required or advertised proof components advance, forbid
+  deriving `ML-DSA-44` keys from raw `nsec`, and encourage linked devices to share one account-level `ML-DSA-44`
+  keypair.
+- Require at least one of `{0x8009, 0x8011}` in every group's `GroupContext` (`{0x8011}` without `0x8009` when the creator
+  and all initial invitees advertise and carry `0x8011`), check `marmot-push-v2` readiness or warn before requiring
+  `0x8011` in push-enabled groups, enforce `0x8011` anti-downgrade across epochs and `ReInit`, and update `kind 30443`
+  `app_components` tag guidance for `0x8011`.
+- Enforce pre-compromise peer pinning (`account_identity -> pq_pubkey`) at KeyPackage selection and across every leaf in
+  incoming external Welcome ratchet trees (rejecting or holding both mismatched PQ keys and `0x8009`-only downgrades
+  for out-of-band confirmation) while keeping MLS Commit validation deterministic over MLS bytes and surfacing
+  high-severity key-substitution / PQ-downgrade alerts on conflicting leaves, newly added `0x8009`-only leaves for a
+  pinned account, or replacements dropping `0x8011`.
+
+## 2026-12-09: Push Notifications v2 (marmot-push-v2) with hybrid KEM, MLS leaf proofs, and leaf-instance binding (draft)
+
+Pull request: [marmot#555](https://github.com/marmot-protocol/marmot/pull/555)
+([#540](https://github.com/marmot-protocol/marmot/issues/540), related
+[#460](https://github.com/marmot-protocol/marmot/issues/460), part of
+[#413](https://github.com/marmot-protocol/marmot/issues/413)). Adds
+[app-components/leaf-instance-v1.md](./app-components/leaf-instance-v1.md). Changes
+[features/push-notifications.md](./features/push-notifications.md),
+[foundation/registries.md](./foundation/registries.md), and
+[security-considerations.md](./security-considerations.md#sc-085).
+
+Do:
+
+- Register optional never-required `LeafNode` component `0x8013` (`marmot.member.leaf-instance.v1`) and capability
+  extension marker `0xf2e3` (`marmot.feature.push_notifications.v2`), advertising `0xf2e3` in
+  `LeafNode.capabilities.extensions` and `0x8013` in `LeafNode` `app_components` support lists without requiring either
+  in `GroupContext`.
+- Generate a fresh non-zero 32-byte `instance_id` in `LeafNode[0x8013]` on group founding (or post-join self-update
+  after `Welcome` / existing-leaf upgrade), omit `0x8013` from all `KeyPackage`s, preserve `instance_id` across
+  ordinary `Update`/`UpdatePath` commits, and never reuse it across groups, `ReInit`, or removal/re-addition.
+- Upgrade inner token encryption in `marmot-push-v2` to `2,170`-byte `EncryptedTokenV2` using RFC 9180 HPKE Base Mode
+  with `MLKEM768-X25519` (`0x647a`) / `HKDF-SHA384` (`0x0002`) / `ChaCha20Poly1305` (`0x0003`) to an authenticated
+  server KEM key (`server_key_id[8]`, 62-byte `info`), and process `["v", "marmot-push-v2"]` kind `446` triggers in
+  `1..32` `2,170`-byte chunks (`2,170..69,440` decoded bytes, at least one CSPRNG padding chunk, `(v, SHA-256)` dedup).
+- Replace classical `kind 451` owner proofs in `marmot-push-v2` with RFC 9420 `SignWithLabel` (`"MarmotPushRecordV2"`)
+  under the current leaf's MLS `signature_key` over canonical `PushSignedRecordV2` (binding `leaf_instance_id` and
+  allowing 32-byte PQ account identities under `0x8011` `#538` without a secp256k1 point check), key v2 state by
+  `(member_id_hex, leaf_index, leaf_instance_id_hex, leaf_sig_key_hash_hex, platform, server_pubkey_hex)`, verify entries
+  against the current canonical ratchet tree (including `L.signature_key` and `LeafNode[0x8013]`), retain departed v2
+  bindings inactive within the rollback horizon before deletion, and revalidate canonical eligibility before trigger
+  selection.
+- Enforce strict v2-only anti-downgrade (reject `marmot-push-v1` and emit only v2 in `0x8011` or PQ-only groups), apply
+  uniform coexistence in other groups (fall back to v1 when a leaf lacks `0xf2e3`, lacks `LeafNode[0x8013]`, or uses a
+  v1-only server; retire own v1 via `kind 449` once all leaves advertise `0xf2e3` and own v2 is published for that server),
+  prefer eligible v2 over v1 per `(member_id, leaf_index, platform, server_pubkey)` without mixing v1 and v2 chunks in one
+  kind `446` trigger, and keep `marmot-push-v1` current-leaf validation hardened where v1 remains active.
+
+## 2026-12-06: Existing group ciphersuite upgrades via ReInit and resumption PSK
+
+Pull request: [marmot#546](https://github.com/marmot-protocol/marmot/pull/546) ([#537](https://github.com/marmot-protocol/marmot/issues/537), part of
+[#413](https://github.com/marmot-protocol/marmot/issues/413)). Changes
+[foundation/errors.md](./foundation/errors.md#named-welcome-outcomes),
+[foundation/conformance.md](./foundation/conformance.md),
+[foundation/mls-protocol.md](./foundation/mls-protocol.md#ciphersuite-profile),
+[foundation/registries.md](./foundation/registries.md),
+[protocol-core/reinit.md](./protocol-core/reinit.md),
+[protocol-core/group-state.md](./protocol-core/group-state.md),
+[protocol-core/convergence.md](./protocol-core/convergence.md),
+[protocol-core/durability.md](./protocol-core/durability.md),
+[protocol-core/group-messaging.md](./protocol-core/group-messaging.md),
+[protocol-core/joining.md](./protocol-core/joining.md),
+[app-components/README.md](./app-components/README.md),
+[app-components/group-reinit-v1.md](./app-components/group-reinit-v1.md),
+[app-components/admin-policy-v1.md](./app-components/admin-policy-v1.md#admin-gated-actions),
+[app-components/nostr-routing-v1.md](./app-components/nostr-routing-v1.md#reinitialization),
+[transports/nostr.md](./transports/nostr.md#welcome-delivery),
+[features/README.md](./features/README.md),
+[features/group-reinit.md](./features/group-reinit.md),
+[features/device-group.md](./features/device-group.md#upgrading-a-chat-group-with-linked-siblings-reinit),
+[features/account-sync.md](./features/account-sync.md#continuity-across-reinit),
+[features/push-notifications.md](./features/push-notifications.md#reinitialization),
+[features/content-moderation.md](./features/content-moderation.md#continuity-across-reinit),
+[layout.md](./layout.md), and
+[security-considerations.md](./security-considerations.md#sc-087).
+Specifies two-phase RFC 9420 §11.2 `ReInit` upgrades for existing non-device groups (`G_old` mandatory bounded
+convergence into terminal `Reinitialized` with durable `ReInitInfo` — matching `Disbanded` finality — followed by sole
+`primary_creator` construction of `G_new` Epoch 1 bound to `GroupContext` `0x8010` and the `resumption` PSK; device
+groups upgrade via reset and relinking), using uniform in-group per-leaf single-use `KeyPackage` collection
+(`kind 462` / `kind 463` for all non-creator surviving leaves including own-account linked siblings, with minimum 7-day
+remaining offer lifetime at Commit time and fail-closed Phase-2 lapse checks, durable `(leaf_index,
+incarnation_start_epoch)` bounds initialized on join and cleared on removal, `LeafNode[0x8010]` `ReInitLeafProofV1`
+signed under current `pk_old` for exact 1-to-1 `old_leaf_keys` bijection and stripped in Epoch `>= 2`, Phase-2 selection,
+and `kind 444` `i`-tag delivery with mandatory reuse of existing valid `KeyPackage`s on distinct `request_id`s),
+`0x800d`-style readiness reporting and randomized-delay automatic vs. manual initiation, `0x8004` routing rotation,
+continuity rules for account sync, push notifications, and moderation, durability and conformance restart boundaries,
+bounded Epoch-1 `ReInit` `Welcome` deferral (`GroupInfo.signer` pinned to creator) with rejection of all-epoch
+(`Epoch >= 1`) external non-`ReInit` `new_group_id` collisions while `ReInitInfo` awaits Epoch 1 (preserving ordinary
+explicit-consent recovery joins on `Stable`, `Unrecoverable`, or dismissed/post-abandonment `G_old`), immediate atomic
+erasure of `resumption_psk_secret` and unused `G_old` `kind 463` offer private keys on `G_new` install (transferring
+consumed leaf keys into `G_new`), and an abandonment deadline.
+
+## 2026-12-06: Widened device-group bounds and Recovery Key v2
+
+Pull request: [marmot#545](https://github.com/marmot-protocol/marmot/pull/545) (for [#536](https://github.com/marmot-protocol/marmot/issues/536), part of [#413](https://github.com/marmot-protocol/marmot/issues/413)).
+Changes [foundation/identity.md](./foundation/identity.md#delivery-addressing-is-separate),
+[transports/nostr.md](./transports/nostr.md#backup-pointer),
+[app-components/device-roster-v1.md](./app-components/device-roster-v1.md),
+[app-components/device-tag-v1.md](./app-components/device-tag-v1.md),
+[features/device-pairing.md](./features/device-pairing.md),
+[features/device-group.md](./features/device-group.md),
+[features/account-sync.md](./features/account-sync.md), and
+[security-considerations.md](./security-considerations.md#sc-021).
+
+Do:
+
+- Widen draft `marmot.account.device-roster.v1` (`0x800e`) `TagSignatureKeyV1` and `ReservedKeyV1` and draft
+  `marmot.member.device-tag.v1` (`0x800f`) `sealed` / `signature` bounds from `255` to `8,192` bytes over existing QUIC
+  varints (keeping all `<= 255`-byte `0x0001` wire encodings unchanged).
+- Widen `device-pairing` `Confirm.signature_key` max to `4,096` bytes and pairing JSON message ceiling to `10,240` bytes
+  (`10 KiB`) while preserving existing `0x0001` framing.
+- Allow founding new device groups under the confirmed KeyPackage's ciphersuite (requiring local support in `Before
+  answering`).
+- Document `MLKEM768-X25519` (`0x647a`) inline `kind 473` history-delivery `sealed` size (`1,204` bytes) and `22 KiB`
+  (`22,528`-byte) plaintext ceiling, and specify **Recovery Key v2** (`24` BIP-39 words / `256`-bit entropy, `HKDF-SHA384`,
+  explicit HPKE `(kem_id, kdf_id, aead_id)` defaulting to `0x647a` / `0x0002` / `0x0003`, `draft-ietf-hpke-pq` labeled
+  `DeriveKeyPair`, `Head` / pointer `"v": 2`) for new backups while retaining v1 for legacy restore and unreplaced v1
+  keys.
+
+## 2026-12-06: Multi-suite KeyPackage slots, deterministic secondary slot pairing, and kind 459 v2
+
+Pull request: [marmot#544](https://github.com/marmot-protocol/marmot/pull/544) (for [#535](https://github.com/marmot-protocol/marmot/issues/535), part of [#413](https://github.com/marmot-protocol/marmot/issues/413)).
+Changes [foundation/key-packages.md](./foundation/key-packages.md#devices-and-publication-slots),
+[transports/nostr.md](./transports/nostr.md#keypackage-publication),
+[features/device-group.md](./features/device-group.md),
+[app-components/account-identity-proof-v2.md](./app-components/account-identity-proof-v2.md),
+[app-components/device-tag-v1.md](./app-components/device-tag-v1.md#security-considerations),
+[mip-coverage.md](./mip-coverage.md), and
+[security-considerations.md](./security-considerations.md#sc-041) ([SC-056](./security-considerations.md#sc-056)).
+
+Do:
+
+- Keep one random primary publication slot `d_primary` (`0x0001` during transition) as the device's stable `SlotId`,
+  publish each additional supported ciphersuite `cs != 0x0001` into deterministic
+  `derive_suite_slot(d_primary, cs) = SHA-256("marmot-kp-slot-suite" || d_primary || u16_be(cs))`, and advertise those
+  additional suites in the `d_primary` KeyPackage's `LeafNode.capabilities.ciphersuites`.
+- Require a linked device in a device group to hold a committed self-update whose device-group LeafNode advertises `cs`
+  in `capabilities.ciphersuites` before first publishing into `derive_suite_slot(d_primary, cs)` (holding back secondary
+  publication if the device group cannot commit, so upgraded siblings do not trigger false "New sign-in" prompts).
+- Deduplicate multi-suite logical devices during inviter discovery and group creation (pairing derived secondary slots
+  to `d_primary` only when `d_p`'s KeyPackage `LeafNode.capabilities.ciphersuites` lists `cs`, evaluating freshness per
+  candidate, considering linked siblings' device-group capabilities when creating a chat, and never adding two leaves
+  for one device in the same Commit).
+- Delete both `d_primary` and derived secondary slots with `kind 5` on sign-out or sibling removal (and delete
+  `derive_suite_slot(d_primary, cs)` when intentionally dropping support for `cs != 0x0001`); treat a `kind 5`
+  deletion covering `d_p` as also covering its derived secondary slots `derive_suite_slot(d_p, cs)`, and republish
+  active derived secondary slots after recovering `d_primary` from a whole-slot deletion.
+- Accept variable `Nh`-byte `KeyPackageRef` values (`32` bytes / `64` hex chars for `SHA-256`; `48` bytes / `96` hex chars
+  for `SHA-384`), including in Nostr `kind 30443` `i` tags.
+- Recognize derived secondary slots of known roster siblings (when their device-group leaf advertises `cs`), own
+  supported or device-made suites, rejected slots, and paired discovered primary slots before applying freshness in
+  device-group sign-in checks, while warning on unauthorized publications across all `derive_suite_slot(d_primary, cs)`.
+- Track private KeyPackage stock per `(sibling, ciphersuite)` (`0x0001` plus mutually supported suites), add `kind 459`
+  v2 (`"ciphersuite"` field; v1 remains valid for `0x0001`), and cap `kind 460` (`PrivateKeyPackageHandOffV1`) sender
+  batches at `28 KiB` (`28,672` bytes) raw so larger post-quantum packages fit comfortably inside `64 KiB` conservative
+  relays as well as `2 MiB` group relays.
+- Accept variable-length `mls_signature_key` in `marmot.member.account-identity-proof.v2` (`0x8009`) and permit
+  independent proof reuse per `(account, ciphersuite, mls_signature_key)`.
+
+## 2026-12-06: Welcomes can carry the ratchet tree by reference (exporter-keyed, including sibling Welcomes)
+
+Pull request: [marmot#543](https://github.com/marmot-protocol/marmot/pull/543) (for [#534](https://github.com/marmot-protocol/marmot/issues/534), part of [#413](https://github.com/marmot-protocol/marmot/issues/413)).
+Adds [features/ratchet-tree-reference.md](./features/ratchet-tree-reference.md). Changes
+[protocol-core/joining.md](./protocol-core/joining.md#ratchet-tree-source),
+[protocol-core/group-setup.md](./protocol-core/group-setup.md),
+[transports/nostr.md](./transports/nostr.md#welcome-delivery),
+[features/device-group.md](./features/device-group.md#sibling-welcomes),
+[foundation/key-packages.md](./foundation/key-packages.md#capability-advertising),
+[foundation/registries.md](./foundation/registries.md#exporter-labels), and
+[security-considerations.md](./security-considerations.md#t8-external-media-shared-credentials-and-deletion-limits).
+
+Do:
+
+- Welcome deliveries take the group's ratchet tree from exactly one source: inline in GroupInfo (`ratchet_tree`
+  extension), or a ratchet tree reference carried by the delivery (kind `444` `ratchet_tree` tag or `SiblingWelcomeV4`).
+  Joiners reject a delivery with both sources or neither.
+- Inviters may use a reference only when every KeyPackage added by the Commit (external and sibling) advertises
+  capability marker `0xf2e1` (`marmot.feature.ratchet_tree_reference.v1`), and should use a reference on Nostr when an
+  inline Welcome event (`kind 1059` or device-group `kind 445` carrying `kind 461`) would exceed `64 KiB` (`65,536`
+  bytes) or a target relay's smaller limit.
+- Deriving the blob encryption key inside MLS via `MLS-Exporter("marmot", "ratchet-tree-v1", 32)` on the target group's
+  resulting epoch keeps all key material out of outer classical delivery tags (`ratchet_tree` carries version `1`,
+  `blob_sha256`, `blob_size`, `available_until`, and 1–4 `locators`). Joiners run a non-consuming inspection of the
+  Welcome first to check group id, `GroupInfo` extension absence, and `tree_key` before fetching any blob.
+- A refusal that depends on anything beyond the Welcome message itself rejects only that delivery, not another delivery
+  of the same Welcome bytes (for inline Welcomes too). Unavailable blobs retry until `available_until` without touching
+  the KeyPackage.
+- Each delivery should carry only its own KeyPackage's `EncryptedGroupSecrets` entry, and MUST when using a reference.
+- Founding creation adds every initial invitee under one tree source, or leaves out incompatible invitees and reports them
+  as not invited rather than emitting a second unpublished Commit.
+
+## 2026-12-06: Multi-ciphersuite profile and provisional hybrid post-quantum suite 0x0020
+
+Pull request: [marmot#542](https://github.com/marmot-protocol/marmot/pull/542) (for [#533](https://github.com/marmot-protocol/marmot/issues/533), part of [#413](https://github.com/marmot-protocol/marmot/issues/413)).
+Changes [foundation/mls-protocol.md](./foundation/mls-protocol.md#ciphersuite-profile),
+[foundation/registries.md](./foundation/registries.md#ciphersuites),
+[foundation/key-packages.md](./foundation/key-packages.md),
+[protocol-core/group-setup.md](./protocol-core/group-setup.md#creation-flow),
+[features/device-group.md](./features/device-group.md#creating-the-device-group),
+[transports/nostr.md](./transports/nostr.md#keypackage-publication), and
+[security-considerations.md](./security-considerations.md#sc-047).
+
+Do:
+
+- Keep `0x0001` (`MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519`) as `MUST` and add support for provisional hybrid
+  post-quantum ciphersuite `0x0020` (`MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44`,
+  `draft-ietf-mls-pq-ciphersuites-08`) as `SHOULD` / `RECOMMENDED`, keeping wire formats, capability checks, and
+  suite selection parameterized by 16-bit ciphersuite id for future suites.
+- Pin device groups (`0x800e`) to `0x0001` until PQ-bounded device-roster, device-tag, and pairing formats are specified.
+- While a device has only a single KeyPackage publication slot (before multi-suite slot and private-KeyPackage support in
+  [#535](https://github.com/marmot-protocol/marmot/issues/535) lands), keep publishing a `0x0001` KeyPackage in that slot
+  and select `0x0001` for one-member group creations so later member and sibling additions remain possible.
+- Advertise **all** locally supported registered ciphersuites in `LeafNode.capabilities.ciphersuites` on both KeyPackages
+  and active group leaves, while still accepting legacy peers whose `LeafNode.capabilities.ciphersuites` lists only the
+  enclosing ciphersuite.
+- When founding a non-pinned group with initial invitees, select the highest-preference mutually supported registered
+  ciphersuite across the creator and every selected initial invitee (preferring `0x0020` over `0x0001`, falling back to
+  `0x0001`, and refusing to mix suites if no single suite covers all invitees). Note that `0x0020` KeyPackages cannot
+  be published or exchanged between devices until [#535](https://github.com/marmot-protocol/marmot/issues/535) lands.
+- Accept variable `Nh`-byte `KeyPackageRef` values (`32` bytes under `0x0001`, `48` bytes under `0x0020`), including in
+  Nostr `kind 30443` `i` tags.
 
 ## 2026-11-30: Admins' clients activate account-devices on their own
 

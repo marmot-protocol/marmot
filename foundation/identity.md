@@ -50,14 +50,16 @@ says which Marmot account that leaf belongs to.
 
 ## Account identity proof
 
-Every Marmot member LeafNode MUST carry `marmot.member.account-identity-proof.v2`, a LeafNode application component
-that proves the account named by the `BasicCredential` authorized the leaf's MLS signature public key.
+Every Marmot member LeafNode MUST carry the group's required account identity proof component(s) —
+`marmot.member.account-identity-proof.v2` (`0x8009`), draft `marmot.member.account-identity-proof.v3` (`0x8011`), or
+both — proving that the account named by the `BasicCredential` authorized the leaf's MLS signature public key.
 
-Clients MUST reject a member leaf or KeyPackage if the proof is missing, malformed, does not match the credential
-identity, does not match the MLS leaf signature key, or does not verify under the account identity.
+Clients MUST reject a member leaf or KeyPackage if a required proof is missing, malformed, does not match the
+credential identity, does not match the MLS leaf signature key, or does not verify under the account keys.
 
 The component bytes, local Nostr signing event, capability rules, and validation requirements are defined in
-[../app-components/account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md).
+[../app-components/account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md) and
+[../app-components/account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md).
 
 ## KeyPackages
 
@@ -100,10 +102,10 @@ Account-level inbox addressing is the deliberate exception. A transport MAY addr
 account's public key, because reaching a specific account is the purpose of an inbox. The active transport binding owns
 the concrete inbox-addressing mechanism; the Nostr rule is defined in [../transports/nostr.md](../transports/nostr.md).
 
-An account's backup pointer is the other exception. Its address derives from the public half of the account's recovery
-key ([../features/account-sync.md](../features/account-sync.md), "Backup pointer"), so that a device holding that half
-computes the address and reads the pointer, and new words move it. Anyone can still see the account's events at that
-address. It addresses the account's own records, never a group or a conversation.
+An account's backup pointer is the other exception. Its address derives from the recovery key's public key encoding
+(`tagged_pk` for v2, `pk` for v1; [../features/account-sync.md](../features/account-sync.md), "Backup pointer"), so that
+a device holding that encoding computes the address and reads the pointer, and new words move it. Anyone can still see
+the account's events at that address. It addresses the account's own records, never a group or a conversation.
 
 Examples of delivery addresses include a Nostr group `h` tag, an account inbox, a relay list, a topic, or an endpoint
 set. The owning transport document defines how those addresses are generated, updated, validated, and used, except the

@@ -65,6 +65,7 @@ find compatible KeyPackage
 - [joining.md](./joining.md) - member add flow, MLS Welcomes, and post-join behavior.
 - [group-messaging.md](./group-messaging.md) - proposals, commits, and MLS application messages.
 - [member-departure.md](./member-departure.md) - SelfRemove and member departure rules.
+- [reinit.md](./reinit.md) - existing-group upgrades (`ReInit`) and `resumption` PSK continuity.
 - [group-state.md](./group-state.md) - the per-group lifecycle states and legal transitions.
 - [../app-components/group-lifecycle-v1.md](../app-components/group-lifecycle-v1.md) - authenticated terminal group
   disbanding and legacy-group enablement.

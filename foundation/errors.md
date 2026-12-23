@@ -106,6 +106,16 @@ removal is instead a canonical-state-derived obligation defined in
 [member-departure.md](../protocol-core/member-departure.md) ("Realizing removal"); it is not a disposition assigned to
 later input.
 
+## Named Welcome outcomes
+
+Protocol-core documents also name `ReInit` `Welcome` validation rejections in `PascalCase`. Each fails closed at admission
+without entering convergence (no convergence disposition) and preserves the local `KeyPackage` and `resumption_psk_secret`:
+
+| Outcome                     | Disposition | Category               | Defined in                                 |
+| --------------------------- | ----------- | ---------------------- | ------------------------------------------ |
+| `ReInitPredecessorMismatch` | none        | `authorization_failed` | [reinit.md](../protocol-core/reinit.md)    |
+| `ReInitLeafMismatch`        | none        | `authorization_failed` | [reinit.md](../protocol-core/reinit.md)    |
+
 ## Protocol and local errors
 
 Protocol rejections are part of interop. Local failures are not.

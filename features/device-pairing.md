@@ -59,7 +59,8 @@ Holding the account key never authenticates a device. Only the code compared on 
 ## Roles
 
 The **new device** is the device whose user asks to link it to the account's other devices. It has published a
-KeyPackage into its own publication slot and has no device group ([device-group.md](./device-group.md)). It starts the
+KeyPackage into its own publication slot and either has no trusted device group or is
+[moving](./device-group.md#moving-between-device-groups). It starts the
 session, commits to its key first and reveals it last. In Matrix's terms, it is the accepting device.
 
 An **existing device** is any other device of the account, whether or not it has a device group yet. Every existing
@@ -80,10 +81,10 @@ neither links and both sessions expire.
 Each message's content is one UTF-8 JSON object with exactly the members its table shows. Every byte string is
 lowercase hexadecimal of the exact length shown. A sender writes the members in the order shown, without whitespace.
 
-A reader MUST reject content longer than 1024 bytes; content that is not a JSON object; an unknown, duplicate or missing
-member; a member of the wrong type; and hex that is not lowercase or not of the exact length. It MUST ignore a message
-whose `v` is not `1`, before reading any other member. The commitment, code and confirmations never cover the JSON
-bytes; they use the binary encodings in "Derivations".
+A reader MUST reject content longer than 10,240 bytes (`10 KiB`); content that is not a JSON object; an unknown,
+duplicate or missing member; a member of the wrong type; and hex that is not lowercase or not of the exact length. It
+MUST ignore a message whose `v` is not `1`, before reading any other member. The commitment, code and confirmations never
+cover the JSON bytes; they use the binary encodings in "Derivations".
 
 ### Request
 
@@ -101,7 +102,7 @@ bytes; they use the binary encodings in "Derivations".
 | ------ | ----- |
 | `v`    | `1` |
 | `session` | 32 bytes: the request's session |
-| `slot` | 32 bytes: the answering device's publication slot id |
+| `slot` | 32 bytes: the answering device's primary publication slot id |
 | `key`  | 32 bytes: the answering device's X25519 public key for this session |
 
 ### Reveal
@@ -121,11 +122,14 @@ bytes; they use the binary encodings in "Derivations".
 | `session`       | 32 bytes |
 | `from`          | `"new_device"` or `"existing_device"` |
 | `device_group`  | 1 to 255 bytes: the MLS group id of the group the existing device adds the new device to. Present if and only if `from` is `"existing_device"`; never `null` |
-| `signature_key` | 1 to 133 bytes: the MLS signature public key of the existing device's own leaf in that group, which is the key it creates the group with if the group does not exist yet. Present if and only if `from` is `"existing_device"`; never `null` |
+| `signature_key` | 1 to 4,096 bytes: the MLS signature public key of the existing device's own leaf in that group, which is the key it creates the group with if the group does not exist yet. Present if and only if `from` is `"existing_device"`; never `null` |
 | `mac`           | 32 bytes: the sender's confirmation ("Confirmations") |
 
-133 bytes is the longest MLS signature public key, a P-521 point. With the longest group id, the existing device's
-Confirm stays within the 1024-byte limit.
+`4,096` bytes covers both classical keys (up to P-521's `133`-byte uncompressed point) and post-quantum MLS leaf
+signature keys (`ML-DSA-44` `1,312` B, `ML-DSA-65` `1,952` B, `ML-DSA-87` `2,592` B). Even with the longest `255`-byte
+`device_group` (`510` hex characters) and a `4,096`-byte `signature_key` (`8,192` hex characters), the existing device's
+`Confirm` JSON object is `8,921` bytes (`2,875` bytes for `ML-DSA-44` with a `16`-byte group id), fitting comfortably
+within the `10,240`-byte limit. Existing `0x0001` pairing messages stay under `1,024` bytes and remain wire-compatible.
 
 ### Cancel
 
@@ -227,7 +231,10 @@ A receiver MUST compare MACs in constant time.
 
 ### New device
 
-1. It sends a Request. It shows no code until it has taken an answer.
+1. It chooses the package under the [link profile](./device-group.md#link-profile). For `0x0020` it MUST
+   publish both the qualifying primary and the derived suite package before starting. If unavailable, it waits or
+   retries without changing suites. It sends a Request naming the exact publication and reference of the
+   chosen package. It shows no code until it has taken an answer.
 2. It takes the first Answer for its session and ignores every later one. If the shared secret is invalid ("Keys"), it
    sends Cancel `unexpected_message` and ends the session. Otherwise it sends a Reveal naming that answer's `slot`,
    derives the code, and shows it.
@@ -240,7 +247,8 @@ A receiver MUST compare MACs in constant time.
    is confirmed. It MUST NOT send its Confirm before then. Until the link ends ([device-group.md](./device-group.md),
    "Joining"), the new device MUST NOT join any Welcome into the group the existing device's Confirm named, or any
    Welcome that adds the KeyPackage the link confirmed, except the link's Welcome: one into that group, whose sender has
-   the signature key that Confirm named, that adds that KeyPackage, and whose group requires `0x800e`. The sender is the
+   the signature key that Confirm named, that adds that KeyPackage, and that passes the
+   [device group join checks](./device-group.md#joining). The sender is the
    leaf at the `signer` index of the Welcome's `GroupInfo`, whose signature key verifies that `GroupInfo`. It refuses
    every other such Welcome before joining, so none takes the group id or uses up the KeyPackage. Any other Welcome
    never makes its group the device group, and a group that requires `0x800e` is joined only through the Welcome a
@@ -253,11 +261,12 @@ A receiver MUST compare MACs in constant time.
 2. Before it answers, it fetches the KeyPackage publication the request names and validates it under
    [../foundation/key-packages.md](../foundation/key-packages.md) and the transport binding. The publication MUST be the
    account's, and its decoded `KeyPackageRef` MUST equal the request's `key_package_ref`. A device that would not link
-   that KeyPackage does not answer. It sends Cancel `cannot_link` where the device group requires it, and MAY send it
-   otherwise ([device-group.md](./device-group.md), "Before answering").
-3. It sends an Answer with a fresh key and its own slot id, subject to "Competing requests" and "Rate limit".
-4. A Reveal whose `answer_slot` is not its own slot means the new device took another answer. The device ends the
-   session, whether or not it answered, and sends nothing. On a Reveal naming its own slot, for a session it answered:
+   that KeyPackage or cannot resolve its primary slot under
+   [Before answering](./device-group.md#before-answering) does not answer. It sends Cancel `cannot_link`
+   where the device group requires it, and MAY send it otherwise.
+3. It sends an Answer with a fresh key and its own primary slot id, subject to "Competing requests" and "Rate limit".
+4. A Reveal whose `answer_slot` differs from its primary slot means the new device took another answer. The device
+   ends the session without sending anything. On a Reveal naming its primary slot for a session it answered:
    - if the commitment computed from the revealed key and the request does not equal the request's `commitment`, it
      sends Cancel `mismatched_commitment` and ends the session;
    - if the shared secret is invalid, it sends Cancel `unexpected_message` and ends the session;

@@ -39,7 +39,10 @@ Unsupported app-event kinds do not change group state unless the owning feature 
 
 ## Commit authorization
 
-An active admin MAY commit a group-state change when its owning rule authorizes that admin.
+An active admin MAY commit a group-state change when its owning rule authorizes that admin. In particular, an active
+admin MAY issue a single inline `ReInit` proposal committed alone in one Commit to upgrade a group's protocol version
+or ciphersuite as defined in [reinit.md](./reinit.md); standalone `ReInit` proposals outside a Commit and Commits
+combining `ReInit` with any other proposal are invalid.
 
 Non-admin members MUST NOT commit anything except the narrow flows the spec explicitly allows:
 

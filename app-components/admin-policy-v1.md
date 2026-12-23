@@ -101,8 +101,11 @@ The following non-component operations also require an active admin to commit:
 
 - invite a new member;
 - remove another member;
-- change the GroupContext `app_components` list of required Marmot components; and
-- change the GroupContext `required_capabilities` extension through an MLS `GroupContextExtensions` proposal.
+- change the GroupContext `app_components` list of required Marmot components;
+- change the GroupContext `required_capabilities` extension through an MLS `GroupContextExtensions` proposal; and
+- reinitialize the group through an inline sole `ReInit` Commit
+  ([../protocol-core/reinit.md](../protocol-core/reinit.md)), preserving `0x8003` and the identical active admin set into
+  the successor group `G_new`.
 
 The first two items have one exception. When the candidate parent state requires
 [`marmot.group.account-devices.v1`](./account-devices-v1.md), any member, admin or not, MAY commit an Add of a
