@@ -1084,9 +1084,10 @@ the one case in which a device deletes slots it did not create
 - it sends the deletions once its state for the device group is settled and no longer lists the slot as a device,
   whether it records the slot as `removed`, that record has since been dropped, or the entry went as a failed link
   after the user decided;
-- each deletion covers only publications stamped at or before its own time, so the device stamps each as far ahead of its
-  clock as it would date a publication of its own ([../foundation/key-packages.md](../foundation/key-packages.md), "A
-  publication the device did not make"), since the removed device's clock may run ahead;
+- each deletion covers only publications stamped at or before its own time, so the device stamps each 300 seconds ahead
+  of its clock, the most a device dates a publication of its own
+  ([../foundation/key-packages.md](../foundation/key-packages.md), "Refreshing a slot"), since the removed device's
+  clock may run ahead;
 - it sends them again until the transport accepts each one;
 - when branch selection drops the removal after that, it commits the removal again and, once its state is settled and
   no longer lists the slot as a device, deletes the primary and derived secondary slots again, since the removed device
@@ -1096,9 +1097,10 @@ the one case in which a device deletes slots it did not create
   removed that way.
 
 The deletion stops inviters from selecting the KeyPackages the removed device published up to the deletion's time. It
-does not cover a later publication: what the account's devices do about a removed device that publishes again is not
-specified yet. It is cleanup, not revocation: a KeyPackage a relay keeps serving, or one an inviter already holds, can
-still be used until its `Lifetime` ends.
+does not cover a publication dated after that time, such as one the removed device makes once that time has passed or
+one it made earlier with a clock running more than 300 seconds ahead of the deciding device's. What the account's
+devices do about such a publication is not specified yet. It is cleanup, not revocation: a KeyPackage a relay keeps
+serving, or one an inviter already holds, can still be used until its `Lifetime` ends.
 
 ### Devices the roster no longer lists
 

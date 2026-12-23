@@ -157,6 +157,10 @@ ciphersuite into that slot:
 Each of these publications carries a newly generated KeyPackage and is a replacement under the deletion bound in
 "Selection and lifecycle" below.
 
+A device MUST NOT date a publication of its own more than 300 seconds ahead of its clock, which it reads in whole
+seconds here and in "A publication the device did not make" below. That leaves it room to outrank a publication dated
+from a clock that runs a little ahead of its own.
+
 An inviter can fetch the superseded KeyPackage just before the replacement reaches it. A device SHOULD therefore keep
 the `init_key` of a superseded KeyPackage that no Welcome has consumed until the replacement grace period in
 "Selection and lifecycle" ends, or until that KeyPackage's `Lifetime.not_after` when that is earlier. Publishing a
@@ -179,9 +183,9 @@ published again: the device may no longer hold its `init_key`. The publication's
 count it: one whose content is not a valid KeyPackage still occupies the slot. The device reads the slot itself, not a
 page of the account's publications, so that the account's other slots cannot crowd its own out.
 
-A publication dated further ahead of the device's clock than the device would date its own cannot be outranked: a later
-publication time would put the device's own just as far ahead. The device does not try. It MAY instead ask the transport
-to delete that one publication by its identifier, using the active transport binding's mechanism for that
+A publication dated 300 seconds or more ahead of the device's clock cannot be outranked: a later publication time would
+put the device's own past the limit in "Refreshing a slot" above. The device does not try. It MAY instead ask the
+transport to delete that one publication by its identifier, using the active transport binding's mechanism for that
 ([../transports/nostr.md](../transports/nostr.md), "Deleting one publication"), and then publish a new KeyPackage of
 its own into the slot, later than every other publication it found there. It deletes publications this way only in its
 own slot. A transport that ignores the request keeps serving the publication, and the device's next read of the slot
