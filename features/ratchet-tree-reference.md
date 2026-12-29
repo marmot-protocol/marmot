@@ -108,7 +108,8 @@ whose kind it does not support, a `blossom-v1` locator of another form, and one 
 with no usable locator is discarded without a validity claim and without a fetch.
 
 The reference reveals the blob's hash, padded size, deadline, and fetch locations, so it MUST travel only inside an
-encrypted Welcome delivery (a transport Welcome envelope or a sibling Welcome inside the encrypted device group).
+encrypted Welcome delivery (a transport Welcome envelope, a sibling Welcome, or a `kind 479` `recovery_welcome` inside
+the encrypted device group).
 
 ## Blob
 
@@ -188,7 +189,8 @@ The inviting device keeps the blob available:
 
 - with no deadline yet, while the Commit's publish obligation is unresolved or its Welcomes are held for an undecided
   branch;
-- after release, until the latest `available_until` among all deliveries (including sibling Welcomes) that name it. In
+- after release, until the latest `available_until` among all deliveries (including sibling Welcomes and `kind 479`
+  `recovery_welcome` deliveries) that name it. In
   that time it SHOULD check that each locator still serves the blob when it republishes or repairs a delivery and
   periodically, and SHOULD upload the identical bytes again where a locator has lost it.
 

@@ -22,6 +22,7 @@ Pull request: [marmot#572](https://github.com/marmot-protocol/marmot/pull/572) (
 [group state](./protocol-core/group-state.md#lifecycle-states),
 [member departure](./protocol-core/member-departure.md#realizing-removal),
 [account devices](./app-components/account-devices-v1.md#welcome-acceptance),
+[group lifecycle](./app-components/group-lifecycle-v1.md#authorization-failure),
 [leaf instance](./app-components/leaf-instance-v1.md#lifecycle-and-production),
 [welcome wrap key](./app-components/nostr-welcome-wrap-key-v1.md#negotiation-and-presence),
 [Nostr transport](./transports/nostr.md#welcome-delivery),
@@ -46,11 +47,12 @@ Do:
   active-leaf signing-key matching (never resurrecting removed or `SelfRemove`-departed devices), per-`(group, target)`
   commit cooldowns, non-circularity (never targeting `0x800e` device groups), `0x8014` omission and `Lifetime.not_after`
   headroom (`>= grant.expires_at + 3,600`) on `grant.key_package`, single atomic `Remove+Add` Commits preserving the
-  coordinator's leaf signature key with publish-before-release, `Lifetime.not_after`-bounded staging/publish handling
-  (abandoning never-attempted Commits and stopping outbound retries on acknowledgement-uncertain Commits at expiry
-  without silent discard), durable `recovery_welcome` resend, Commit-first `replacement_committed` handling (vs.
-  unrelated removal invalidation), durable retention of both `init_key` and replacement leaf private keys across
-  restarts, and optional scoped delta `kind 473` history delivery (exempting recovery Adds from full-history transfer).
+  coordinator's leaf signature key with publish-before-release, `Lifetime.not_after`-bounded staging/release handling
+  (abandoning never-attempted Commits at expiry, while resolving acknowledgement-uncertain `PendingPublish` Commits via
+  ordinary byte-identical republication without releasing `recovery_welcome` or keeping the blob after expiry), durable
+  `recovery_welcome` resend, Commit-first `replacement_committed` handling (vs. unrelated removal invalidation), durable
+  retention of both `init_key` and replacement leaf private keys across restarts, and optional scoped delta `kind 473`
+  history delivery (exempting recovery Adds from full-history transfer).
 - Gate installation on the local copy's current state (item 3's single table across `Stable`, `replacement_committed`,
   `Unrecoverable`, in-flight, and terminal/unrelated-removed states) for the single active grant per chat: require
   unchanged probe-time `local_state_token` and `own_message_snapshot` within `grant.expires_at + 300` on `Stable`,
@@ -64,15 +66,18 @@ Do:
   finalized prior recovery checkpoint outside the rollback horizon, `!recent_own_message_ids_truncated`, and sibling
   `local_history_floor` coverage) for auto-installable grant issuance on `Stable` (while `Unrecoverable` issues
   auto-installable grants subject to its finite attempt budget); preserve confirmed-absent own messages marked
-  `undelivered` and unverified pre-probe or post-probe own messages marked `delivery unverified` rather than silently
-  re-sending them. Preserve existing admission/invitation metadata and sibling `SelfRemove` records across recovery
-  (leaving an `Unrecoverable` copy local-only if its local invitation metadata was lost, without adopting another
-  sibling's generation). Allow in-place refresh of the single active grant on a strictly higher-epoch refreshed
-  `probe_response` (reusing the same unused recovery `KeyPackage` and its private keys) and timeout re-probing after
-  `grant.expires_at + 300` (retaining the old grant's private keys until a new `grant` is signed and abandoning the new
-  `probe` if any response reports `source.leaf_hash == SHA-256(TLS(active_grant.key_package.leaf_node))`), and document
-  manual stale-old-leaf or orphaned-replacement-leaf removal plus local discard/rejoin for losing-branch, abandoned, or
-  late-confirmed expired-KeyPackage Commits.
+  `undelivered`, checked-below-floor or unverified post-probe own messages marked `delivery unverified` (surfacing a
+  chat-level notice for truncated older pre-probe ranges without stamping all older history doubtful), exclude
+  recovery-marked events from outbound `kind 473` history bundles and backups until canonical presence is established,
+  clear recovery marks on canonical observation/import, and never silently re-send them. Preserve existing
+  admission/invitation metadata and sibling `SelfRemove` records across recovery (leaving an `Unrecoverable` copy
+  local-only if its local invitation metadata was lost, without adopting another sibling's generation). Allow in-place
+  refresh of the single active grant on a strictly higher-epoch refreshed `probe_response` (reusing the same unused
+  recovery `KeyPackage` and its private keys; equal-epoch branch switches fall back to timeout re-probing) and timeout
+  re-probing after `grant.expires_at + 300` (retaining the old grant's private keys until a new `grant` is signed and
+  abandoning the new `probe` if any response reports `source.leaf_hash == SHA-256(TLS(active_grant.key_package.leaf_node))`),
+  and document manual stale-old-leaf or orphaned-replacement-leaf removal plus local discard/rejoin for losing-branch,
+  abandoned, or late-confirmed expired-KeyPackage Commits.
 
 ## 2026-12-15: Group- and member-salted push token fingerprints
 

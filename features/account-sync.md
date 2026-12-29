@@ -453,8 +453,11 @@ history or a backup, except:
 - an event whose retention ([../app-components/message-retention-v1.md](../app-components/message-retention-v1.md)) has
   expired; a retention of `0`, disappearing messages off, never expires;
 - an event whose epoch, `created_at` or retention is larger than 9007199254740991, which no bundle number can hold;
-- an event that branch selection withdrew ([../protocol-core/convergence.md](../protocol-core/convergence.md)), or that
-  the sender sent and no relay accepted;
+- an event that branch selection withdrew ([../protocol-core/convergence.md](../protocol-core/convergence.md)), that
+  the sender sent and no relay accepted, or that
+  [sibling chat recovery (`kind 479`)](./device-group.md#sibling-chat-recovery-kind-479) currently marks `undelivered`
+  or `delivery unverified` (excluded from history bundles and backups until its presence on the selected canonical
+  branch is established);
 - a message removed by an admin (kind `4891`) with the authority the sender holds for it, or deleted in any other way
   the sender's client applies, and every event that names such a message in its `e` tag to change or answer for it,
   such as a reaction (kind `7`), an edit (kind `1009`) or a report (kind `1984`). A chat message that replies to it is

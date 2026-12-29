@@ -214,7 +214,7 @@ A receiver rejects the Welcome if:
 - the Welcome author cannot be identified as a member leaf in the resulting group;
 - the resulting group state lacks required Marmot state;
 - the resulting MLS group id matches retained active cryptographic state outside a separately verified repair path
-  ([../features/device-group.md#sibling-chat-recovery-kind-479](../features/device-group.md#sibling-chat-recovery-kind-479));
+  ([sibling chat recovery](../features/device-group.md#sibling-chat-recovery-kind-479));
 - for a `ReInit` Welcome (`usage = reinit`), `(old_group_id, old_group_epoch)`, target group parameters/extensions,
   `ReInitInfo.primary_creator`, `GroupInfo.signer != ReInitInfo.primary_creator_signature_key`, or 1-to-1
   `old_leaf_keys` / `ReInitLeafProofV1` continuity fail validation against retained `ReInitInfo`

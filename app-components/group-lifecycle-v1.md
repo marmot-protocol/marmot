@@ -110,9 +110,13 @@ Marmot participant after terminalization.
 ## Authorization failure
 
 A durable local request that becomes impossible because the requester is no
-longer an admin or no longer a member ends with a local typed failure. Transport
-failure and `Unrecoverable` do not cancel the request; they leave it pending
-until publication can resume or a verified repair restores state.
+longer an admin or no longer a member ends with a local typed failure, except
+when the removing Commit is an authorized
+[sibling chat recovery](../features/device-group.md#sibling-chat-recovery-kind-479)
+replacement matching an active recovery grant (which keeps `Disbanding` active
+across replacement so the replacement leaf can regenerate the disband Commit).
+Transport failure and `Unrecoverable` do not cancel the request; they leave it
+pending until publication can resume or a verified repair restores state.
 
 ## Removal
 
