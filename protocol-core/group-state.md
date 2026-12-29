@@ -56,7 +56,8 @@ cleanly if convergence advances `G_old` on a competing non-`ReInit` branch.
 
 A member whose own removal has been realized holds the group as a removed, inactive copy per
 [member-departure.md](./member-departure.md) ("Realizing removal"). Like `Leaving`, this is not a canonical lifecycle
-state. It is locally inactive and does not resume without an explicit rejoin.
+state. It is locally inactive and does not resume without an explicit rejoin or an authorized
+[sibling chat recovery](../features/device-group.md#sibling-chat-recovery-kind-479) replacement.
 
 The optional "unverified" presentation described in [joining.md](./joining.md) ("Welcome-bootstrap trust") is neither
 a lifecycle state nor a protocol condition. It is an application-defined activity heuristic and does not change the

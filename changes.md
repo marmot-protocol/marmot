@@ -15,9 +15,11 @@ The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlie
 
 ## 2026-12-29: Sibling device-group chat recovery (kind 479)
 
-Fixes [#571](https://github.com/marmot-protocol/marmot/issues/571). Changes
+Pull request: [marmot#572](https://github.com/marmot-protocol/marmot/pull/572) (fixes
+[#571](https://github.com/marmot-protocol/marmot/issues/571)). Changes
 [registries](./foundation/registries.md#nostr-event-kinds-used-by-marmot),
 [joining](./protocol-core/joining.md#receiving-flow),
+[group state](./protocol-core/group-state.md#lifecycle-states),
 [member departure](./protocol-core/member-departure.md#realizing-removal),
 [account devices](./app-components/account-devices-v1.md#welcome-acceptance),
 [device groups](./features/device-group.md#sibling-chat-recovery-kind-479),
@@ -43,13 +45,13 @@ Do:
   preserving the coordinator's leaf signature key with publish-before-release and durable `recovery_welcome` resend,
   Commit-first `replacement_committed` handling (vs. unrelated removal invalidation), and optional scoped delta
   `kind 473` history delivery (exempting recovery Adds from full-history transfer).
-- Gate automatic installation on a usable copy on exact active grant match (unchanged `local_state_token` and
-  `own_message_snapshot` within `grant.expires_at + 300`, or `replacement_committed` with unchanged
+- Gate automatic installation on a usable copy on exact active grant match (unchanged probe-time `local_state_token`
+  and `own_message_snapshot` within `grant.expires_at + 300`, or `replacement_committed` with unchanged probe-time
   `own_message_snapshot`), `source.epoch > probe.epoch` with `corroborated_by_other_account == true`, and zero
   confirmed-missing, uncertain, or post-probe own messages (bounded `64`-id `recent_own_message_ids` at or after the
   last locally corroborated epoch, `!recent_own_message_ids_truncated`, and sibling `local_history_floor` coverage);
-  require explicit user confirmation otherwise and preserve fork-local own messages marked undelivered rather than
-  silently re-sending them.
+  require explicit user confirmation otherwise, preserving confirmed-missing and post-probe own messages marked
+  undelivered and unverified pre-probe own messages marked delivery unverified rather than silently re-sending them.
 
 ## 2026-12-15: Group- and member-salted push token fingerprints
 
