@@ -88,6 +88,11 @@ copy to the removed condition described below.
 Applying an accepted removing Commit ends `Leaving` and puts the local copy in the terminal removed condition below.
 The client MAY release the durable leave request after it durably records that condition.
 
+An authorized [sibling chat recovery](../features/device-group.md#sibling-chat-recovery-kind-479) replacement is the
+exception: neither its own atomic `Remove+Add` Commit nor installing its recovery Welcome ends `Leaving`, because the
+device still has a leaf in the group. The old leaf is terminal as below, the client keeps the durable leave request,
+and once the recovery Welcome is installed this section applies to the new leaf.
+
 If canonical state reaches a source epoch where the prior SelfRemove is not valid, because an accepted commit advanced
 the group to a later epoch without removing the leaving member or because convergence selected another branch, that
 SelfRemove is stale there: MLS proposals are bound to their source epoch. The client remains in `Leaving` and MUST NOT
@@ -257,7 +262,7 @@ atomic `Remove+Add` Commit both removed the old leaf and added the active grant'
 old leaf remains terminal while either the matching recovery Welcome or a superseded-replacement retry grant signed
 with the retained old leaf signing key may complete the replacement), rejoining requires
 explicitly discarding the old active cryptographic state and processing a fresh valid Welcome under
-[joining.md](./joining.md); an unrelated removal invalidates any active or suspended recovery grants. An
+[joining.md](./joining.md); an unrelated removal invalidates any active recovery grants. An
 implementation MAY preserve local history and a removal tombstone while replacing the active cryptographic state.
 Another current leaf with the same Marmot account identity remains independently active unless a Commit removes it too.
 Later group traffic presented only to this removed copy has no processable active group state and receives the
