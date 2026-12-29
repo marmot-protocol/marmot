@@ -23,6 +23,7 @@ Pull request: [marmot#572](https://github.com/marmot-protocol/marmot/pull/572) (
 [member departure](./protocol-core/member-departure.md#realizing-removal),
 [account devices](./app-components/account-devices-v1.md#welcome-acceptance),
 [leaf instance](./app-components/leaf-instance-v1.md#lifecycle-and-production),
+[welcome wrap key](./app-components/nostr-welcome-wrap-key-v1.md#negotiation-and-presence),
 [Nostr transport](./transports/nostr.md#welcome-delivery),
 [device groups](./features/device-group.md#sibling-chat-recovery-kind-479),
 [history deliveries](./features/account-sync.md#history-deliveries),
@@ -43,29 +44,35 @@ Do:
   ([marmot#451](https://github.com/marmot-protocol/marmot/issues/451)), enforcing `already_converged` refusal on usable
   copies (while `Unrecoverable` copies always probe with `null` epoch/authenticator), coordinator stability and exact
   active-leaf signing-key matching (never resurrecting removed or `SelfRemove`-departed devices), per-`(group, target)`
-  commit cooldowns, non-circularity (never targeting `0x800e` device groups), single atomic `Remove+Add` Commits
-  preserving the coordinator's leaf signature key with publish-before-release and durable `recovery_welcome` resend,
-  Commit-first `replacement_committed` handling (vs. unrelated removal invalidation), and optional scoped delta
-  `kind 473` history delivery (exempting recovery Adds from full-history transfer).
+  commit cooldowns, non-circularity (never targeting `0x800e` device groups), `0x8014` omission and `Lifetime.not_after`
+  headroom (`>= grant.expires_at + 3,600`) on `grant.key_package`, single atomic `Remove+Add` Commits preserving the
+  coordinator's leaf signature key with publish-before-release, `Lifetime.not_after`-bounded staging/publish handling
+  (abandoning never-attempted Commits and stopping outbound retries on acknowledgement-uncertain Commits at expiry
+  without silent discard), durable `recovery_welcome` resend, Commit-first `replacement_committed` handling (vs.
+  unrelated removal invalidation), durable retention of both `init_key` and replacement leaf private keys across
+  restarts, and optional scoped delta `kind 473` history delivery (exempting recovery Adds from full-history transfer).
 - Gate installation on the local copy's current state (item 3's single table across `Stable`, `replacement_committed`,
   `Unrecoverable`, in-flight, and terminal/unrelated-removed states) for the single active grant per chat: require
   unchanged probe-time `local_state_token` and `own_message_snapshot` within `grant.expires_at + 300` on `Stable`,
-  unchanged `own_message_snapshot` on `replacement_committed`, and allow automatic install on `Unrecoverable`
-  (requiring fresh confirmation otherwise). `Leaving` and `Disbanding` survive replacement (`Disbanding` and
-  `Reinitializing` hold on `Stable`, `Reinitializing` clears when the competing replacement branch is selected or
-  installed, `Leaving` waives nothing on `Stable`, and on `replacement_committed`/`Unrecoverable` installation proceeds
+  and unchanged `own_message_snapshot` on `replacement_committed` and `Unrecoverable` (requiring fresh confirmation
+  otherwise). `Leaving` and `Disbanding` survive replacement (`Disbanding` and `Reinitializing` hold on `Stable`,
+  `Reinitializing` clears when the competing replacement branch is selected or installed, `Leaving` waives nothing on
+  `Stable`, and on `replacement_committed`/`Unrecoverable` installation follows the row's own conditions and proceeds
   solely to publish a `SelfRemove` proposal or regenerate the disband Commit without reopening the chat). Require
   `source.epoch > probe.epoch`, `corroborated_by_other_account == true`, and zero confirmed-missing, uncertain, or
   post-probe own messages (bounded `64`-id `recent_own_message_ids` over the current membership or at or after a
   finalized prior recovery checkpoint outside the rollback horizon, `!recent_own_message_ids_truncated`, and sibling
-  `local_history_floor` coverage) for auto-installable grant issuance; preserve confirmed-missing and post-probe own
-  messages marked undelivered and unverified pre-probe own messages marked delivery unverified rather than silently
+  `local_history_floor` coverage) for auto-installable grant issuance on `Stable` (while `Unrecoverable` issues
+  auto-installable grants subject to its finite attempt budget); preserve confirmed-absent own messages marked
+  `undelivered` and unverified pre-probe or post-probe own messages marked `delivery unverified` rather than silently
   re-sending them. Preserve existing admission/invitation metadata and sibling `SelfRemove` records across recovery
-  (falling back to `recovery_welcome` forwarded fields only when `Unrecoverable` lost local metadata). Allow in-place
-  refresh of the single active grant on a strictly higher-epoch refreshed `probe_response` (reusing the same unused
-  recovery `KeyPackage` and `init_key`) and timeout re-probing after `grant.expires_at + 300` (retaining the old
-  `init_key` until a new `grant` is signed), and document manual stale-old-leaf or orphaned-replacement-leaf removal
-  plus local discard/rejoin for losing-branch or canonical abandoned Commits.
+  (leaving an `Unrecoverable` copy local-only if its local invitation metadata was lost, without adopting another
+  sibling's generation). Allow in-place refresh of the single active grant on a strictly higher-epoch refreshed
+  `probe_response` (reusing the same unused recovery `KeyPackage` and its private keys) and timeout re-probing after
+  `grant.expires_at + 300` (retaining the old grant's private keys until a new `grant` is signed and abandoning the new
+  `probe` if any response reports `source.leaf_hash == SHA-256(TLS(active_grant.key_package.leaf_node))`), and document
+  manual stale-old-leaf or orphaned-replacement-leaf removal plus local discard/rejoin for losing-branch, abandoned, or
+  late-confirmed expired-KeyPackage Commits.
 
 ## 2026-12-15: Group- and member-salted push token fingerprints
 
