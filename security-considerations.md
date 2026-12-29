@@ -241,11 +241,14 @@ the moved device's sign-in after cleanup. Moves promise no outstanding Welcome/h
 `Unrecoverable` linked device replace its own chat leaf through a fresh, single-use, self-signed device-key `grant` to
 one chosen healthy sibling while keeping `kind 461` sibling Welcomes strictly unable to replace an active usable copy.
 Non-circularity excludes the device group itself, active-leaf signing-key and `SelfRemove`/removal checks prevent
-resurrecting removed or departed devices, `already_converged` blocks false-stall commit loops, and hybrid auto-install
-requires both other-account corroboration and zero missing/uncertain own messages. Residual risk: a compromised current
-device-group sibling can still assert false corroboration or history coverage in a `probe_response` until removed from
-the device group, though the resulting `recovery_welcome` remains bound to the requester's single-use grant and passes
-full MLS authentication.
+resurrecting removed or departed devices, `already_converged` blocks false-stall commit loops on usable copies, and
+hybrid auto-install requires `source.epoch > probe.epoch`, `corroborated_by_other_account` (an activity heuristic that
+reduces blind fork inversion rather than a continuity proof across two-sided partitions), and zero missing, uncertain,
+or post-probe own messages. Residual risk: a compromised current device-group sibling can still assert false
+corroboration or history coverage in a `probe_response` or author a valid replacement Welcome at `source.epoch + 1` on
+a branch of its own until removed from the device group, though binding `recovery_welcome` to exact
+`(group_id, source.epoch + 1, source.coordinator_key_hash, key_package_ref)` and old-leaf removal confines that risk to
+the chosen coordinator leaf while full MLS authentication still applies.
 
 Owners: [active admins](app-components/admin-policy-v1.md#active-admins),
 [account-device security](app-components/account-devices-v1.md#security-considerations),

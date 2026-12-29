@@ -588,7 +588,10 @@ is in [../implementation-model.md](../implementation-model.md) ("Network destina
   ([../protocol-core/publish-lifecycle.md](../protocol-core/publish-lifecycle.md)), the device owes the chat's history to
   each sibling whose leaf that Commit adds: a leaf of its own account whose device tag, read against its trusted roster,
   names a device in that roster ([device-group.md](./device-group.md), "Matching leaves to devices"). It records that it
-  owes the history before it sends any of it. A Commit that adds a sibling to the device group itself owes nothing.
+  owes the history before it sends any of it. A Commit that adds a sibling to the device group itself owes nothing. An
+  atomic `Remove+Add` replacement Commit under
+  [sibling chat recovery (`kind 479`)](./device-group.md#sibling-chat-recovery-kind-479) is exempt from this mandatory
+  full-history obligation and is governed instead by the optional scoped delta delivery rule below.
 - Changing "bring chat history" after linking creates no new history obligation for an already joined chat and
   does not recreate an obligation forgotten while the setting was off. It governs later sibling Adds and history
   still owed when it would be sent ([device-group.md](./device-group.md), "Device settings").
@@ -615,8 +618,11 @@ is in [../implementation-model.md](../implementation-model.md) ("Network destina
   history 7 days after the Commit that made it owed, sent or not.
 - A device sends no other history, except that a recovery coordinator whose atomic `Remove+Add` Commit confirms under
   [sibling chat recovery (`kind 479`)](./device-group.md#sibling-chat-recovery-kind-479) MAY queue a scoped delta
-  kind `473` history delivery covering the missed interval (using the same wire format, sender checks, `1..256`-byte
-  group-id bound, and receiver acceptance rules). There are no receipts and no requests for history.
+  kind `473` history delivery as its sole history delivery for that replacement (using the same wire format, sender
+  checks, `1..256`-byte group-id bound, and receiver acceptance rules). Because the coordinator cannot determine the
+  requester's exact fork point from `probe.epoch` alone, it chooses a conservative start epoch at or before
+  `probe.epoch` (or a recent/full window when `probe.epoch` is `null`) up to the replacement epoch; the receiver
+  idempotently deduplicates any events it already holds. There are no receipts and no requests for history.
 
 **Receiving.** A device reads a history delivery only from the device group it trusts ([device-group.md](./device-group.md),
 "Trust"), and ignores kind `473` in any other group. It drops one unless:

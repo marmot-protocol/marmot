@@ -17,6 +17,9 @@ The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlie
 
 Fixes [#571](https://github.com/marmot-protocol/marmot/issues/571). Changes
 [registries](./foundation/registries.md#nostr-event-kinds-used-by-marmot),
+[joining](./protocol-core/joining.md#receiving-flow),
+[member departure](./protocol-core/member-departure.md#realizing-removal),
+[account devices](./app-components/account-devices-v1.md#welcome-acceptance),
 [device groups](./features/device-group.md#sibling-chat-recovery-kind-479),
 [history deliveries](./features/account-sync.md#history-deliveries),
 [ratchet tree reference](./features/ratchet-tree-reference.md#interaction-with-other-flows), and
@@ -28,18 +31,23 @@ Do:
   inside the selected trusted device group; ignore in chats and in older clients).
 - Keep `kind 461` (`Sibling Welcome`) strictly unable to replace an active usable local copy; permit active-copy
   replacement inside the device group exclusively through a `kind 479` `recovery_welcome` matching an active,
-  unexpired, single-use, self-signed `grant` issued by the receiving device for its exact local state.
+  single-use, self-signed `grant` issued by the receiving device for its exact local state, binding resulting
+  `group_id`, `source.epoch + 1`, `source.coordinator_key_hash`, old-leaf removal, and `key_package_ref`.
 - Implement the four-message `kind 479` handshake (`probe`, `probe_response`, `grant`, `recovery_welcome`) using the
-  shared `source` snapshot and canonical grant signing bytes aligned with account-inbox recovery
-  ([marmot#451](https://github.com/marmot-protocol/marmot/issues/451)), enforcing `already_converged` refusal,
-  coordinator stability and exact active-leaf signing-key matching (never resurrecting removed or `SelfRemove`-departed
-  devices), per-`(group, target)` commit cooldowns, non-circularity (never targeting `0x800e` device groups), single
-  atomic `Remove+Add` Commits with publish-before-release, and optional scoped delta `kind 473` history delivery.
-- Gate automatic installation on a usable copy on all three of: exact active grant match,
-  `corroborated_by_other_account == true`, and zero confirmed-missing or uncertain own messages (bounded `64`-id
-  `recent_own_message_ids`, `!recent_own_message_ids_truncated`, and sibling `local_history_floor` coverage); require
-  explicit user confirmation otherwise and preserve confirmed fork-local own messages marked undelivered rather than
-  silently re-sending them.
+  canonical `source` snapshot and grant signing bytes designed to be shared with proposed account-inbox recovery
+  ([marmot#451](https://github.com/marmot-protocol/marmot/issues/451)), enforcing `already_converged` refusal on usable
+  copies (while `Unrecoverable` copies always probe with `null` epoch/authenticator), coordinator stability and exact
+  active-leaf signing-key matching (never resurrecting removed or `SelfRemove`-departed devices), per-`(group, target)`
+  commit cooldowns, non-circularity (never targeting `0x800e` device groups), single atomic `Remove+Add` Commits
+  preserving the coordinator's leaf signature key with publish-before-release and durable `recovery_welcome` resend,
+  Commit-first `replacement_committed` handling (vs. unrelated removal invalidation), and optional scoped delta
+  `kind 473` history delivery (exempting recovery Adds from full-history transfer).
+- Gate automatic installation on a usable copy on exact active grant match (unchanged `local_state_token` including
+  own-message snapshot within `grant.expires_at + 300`, or `replacement_committed`), `source.epoch > probe.epoch` with
+  `corroborated_by_other_account == true`, and zero confirmed-missing, uncertain, or post-probe own messages (bounded
+  `64`-id `recent_own_message_ids` since the last locally corroborated epoch, `!recent_own_message_ids_truncated`, and
+  sibling `local_history_floor` coverage); require explicit user confirmation otherwise and preserve fork-local own
+  messages marked undelivered rather than silently re-sending them.
 
 ## 2026-12-15: Group- and member-salted push token fingerprints
 

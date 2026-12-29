@@ -251,8 +251,12 @@ the account claims. Other members the same Commit removed are presented as usual
 when the leaf it keeps has the local member's account identity: its `group_disbanded` row is the only presentation row.
 
 The removed condition is terminal for that local leaf. The client does not retain old epoch secrets or run convergence
-in order to resurrect it if continuing members later select another branch. Rejoining requires explicitly discarding
-the old active cryptographic state and processing a fresh valid Welcome under [joining.md](./joining.md). An
+in order to resurrect it if continuing members later select another branch. Outside an authorized
+[sibling chat recovery](../features/device-group.md#sibling-chat-recovery-kind-479) replacement whose exact
+atomic `Remove+Add` Commit both removed the old leaf and added the active grant's reserved `KeyPackageRef` (where the
+old leaf remains terminal while the matching recovery Welcome may complete the replacement), rejoining requires
+explicitly discarding the old active cryptographic state and processing a fresh valid Welcome under
+[joining.md](./joining.md); an unrelated removal invalidates any active recovery grant. An
 implementation MAY preserve local history and a removal tombstone while replacing the active cryptographic state.
 Another current leaf with the same Marmot account identity remains independently active unless a Commit removes it too.
 Later group traffic presented only to this removed copy has no processable active group state and receives the
