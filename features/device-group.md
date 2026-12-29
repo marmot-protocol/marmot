@@ -2263,10 +2263,10 @@ Once every check passes, the coordinator:
      uploaded ratchet-tree blob, waives its per-`(group_id, sender_slot)` cooldown for that attempt, and returns
      `group_id` to `Stable`;
    - if external acceptance is already possible with acknowledgement uncertain (`PendingPublish`), the coordinator MUST
-     NOT silently discard the uncertain Commit or fabricate a replacement Commit, and MAY resolve the uncertain
+     NOT discard the uncertain Commit or fabricate a replacement Commit, and MAY resolve the uncertain
      obligation normally via byte-identical republication under
      [../protocol-core/durability.md](../protocol-core/durability.md#publish-interruption-boundaries) so `PendingPublish`
-     can exit cleanly to `Merging -> Stable` (or fail/abandon to `Stable`) and allow normal convergence against any
+     can exit cleanly to `Merging -> Stable` and allow normal convergence against any
      competing Commit. If `Lifetime.not_after` has already passed when that Commit confirms, the coordinator MUST NOT
      release or resend `recovery_welcome` and MUST delete any uploaded ratchet-tree blob (if a competing Commit then
      wins convergence, the requester's old leaf remains intact for retry; if the late-confirmed Commit wins on the
@@ -2516,15 +2516,12 @@ device group (`0x800e`), NOT `Disbanded`, NOT `Reinitialized`, NOT realized-remo
      unverified**;
    - **Truncated older pre-probe range (`recent_own_message_ids_truncated == true`):** rather than permanently stamping
      every older historical message (or all history of an `Unrecoverable` copy) as doubtful, clients MUST NOT silently
-     re-send those older messages and SHOULD surface a single chat-level notice (or optionally mark unchecked messages
-     in the unverified range as `delivery unverified`) stating that own messages older than the verified window were not
-     checked against the sibling's history;
-   - **Export exclusion and canonical clearing:** any event currently carrying a recovery `undelivered` or `delivery
-     unverified` mark MUST be excluded from outbound `kind 473` history bundles and account backups
-     ([account-sync.md](./account-sync.md#history-bundles)) until its presence on the selected canonical branch is
-     established. Whenever a recovery-marked event is subsequently observed on the selected canonical branch — either
-     via live canonical delivery or by matching `event.id` in an authenticated `kind 473` history bundle imported from a
-     healthy sibling — the client clears that recovery mark and treats the event as ordinary canonical history again.
+     re-send those older messages and SHOULD surface a single chat-level notice stating that own messages older than the
+     verified window were not checked against the sibling's history;
+   - **Export:** an event marked `undelivered` MUST be left out of outbound `kind 473` history bundles and account
+     backups, like an event that branch selection withdrew ([account-sync.md](./account-sync.md#history-bundles)).
+     `delivery unverified` and the chat-level notice are presentation only: an own event of unknown status, marked or
+     not, is carried like any other held event.
 
 **Atomic installation and post-install state:**
 
@@ -2624,11 +2621,11 @@ Use otherwise valid trusted device groups, tagged leaves, and chats unless a cas
   rather than dead-end re-probing); when confirmed, verify confirmed-missing own messages (and post-probe events whose
   absence from the selected branch is confirmed) stay in local history marked `undelivered`, checked pre-probe own
   messages predating/without `local_history_floor` and unverified post-probe own events stay in local history marked
-  `delivery unverified`, truncated older pre-probe ranges surface a chat-level notice (or optional unverified mark)
-  without stamping all older history as doubtful, and none of them are silently re-sent. After recovery, trigger a
-  `kind 473` history bundle export to a newly linked sibling and verify recovery-marked `undelivered` and `delivery
-  unverified` events are omitted from the bundle; then import an authenticated `kind 473` history bundle from a healthy
-  sibling containing a recovery-marked event and verify its recovery mark clears and it re-enters canonical history.
+  `delivery unverified`, truncated older pre-probe ranges surface a chat-level notice without stamping all older history
+  as doubtful, and none of them are silently re-sent. After recovery, export the chat's history to a newly linked
+  sibling and to a backup: verify `undelivered` events are left out, while `delivery unverified` events and unchecked
+  older own messages are carried, including the pre-probe own messages of a recovered `Unrecoverable` copy. Then import
+  a `kind 473` bundle that carries an `undelivered` event and verify the held event keeps its mark.
   Separately, run a second recovery after a prior recovery's checkpoint is finalized outside the rollback horizon and
   verify an older message already marked undelivered by that prior recovery is excluded from `recent_own_message_ids`
   and does not re-trigger confirmation. Also test post-grant local gates: (1) start `Reinitializing` after grant

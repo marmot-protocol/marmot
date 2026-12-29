@@ -67,9 +67,9 @@ Do:
   `local_history_floor` coverage) for auto-installable grant issuance on `Stable` (while `Unrecoverable` issues
   auto-installable grants subject to its finite attempt budget); preserve confirmed-absent own messages marked
   `undelivered`, checked-below-floor or unverified post-probe own messages marked `delivery unverified` (surfacing a
-  chat-level notice for truncated older pre-probe ranges without stamping all older history doubtful), exclude
-  recovery-marked events from outbound `kind 473` history bundles and backups until canonical presence is established,
-  clear recovery marks on canonical observation/import, and never silently re-send them. Preserve existing
+  chat-level notice for truncated older pre-probe ranges without stamping all older history doubtful), exclude only
+  `undelivered` events from outbound `kind 473` history bundles and backups, and never silently re-send any of these
+  messages. Preserve existing
   admission/invitation metadata and sibling `SelfRemove` records across recovery (leaving an `Unrecoverable` copy
   local-only if its local invitation metadata was lost, without adopting another sibling's generation). Allow in-place
   refresh of the single active grant on a strictly higher-epoch refreshed `probe_response` (reusing the same unused
