@@ -61,8 +61,11 @@ Do:
   `local_history_floor` coverage) for auto-installable grant issuance; preserve confirmed-missing and post-probe own
   messages marked undelivered and unverified pre-probe own messages marked delivery unverified rather than silently
   re-sending them. Preserve existing admission/invitation metadata and sibling `SelfRemove` records across recovery
-  (falling back to `recovery_welcome` forwarded fields only when `Unrecoverable` lost local metadata), and document
-  losing-branch replacement Commits within `max_rewind_commits` as a stated limitation.
+  (falling back to `recovery_welcome` forwarded fields only when `Unrecoverable` lost local metadata). Allow in-place
+  refresh of the single active grant on a strictly higher-epoch refreshed `probe_response` (reusing the same unused
+  recovery `KeyPackage` and `init_key`) and timeout re-probing after `grant.expires_at + 300` (retaining the old
+  `init_key` until a new `grant` is signed), and document manual stale-old-leaf or orphaned-replacement-leaf removal
+  plus local discard/rejoin for losing-branch or canonical abandoned Commits.
 
 ## 2026-12-15: Group- and member-salted push token fingerprints
 

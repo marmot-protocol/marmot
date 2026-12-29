@@ -2271,7 +2271,7 @@ or is terminally invalidated, the coordinator stops sending or resending that `r
 unsent carrier while deferred), deletes any uploaded ratchet-tree blob once terminally invalidated under
 [ratchet-tree-reference.md](./ratchet-tree-reference.md#availability-and-lifetime), and clears/waives its
 per-`(group_id, sender_slot)` cooldown for the superseded Commit so a requester that has neither applied the losing
-Commit nor installed its `recovery_welcome` can retry against its still-active old leaf on the winning branch.
+Commit nor observed its `recovery_welcome` can retry against its still-active old leaf on the winning branch.
 
 ### Requester behavior and install consent
 
@@ -2339,9 +2339,13 @@ device group (`0x800e`), NOT `Disbanded`, NOT `Reinitialized`, NOT realized-remo
     re-signs [Canonical grant bytes](#canonical-grant-bytes) **reusing the exact same unused recovery `KeyPackage` and
     `init_key`**, and sends the refreshed `grant`.
   - **Unanswered/timed-out grant replacement:** Once `now > active_grant.expires_at + 300` by the requester's clock
-    with neither `replacement_committed` nor a matching `recovery_welcome` observed, the requester MAY supersede the
-    unanswered grant with a fresh `probe`/`grant` (new `request_id`), atomically replacing the old grant record and
-    deleting its unused `init_key`.
+    with neither `replacement_committed` nor a matching `recovery_welcome` observed, the requester MAY send a fresh
+    `probe` (new `request_id`) while keeping the existing active grant, its probe-time baseline, and its `init_key`
+    intact. If a matching `recovery_welcome` or `replacement_committed` for the existing grant arrives before a new
+    `grant` is signed, the requester abandons the new `probe` and completes the existing grant. Only when the requester
+    signs a new `grant` from a valid, non-converged response to the new `probe` does it atomically replace the old
+    grant record and delete the old unused `init_key`.
+
   Otherwise, the active grant record and its private `init_key` material are retained until the matching
   `recovery_welcome` installs, `grant.key_package`'s `Lifetime.not_after` passes, the user cancels or discards the
   chat, or `group_id` enters `Disbanded`, `Reinitialized`, or an unrelated removal.
@@ -2357,17 +2361,25 @@ device group (`0x800e`), NOT `Disbanded`, NOT `Reinitialized`, NOT realized-remo
   - if the removing Commit is any other removal (not adding the active grant's `key_package_ref`), it is an unrelated
     removal: the requester immediately invalidates the active grant, deletes its unused `init_key` material, and keeps
     the copy removed.
-- **Stated limitation (losing-branch replacement Commit and ultra-late abandoned Commit):** Once a `recovery_welcome`
-  is installed, the join stands. If a confirmed `Remove+Add` Commit subsequently loses branch selection within
-  `max_rewind_commits` (whether after `replacement_committed` or after `recovery_welcome` installation), or if an
-  abandoned timed-out grant's already-staged Commit confirms after the requester superseded that grant and deleted its
-  `init_key`, this version defines no automatic second-order old-key retry or coexisting competing-grant retention: the
-  coordinator stops resending the invalidated `recovery_welcome`, deletes any terminally invalidated ratchet-tree blob,
-  and clears its cooldown. Because the winning tree still holds this device's stale old leaf (unlike a lost first-Add
-  `kind 461` where no leaf existed, so automatic gap filling treats the device as already present), manual recovery
-  from such a losing branch requires a healthy sibling with `0x800d` authority or an active admin to remove that stale
-  old leaf first, followed by explicit local discard and a fresh sibling Add or invitation (or a companion
-  account-inbox recovery flow when supported).
+- **Stated limitations (losing-branch and canonical abandoned Commits):** This version defines no automatic
+  second-order old-key retry or coexisting competing-grant retention:
+  - **Losing-branch replacement Commit:** Once a `recovery_welcome` is installed, the join stands. If a confirmed
+    `Remove+Add` Commit subsequently loses branch selection within `max_rewind_commits` (whether after
+    `replacement_committed` or after `recovery_welcome` installation), the coordinator stops resending the invalidated
+    `recovery_welcome`, deletes any terminally invalidated ratchet-tree blob, and clears its cooldown. Because the
+    winning tree still holds this device's stale old leaf (so automatic gap filling treats the device as already
+    present), manual recovery requires a healthy sibling with `0x800d` authority or an active admin to remove that
+    stale old leaf first, followed by explicit local discard and a fresh sibling Add or invitation (or a companion
+    account-inbox recovery flow when supported).
+  - **Abandoned grant's Commit becomes canonical:** If a timed-out grant was replaced by signing a new `grant`
+    (deleting the old `init_key`) and the abandoned coordinator's already-staged Commit later wins on the canonical
+    branch, the old leaf is already gone and the winning tree instead holds the orphaned replacement leaf (carrying
+    this device's `0x800f` tag, so automatic gap filling still treats the device as present). The coordinator keeps its
+    normal `recovery_welcome` resend obligation until its ordinary bounds (`Lifetime.not_after`,
+    `ratchet_tree.available_until`, or gone slot); if the requester applies that Commit, it realizes removal as an
+    unrelated removal and invalidates the newer grant. Manual recovery requires a healthy `0x800d` sibling or active
+    admin to remove the orphaned replacement leaf first, followed by explicit local discard and a fresh sibling Add or
+    invitation.
 
 **Grant-issuance consent vs. `recovery_welcome` installation:**
 
@@ -2546,7 +2558,8 @@ Use otherwise valid trusted device groups, tagged leaves, and chats unless a cas
   Commit confirmation, (b) after Commit confirmation and before `recovery_welcome` release, and (c) after
   `recovery_welcome` release. Verify the coordinator stops resending any invalidated `recovery_welcome`, deletes any
   terminally invalidated ratchet-tree blob, and clears its cooldown for that attempt (allowing retry when the requester
-  neither applied the losing Commit nor installed its Welcome). On the requester side, install `recovery_welcome` on a
+  neither applied the losing Commit nor observed its Welcome, or after cancelling a held Welcome). On the requester
+  side, install `recovery_welcome` on a
   branch that then loses within `max_rewind_commits`: verify the installed join stands, no old-key probe is sent, and
   recovery succeeds once a healthy `0x800d` sibling or active admin removes the stale old leaf and re-adds the device
   after explicit local discard.
@@ -2568,13 +2581,18 @@ Use otherwise valid trusted device groups, tagged leaves, and chats unless a cas
   publishes and releases `recovery_welcome`. Verify a `recovery_welcome` arriving past `grant.expires_at + 300` on an
   un-superseded `Stable` copy does not auto-install, while on an `Unrecoverable` copy it installs anytime before
   `Lifetime.not_after`. Advance the chat by one epoch between `probe_response` and `grant`: verify the coordinator
-  rejects the stale `grant` and sends a refreshed `probe_response` with strictly higher `source.epoch`, delayed or
-  replayed responses with `<= active_grant.source.epoch` are ignored, the requester atomically updates the active grant
-  in place reusing the same recovery `KeyPackage` and `init_key` (without overwriting the probe-time baseline), and
-  replacement succeeds through the refreshed `grant`. Separately, silence the chosen coordinator past `grant.expires_at
-  + 300` with no replacement Commit observed: verify the requester supersedes the unanswered grant (deleting its unused
-  `init_key`) with a fresh `probe`/`grant` to another healthy sibling and completes recovery, while any ultra-late
-  Commit from the abandoned coordinator falls under the stated limitation.
+  rejects the stale `grant`, and when the coordinator sends a refreshed `probe_response` with strictly higher
+  `source.epoch`, verify delayed or replayed responses with `<= active_grant.source.epoch` are ignored, the requester
+  atomically updates the active grant in place reusing the same recovery `KeyPackage` and `init_key` (without
+  overwriting the probe-time baseline), and replacement succeeds through the refreshed `grant`. For timeout recovery:
+  (a) confirm a Commit whose initial `recovery_welcome` is lost, wait past `grant.expires_at + 300`, send a fresh
+  `probe` (getting no answer from caught-up siblings), and verify the retained old `init_key` still opens and installs
+  the coordinator's later resent `recovery_welcome`; (b) silence coordinator A past `grant.expires_at + 300` with no
+  Commit observed, send a fresh `probe` and sign a new `grant` with sibling B (deleting A's `init_key`) to complete
+  recovery; and (c) if A's already-staged Commit instead wins on the canonical branch after B's grant was signed,
+  verify A's resend ends under its ordinary bounds, applying A's Commit realizes removal and invalidates B's grant, and
+  manual recovery succeeds once a healthy `0x800d` sibling or active admin removes the orphaned replacement leaf
+  followed by explicit local discard and a fresh sibling Add.
 - **Grant replay, cooldown, and publish-before-release:** Replay a consumed `recovery_welcome`, deliver
   `recovery_welcome` from a non-chosen sibling slot, or sign a `grant` with `provenance_present = 1` or `profile = 0`;
   verify every case is rejected. Send a second valid `grant` within the coordinator's per-`(group_id, sender_slot)`
