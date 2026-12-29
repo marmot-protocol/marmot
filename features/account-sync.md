@@ -617,12 +617,13 @@ is in [../implementation-model.md](../implementation-model.md) ("Network destina
   ([../protocol-core/convergence.md](../protocol-core/convergence.md)), the history is owed again. A device forgets a
   history 7 days after the Commit that made it owed, sent or not.
 - A device sends no other history, except that a recovery coordinator whose atomic `Remove+Add` Commit confirms under
-  [sibling chat recovery (`kind 479`)](./device-group.md#sibling-chat-recovery-kind-479) MAY queue a scoped delta
-  kind `473` history delivery as its sole history delivery for that replacement (using the same wire format, sender
-  checks, `1..256`-byte group-id bound, and receiver acceptance rules). Because the coordinator cannot determine the
-  requester's exact fork point from `probe.epoch` alone, it chooses a conservative start epoch at or before
-  `probe.epoch` (or a recent/full window when `probe.epoch` is `null`) up to the replacement epoch; the receiver
-  idempotently deduplicates any events it already holds. There are no receipts and no requests for history.
+  [sibling chat recovery (`kind 479`)](./device-group.md#sibling-chat-recovery-kind-479) MAY queue a best-effort
+  scoped delta kind `473` history delivery as its sole history delivery for that replacement (using the same wire
+  format, sender checks, `1..256`-byte group-id bound, and receiver acceptance rules). Because the coordinator cannot
+  determine the requester's exact fork point from `probe.epoch` alone, it SHOULD choose a start epoch strictly below
+  `probe.epoch` by a local catch-up margin (or a recent/full window when `probe.epoch` is `null` or small) up to the
+  replacement epoch; the receiver idempotently deduplicates any events it already holds. There are no receipts and no
+  requests for history.
 
 **Receiving.** A device reads a history delivery only from the device group it trusts ([device-group.md](./device-group.md),
 "Trust"), and ignores kind `473` in any other group. It drops one unless:

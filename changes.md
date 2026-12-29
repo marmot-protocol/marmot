@@ -23,7 +23,8 @@ Fixes [#571](https://github.com/marmot-protocol/marmot/issues/571). Changes
 [device groups](./features/device-group.md#sibling-chat-recovery-kind-479),
 [history deliveries](./features/account-sync.md#history-deliveries),
 [ratchet tree reference](./features/ratchet-tree-reference.md#interaction-with-other-flows), and
-[T5](./security-considerations.md#t5-malicious-members-administrators-and-same-account-devices).
+[T5](./security-considerations.md#t5-malicious-members-administrators-and-same-account-devices) /
+[SC-057](./security-considerations.md#sc-057).
 
 Do:
 
@@ -42,12 +43,13 @@ Do:
   preserving the coordinator's leaf signature key with publish-before-release and durable `recovery_welcome` resend,
   Commit-first `replacement_committed` handling (vs. unrelated removal invalidation), and optional scoped delta
   `kind 473` history delivery (exempting recovery Adds from full-history transfer).
-- Gate automatic installation on a usable copy on exact active grant match (unchanged `local_state_token` including
-  own-message snapshot within `grant.expires_at + 300`, or `replacement_committed`), `source.epoch > probe.epoch` with
-  `corroborated_by_other_account == true`, and zero confirmed-missing, uncertain, or post-probe own messages (bounded
-  `64`-id `recent_own_message_ids` since the last locally corroborated epoch, `!recent_own_message_ids_truncated`, and
-  sibling `local_history_floor` coverage); require explicit user confirmation otherwise and preserve fork-local own
-  messages marked undelivered rather than silently re-sending them.
+- Gate automatic installation on a usable copy on exact active grant match (unchanged `local_state_token` and
+  `own_message_snapshot` within `grant.expires_at + 300`, or `replacement_committed` with unchanged
+  `own_message_snapshot`), `source.epoch > probe.epoch` with `corroborated_by_other_account == true`, and zero
+  confirmed-missing, uncertain, or post-probe own messages (bounded `64`-id `recent_own_message_ids` at or after the
+  last locally corroborated epoch, `!recent_own_message_ids_truncated`, and sibling `local_history_floor` coverage);
+  require explicit user confirmation otherwise and preserve fork-local own messages marked undelivered rather than
+  silently re-sending them.
 
 ## 2026-12-15: Group- and member-salted push token fingerprints
 
