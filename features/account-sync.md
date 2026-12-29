@@ -613,7 +613,10 @@ is in [../implementation-model.md](../implementation-model.md) ("Network destina
   owed, to be sent again. When branch selection withdraws a delivery the device sent
   ([../protocol-core/convergence.md](../protocol-core/convergence.md)), the history is owed again. A device forgets a
   history 7 days after the Commit that made it owed, sent or not.
-- A device sends no other history. There are no receipts and no requests for history.
+- A device sends no other history, except that a recovery coordinator whose atomic `Remove+Add` Commit confirms under
+  [sibling chat recovery (`kind 479`)](./device-group.md#sibling-chat-recovery-kind-479) MAY queue a scoped delta
+  kind `473` history delivery covering the missed interval (using the same wire format, sender checks, `1..256`-byte
+  group-id bound, and receiver acceptance rules). There are no receipts and no requests for history.
 
 **Receiving.** A device reads a history delivery only from the device group it trusts ([device-group.md](./device-group.md),
 "Trust"), and ignores kind `473` in any other group. It drops one unless:
@@ -647,7 +650,9 @@ history](#convergence-and-retained-history)); only the sender owes the history a
 **Limits of this version.** History deliveries cover the normal path, the adder sending to the device it adds, and no
 more:
 
-- Only the adder sends. A sibling that holds more of the chat, such as one with older messages, sends nothing.
+- Only the adder sends (and a confirmed [sibling chat recovery](./device-group.md#sibling-chat-recovery-kind-479)
+  coordinator MAY send a scoped delta delivery for the missed interval). Another sibling that holds more of the chat,
+  such as one with older messages, sends nothing.
 - There are no receipts. A delivery accepted by a relay but never read, or read only once the device no longer retains
   the member state of the epoch it was sent in or once the sender's `tag_signature_key` in the current roster no longer
   verifies its tag, is lost, and so is that history. A sender owes a withdrawn delivery's history again only when it

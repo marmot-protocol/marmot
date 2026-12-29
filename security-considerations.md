@@ -237,6 +237,16 @@ local recovery. Corrupt or unreadable local move facts can fail progress/status 
 reset/relink; no automatic unlinked signal is promised, and old trust is not reconstructed. Old siblings may ask about
 the moved device's sign-in after cleanup. Moves promise no outstanding Welcome/history delivery across device groups.
 
+[Sibling chat recovery (`kind 479`)](features/device-group.md#sibling-chat-recovery-kind-479) lets a stuck or
+`Unrecoverable` linked device replace its own chat leaf through a fresh, single-use, self-signed device-key `grant` to
+one chosen healthy sibling while keeping `kind 461` sibling Welcomes strictly unable to replace an active usable copy.
+Non-circularity excludes the device group itself, active-leaf signing-key and `SelfRemove`/removal checks prevent
+resurrecting removed or departed devices, `already_converged` blocks false-stall commit loops, and hybrid auto-install
+requires both other-account corroboration and zero missing/uncertain own messages. Residual risk: a compromised current
+device-group sibling can still assert false corroboration or history coverage in a `probe_response` until removed from
+the device group, though the resulting `recovery_welcome` remains bound to the requester's single-use grant and passes
+full MLS authentication.
+
 Owners: [active admins](app-components/admin-policy-v1.md#active-admins),
 [account-device security](app-components/account-devices-v1.md#security-considerations),
 [member departure](protocol-core/member-departure.md), and

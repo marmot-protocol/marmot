@@ -13,6 +13,34 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2026-12-29: Sibling device-group chat recovery (kind 479)
+
+Fixes [#571](https://github.com/marmot-protocol/marmot/issues/571). Changes
+[registries](./foundation/registries.md#nostr-event-kinds-used-by-marmot),
+[device groups](./features/device-group.md#sibling-chat-recovery-kind-479),
+[history deliveries](./features/account-sync.md#history-deliveries),
+[ratchet tree reference](./features/ratchet-tree-reference.md#interaction-with-other-flows), and
+[T5](./security-considerations.md#t5-malicious-members-administrators-and-same-account-devices).
+
+Do:
+
+- Allocate regular Marmot app-payload kind `479` (`Sibling chat recovery`) as a device-group-only kind (read only
+  inside the selected trusted device group; ignore in chats and in older clients).
+- Keep `kind 461` (`Sibling Welcome`) strictly unable to replace an active usable local copy; permit active-copy
+  replacement inside the device group exclusively through a `kind 479` `recovery_welcome` matching an active,
+  unexpired, single-use, self-signed `grant` issued by the receiving device for its exact local state.
+- Implement the four-message `kind 479` handshake (`probe`, `probe_response`, `grant`, `recovery_welcome`) using the
+  shared `source` snapshot and canonical grant signing bytes aligned with account-inbox recovery
+  ([marmot#451](https://github.com/marmot-protocol/marmot/issues/451)), enforcing `already_converged` refusal,
+  coordinator stability and exact active-leaf signing-key matching (never resurrecting removed or `SelfRemove`-departed
+  devices), per-`(group, target)` commit cooldowns, non-circularity (never targeting `0x800e` device groups), single
+  atomic `Remove+Add` Commits with publish-before-release, and optional scoped delta `kind 473` history delivery.
+- Gate automatic installation on a usable copy on all three of: exact active grant match,
+  `corroborated_by_other_account == true`, and zero confirmed-missing or uncertain own messages (bounded `64`-id
+  `recent_own_message_ids`, `!recent_own_message_ids_truncated`, and sibling `local_history_floor` coverage); require
+  explicit user confirmation otherwise and preserve confirmed fork-local own messages marked undelivered rather than
+  silently re-sending them.
+
 ## 2026-12-15: Group- and member-salted push token fingerprints
 
 Pull request: [marmot#569](https://github.com/marmot-protocol/marmot/pull/569). Changes

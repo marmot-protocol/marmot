@@ -30,7 +30,8 @@ and device-group sibling Welcomes ([device-group.md](./device-group.md#sibling-w
 - The active transport binding: how an external Welcome delivery carries the reference
   ([../transports/nostr.md](../transports/nostr.md), "Welcome delivery").
 - Device group: `SiblingWelcomeV4` for reference-tree sibling Welcomes
-  ([device-group.md](./device-group.md#sibling-welcomes)).
+  ([device-group.md](./device-group.md#sibling-welcomes)) and `recovery_welcome.ratchet_tree` for sibling chat recovery
+  ([device-group.md](./device-group.md#sibling-chat-recovery-kind-479)).
 - Blob storage: the locator kinds of [encrypted-media.md](./encrypted-media.md#locator-kinds). `blossom-v1` is the
   first.
 
@@ -306,7 +307,10 @@ An inviter cannot observe a joiner's fetch, as it cannot observe Welcome process
 - **Convergence.** A reference names the tree of one epoch. Joining from it is a first join at that epoch, followed by
   catch-up, as for an inline Welcome. A Welcome for a losing branch is handled as any such Welcome.
 - **Redelivery.** A redelivered or repaired delivery carries the same reference and deadline; the blob does not change.
-- **Sibling Welcomes.** When a Commit that uses a reference adds linked siblings alongside or instead of external
-  accounts, those siblings receive `SiblingWelcomeV4` ([device-group.md](./device-group.md#sibling-welcomes)) pointing
-  at the same encrypted Commit blob (`tree_key` exported from the joined chat group's resulting epoch, never the device
-  group's epoch) under the same upload, custody, fetch, and failure rules.
+- **Sibling Welcomes and sibling chat recovery.** When a Commit that uses a reference adds linked siblings alongside or
+  instead of external accounts, those siblings receive `SiblingWelcomeV4`
+  ([device-group.md](./device-group.md#sibling-welcomes)) pointing at the same encrypted Commit blob (`tree_key`
+  exported from the joined chat group's resulting epoch, never the device group's epoch) under the same upload,
+  custody, fetch, and failure rules. An atomic `Remove+Add` replacement Commit under
+  [sibling chat recovery (`kind 479`)](./device-group.md#sibling-chat-recovery-kind-479) uses the same reference
+  fields, `MLS-Exporter` key derivation, upload, custody, fetch, and failure rules inside `recovery_welcome.ratchet_tree`.
