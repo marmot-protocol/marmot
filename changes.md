@@ -47,20 +47,22 @@ Do:
   preserving the coordinator's leaf signature key with publish-before-release and durable `recovery_welcome` resend,
   Commit-first `replacement_committed` handling (vs. unrelated removal invalidation), and optional scoped delta
   `kind 473` history delivery (exempting recovery Adds from full-history transfer).
-- Gate installation solely on the local copy's current state (item 3's single table across `Stable`,
-  `replacement_committed`, `Unrecoverable`, in-flight, and terminal/unrelated-removed states), uniformly for every
-  active grant: require unchanged probe-time `local_state_token` and `own_message_snapshot` within `grant.expires_at +
-  300` on `Stable`, unchanged `own_message_snapshot` on `replacement_committed`, and allow automatic install on
-  `Unrecoverable` (requiring fresh confirmation otherwise, while `Leaving`/`Disbanding`/`Reinitializing` gates survive
-  replacement and `Disbanding`/`Reinitializing` hold only on `Stable`). Require `source.epoch > probe.epoch`,
-  `corroborated_by_other_account == true`, and zero confirmed-missing, uncertain, or post-probe own messages (bounded
-  `64`-id `recent_own_message_ids` over the current membership or at or after a finalized prior recovery checkpoint
-  outside the rollback horizon, `!recent_own_message_ids_truncated`, and sibling `local_history_floor` coverage) for
-  auto-installable grant issuance; preserve confirmed-missing and post-probe own messages marked undelivered and
-  unverified pre-probe own messages marked delivery unverified rather than silently re-sending them. Preserve existing
-  admission/invitation metadata and sibling `SelfRemove` records across recovery (falling back to `recovery_welcome`
-  forwarded fields only when `Unrecoverable` lost local metadata), and retain both the replaced old leaf signing key
-  and other active grants for that leaf through the rollback horizon.
+- Gate installation on the local copy's current state (item 3's single table across `Stable`, `replacement_committed`,
+  `Unrecoverable`, in-flight, and terminal/unrelated-removed states) for the single active grant per chat: require
+  unchanged probe-time `local_state_token` and `own_message_snapshot` within `grant.expires_at + 300` on `Stable`,
+  unchanged `own_message_snapshot` on `replacement_committed`, and allow automatic install on `Unrecoverable`
+  (requiring fresh confirmation otherwise). `Leaving` and `Disbanding` survive replacement (`Disbanding` and
+  `Reinitializing` hold on `Stable`, `Reinitializing` clears when the competing replacement branch is selected or
+  installed, `Leaving` waives nothing on `Stable`, and on `replacement_committed`/`Unrecoverable` installation proceeds
+  solely to publish a `SelfRemove` proposal or regenerate the disband Commit without reopening the chat). Require
+  `source.epoch > probe.epoch`, `corroborated_by_other_account == true`, and zero confirmed-missing, uncertain, or
+  post-probe own messages (bounded `64`-id `recent_own_message_ids` over the current membership or at or after a
+  finalized prior recovery checkpoint outside the rollback horizon, `!recent_own_message_ids_truncated`, and sibling
+  `local_history_floor` coverage) for auto-installable grant issuance; preserve confirmed-missing and post-probe own
+  messages marked undelivered and unverified pre-probe own messages marked delivery unverified rather than silently
+  re-sending them. Preserve existing admission/invitation metadata and sibling `SelfRemove` records across recovery
+  (falling back to `recovery_welcome` forwarded fields only when `Unrecoverable` lost local metadata), and document
+  losing-branch replacement Commits within `max_rewind_commits` as a stated limitation.
 
 ## 2026-12-15: Group- and member-salted push token fingerprints
 

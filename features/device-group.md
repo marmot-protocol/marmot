@@ -2035,10 +2035,10 @@ itself ensures own events sent in the installed epoch before post-join self-upda
 replacement leaves the rollback horizon prevents a losing-branch install from advancing the cutoff. Other-account
 activity observed on a potentially divergent local branch MUST NOT advance this cutoff. If more than `64` such own
 events exist, or if complete local enumeration is unavailable, the requester MUST set
-`recent_own_message_ids_truncated` to `true` (and `false` otherwise). On an `Unrecoverable` copy or a
-superseded-replacement retry, the requester sends `epoch: null`, `epoch_authenticator_hash: null`,
-`recent_own_message_ids: []`, and `recent_own_message_ids_truncated: true` (always sending `null` ensures a quiet chat
-whose epoch has not advanced is never refused with `already_converged`).
+`recent_own_message_ids_truncated` to `true` (and `false` otherwise). On an `Unrecoverable` copy, the requester sends
+`epoch: null`, `epoch_authenticator_hash: null`, `recent_own_message_ids: []`, and
+`recent_own_message_ids_truncated: true` (always sending `null` ensures a quiet chat whose epoch has not advanced is
+never refused with `already_converged`).
 
 A receiver MUST drop a `probe` if `recent_own_message_ids` has more than `64` entries or contains duplicate entries, or
 if exactly one of `epoch` and `epoch_authenticator_hash` is `null`.
@@ -2277,10 +2277,8 @@ still-active old leaf on the winning branch.
 
 A device initiates kind `479` recovery only while it trusts its device group, its own roster entry is `active` or
 `inactive`, its own device-group leaf carries a valid `0x800f` tag reading as its own slot, and `group_id` is NOT a
-device group (`0x800e`), NOT `Disbanded`, NOT `Reinitialized`, NOT under a local `Leaving`, `Disbanding`, or
-`Reinitializing` gate, and NOT unrelated-removed. (A copy whose only removal was `replacement_committed` for a
-superseded replacement Commit, or a copy that installed a losing-branch `recovery_welcome`, MAY initiate a fresh
-recovery using its retained old leaf signing key as specified under "Branch-loss recovery" below.)
+device group (`0x800e`), NOT `Disbanded`, NOT `Reinitialized`, NOT realized-removed, and NOT under a local `Leaving`,
+`Disbanding`, or `Reinitializing` gate.
 
 - **Eligible local states:**
   - A **usable copy** (`Stable`) with suspected fork/stall evidence or a user-initiated recovery check MUST populate
@@ -2293,16 +2291,6 @@ recovery using its retained old leaf signing key as specified under "Branch-loss
     (such as the proposal tracked in [marmot#451](https://github.com/marmot-protocol/marmot/issues/451)). It MUST retain
     a durable finite recovery attempt budget across timeouts, reconnects, nonce rotations, and restarts; timeouts or
     unattested remote claims MUST NOT reset that budget.
-  - A **superseded-replacement copy** — one that still retains its replaced old leaf signing key (`old_device_key_hash`)
-    in isolated rollback storage and either (a) is in `replacement_committed` and has waited past a bounded local
-    timeout (RECOMMENDED `600` seconds) without receiving a matching `recovery_welcome`, or (b) installed a
-    `recovery_welcome` that subsequently stalled or entered `Unrecoverable` within the rollback horizon and received no
-    sibling response when probing with its new leaf key — MUST send `device_key_hash = old_device_key_hash`,
-    `epoch: null`, `epoch_authenticator_hash: null`, `recent_own_message_ids: []`, and
-    `recent_own_message_ids_truncated: true` in `probe`. A response shows only that the sibling's own settled tree still
-    holds the old leaf. `Settled` is local to that sibling's input, so the sibling may be the one that is behind. A
-    `Stable` copy therefore still needs item 1's confirmation to issue this grant and item 3's `Stable` row to install
-    it.
 - **Local state and own-message binding (`local_state_token` and `own_message_snapshot`):** When preparing a `probe`,
   the requester captures two durable probe-time baseline bindings for `group_id`:
   - `local_state_token`, binding the local lifecycle state, canonical `epoch` and `epoch_authenticator_hash` (when
@@ -2330,42 +2318,39 @@ recovery using its retained old leaf signing key as specified under "Branch-loss
   already-granted `request_id` (the chosen coordinator alone may send a refreshed `probe_response` with a newer
   `source` for the same `request_id`, which the requester re-evaluates under the same consent rules before signing a
   fresh `grant`).
-- **Single-use recovery KeyPackage, coexisting grants, and durable retention:** For the chosen coordinator, the
-  requester generates one fresh, unpublished, non-last-resort `KeyPackage` in the target chat's ciphersuite carrying
-  its `0x800f` device tag (never reusing a published KeyPackage, a `kind 460` stock package, or a `kind 463` ReInit
-  offer), durably records the active grant (`group_id`, `request_id`, probe-time `local_state_token`, probe-time
-  `own_message_snapshot`, `coordinator_slot`, `source`, `key_package_ref`, `grant.expires_at`, `grant.key_package`'s
-  `Lifetime.not_after`, consent mode, and confirmed-missing / unverified pre-probe own message ids) and its private
-  `init_key` across restarts, signs [Canonical grant bytes](#canonical-grant-bytes) with its existing chat leaf signing
-  key (or retained `old_device_key_hash` in superseded-replacement recovery), and sends `grant`. Starting a new
-  `probe`/`grant` with a fresh `request_id` MUST NOT discard earlier unconsumed active grants or their private
-  `init_key` material; retention of other active grants across an install follows "Branch-loss recovery" below. The
+- **Single-use recovery KeyPackage and durable retention:** A requester keeps at most one active `grant` per `group_id`
+  at a time. For the chosen coordinator, the requester generates one fresh, unpublished, non-last-resort `KeyPackage`
+  in the target chat's ciphersuite carrying its `0x800f` device tag (never reusing a published KeyPackage, a `kind 460`
+  stock package, or a `kind 463` ReInit offer), durably records the active grant (`group_id`, `request_id`, probe-time
+  `local_state_token`, probe-time `own_message_snapshot`, `coordinator_slot`, `source`, `key_package_ref`,
+  `grant.expires_at`, `grant.key_package`'s `Lifetime.not_after`, consent mode, and confirmed-missing / unverified
+  pre-probe own message ids) and its private `init_key` across restarts, signs
+  [Canonical grant bytes](#canonical-grant-bytes) with its existing chat leaf signing key, and sends `grant`. The
   requester MUST reject any Welcome (including `kind 461` or transport Welcome deliveries) that tries to consume a
-  recovery `KeyPackage` outside a matching `kind 479` `recovery_welcome`. Active grant records and their private
-  `init_key` material are discarded when their `Lifetime.not_after` passes, when the user cancels or discards the chat,
-  or when `group_id` enters `Disbanded`, `Reinitialized`, or an unrelated removal.
+  recovery `KeyPackage` outside a matching `kind 479` `recovery_welcome`. The active grant record and its private
+  `init_key` material are retained until the matching `recovery_welcome` installs, `grant.key_package`'s
+  `Lifetime.not_after` passes, the user cancels or discards the chat, or `group_id` enters `Disbanded`,
+  `Reinitialized`, or an unrelated removal.
 - **Commit-first delivery (`replacement_committed`):** A stalled requester may catch up on the chat and apply the
   coordinator's `Remove+Add` Commit before `recovery_welcome` arrives in the device group. When realizing removal of
   its own leaf under [../protocol-core/member-departure.md](../protocol-core/member-departure.md#realizing-removal):
-  - if the removing Commit on the selected branch is the exact authorized replacement for an active `grant` —
+  - if the removing Commit on the selected branch is the exact authorized replacement for the active `grant` —
     committed by a leaf whose `SHA-256(signature_key) == grant.source.coordinator_key_hash`, removing this device's old
     leaf (`grant.source.device_key_hash`), and adding the exact `KeyPackageRef` `grant.key_package_ref` — the old leaf
     is still marked removed and terminal (no further sends from it), while the requester durably marks the local copy as
-    `replacement_committed` rather than invalidating active grants, keeps every active grant's private `init_key` and
-    its old leaf signing key until `Lifetime.not_after`, and preserves any local `Leaving`, `Disbanding`, or
-    `Reinitializing` gate (item 3 below);
-  - if the removing Commit is any other removal (not adding any active grant's `key_package_ref`), it is an unrelated
-    removal: the requester immediately invalidates all active grants for `group_id`, deletes their unused `init_key`
-    material, and keeps the copy removed.
-- **Branch-loss recovery:** A confirmed `Remove+Add` Commit can still lose branch selection within the rollback horizon
-  (`max_rewind_commits` in [../protocol-core/convergence.md](../protocol-core/convergence.md)). The winning tree then
-  holds the old leaf, or the leaf another active grant added. Installing one grant's `recovery_welcome` therefore
-  consumes only that grant. The requester keeps the replaced old leaf's private signing key (`old_device_key_hash`,
-  isolated from active MLS state and never used to send chat traffic) and every other active grant issued to replace
-  that leaf, until the installed replacement is `max_rewind_commits + 1` canonical epochs in the past or the grant's
-  `Lifetime.not_after` passes (for the old key, the consumed grant's). If the winning tree holds another grant's leaf,
-  that grant's `recovery_welcome` installs under item 3. If it holds the old leaf, the requester probes with the old
-  key ("Eligible local states" above).
+    `replacement_committed` rather than invalidating the active grant, keeps `grant.key_package`'s private `init_key`
+    until `Lifetime.not_after`, and preserves any local `Leaving` or `Disbanding` gate (item 3 below);
+  - if the removing Commit is any other removal (not adding the active grant's `key_package_ref`), it is an unrelated
+    removal: the requester immediately invalidates the active grant, deletes its unused `init_key` material, and keeps
+    the copy removed.
+- **Stated limitation (losing-branch replacement Commit):** As with `kind 461` sibling Welcomes
+  ([Receiving a sibling Welcome](#receiving-a-sibling-welcome)), once a `recovery_welcome` is installed, the join
+  stands. If a confirmed `Remove+Add` Commit subsequently loses branch selection within `max_rewind_commits` (whether
+  after `replacement_committed` or after `recovery_welcome` installation), this version defines no automatic
+  second-order old-key retry or coexisting competing-grant retention: the coordinator stops resending the invalidated
+  `recovery_welcome`, deletes any terminally invalidated ratchet-tree blob, and clears its cooldown, while a requester
+  stranded on a losing branch recovers through explicit local discard and fresh rejoin (or a companion account-inbox
+  recovery flow when supported).
 
 **Grant-issuance consent vs. `recovery_welcome` installation:**
 
@@ -2402,34 +2387,37 @@ recovery using its retained old leaf signing key as specified under "Branch-loss
        `SHA-256(LeafNode.signature_key) == grant.source.device_key_hash` (confirming the old leaf was removed while
        allowing a device whose `grant.key_package` reuses its existing leaf signing key); and
      - the requester's newly joined leaf matches `grant.key_package` (`grant.key_package_ref`).
-3. **Installation gate:** The local copy's current state decides, in the same way for every active grant. How a grant
-   was signed, and whether another grant has installed since, do not matter.
+3. **Installation gate:** The local copy's current state decides whether a validated `recovery_welcome` matching the
+   active grant may install.
 
    | Local copy now | Validated `recovery_welcome` |
    | --- | --- |
-   | `Disbanded`, `Reinitialized`, or an unrelated removal | Refuse it. Discard every active grant and its `init_key`. |
+   | `Disbanded`, `Reinitialized`, or an unrelated removal | Refuse it. Discard the active grant and its `init_key`. |
    | `PendingPublish`, `Merging` or `Recovering` | Hold it until the copy settles, then use that state's row. |
    | `Stable` | Install automatically only if the grant is auto-installable or user-confirmed, its probe-time `local_state_token` and `own_message_snapshot` are unchanged, and `now <= grant.expires_at + 300`. |
-   | `replacement_committed` (any active grant's own Commit removed the old leaf) | Install automatically only if the grant's probe-time `own_message_snapshot` is unchanged and the grant is auto-installable, user-confirmed, or was issued in this state. |
+   | `replacement_committed` (this active grant's own Commit removed the old leaf) | Install automatically only if the grant's probe-time `own_message_snapshot` is unchanged and the grant is auto-installable or user-confirmed. |
    | `Unrecoverable` | Install automatically, whenever the grant was issued. |
 
    Where a row's conditions fail, the client MUST NOT install silently: it keeps the grant and the `recovery_welcome`
    and requires fresh explicit user confirmation. Nothing installs after the grant's `Lifetime.not_after`, or after
    `ratchet_tree.available_until` when present.
 
-   A `Leaving`, `Disbanding` or `Reinitializing` gate started after the grant survives the replacement. The grant's own
-   `Remove+Add` Commit neither satisfies nor cancels it, because this device still has a leaf in the group.
+   Local gates started after grant issuance behave as follows:
 
-   - `Disbanding` and `Reinitializing` hold installation only while the copy is `Stable`, where the existing leaf can
-     still carry them out. `Leaving` never holds it.
-   - Under `Leaving` or `Disbanding`, an installation the gate does not hold needs no further confirmation, because it
-     does not reopen the chat. The client MUST NOT present the chat as active or make the post-join self-update. From
-     the new leaf it does only what the gate's owner allows: for `Leaving`, the step-down if one is due, then a
-     SelfRemove proposal that another member commits
-     ([member departure](../protocol-core/member-departure.md#behavior)); for `Disbanding`, a regenerated disband Commit
-     ([group lifecycle](../app-components/group-lifecycle-v1.md#convergence-and-realization)).
-   - `Reinitializing` clears, because the replacement is a competing non-`ReInit` branch
+   - `Leaving` and `Disbanding` survive the replacement: the grant's own `Remove+Add` Commit neither satisfies nor
+     cancels them, because this device still has a leaf in the group.
+   - `Reinitializing` holds installation while the copy is `Stable` and clears when the competing non-`ReInit`
+     replacement branch is selected or installed
      ([reinit](../protocol-core/reinit.md#pre-reinit-preparation-and-commit-invariants)).
+   - `Disbanding` holds installation while the copy is `Stable`, where the existing leaf can still carry it out. On a
+     `Stable` copy, `Leaving` waives nothing: the `Stable` row applies (so a failed `Stable` check MUST NOT install
+     silently, and the existing leaf carries out the leave).
+   - On a `replacement_committed` or `Unrecoverable` copy (where the existing leaf can no longer act), installation
+     under `Leaving` or `Disbanding` needs no further confirmation because it does not reopen the chat. The client MUST
+     NOT present the chat as active or make the post-join self-update. From the new leaf it does only what the gate's
+     owner allows: for `Leaving`, any due admin step-down followed by a `SelfRemove` proposal that another member
+     commits ([member departure](../protocol-core/member-departure.md#behavior)); for `Disbanding`, a regenerated
+     disband Commit ([group lifecycle](../app-components/group-lifecycle-v1.md#convergence-and-realization)).
 4. **Fork-local and unverified own messages:** When replacement proceeds (whether via explicit user confirmation or
    under item 3's automatic paths), clients MUST preserve in local chat history and MUST NOT silently re-send:
    - every own message confirmed missing from the canonical branch (listed in `missing_own_message_ids` and covered by
@@ -2450,8 +2438,7 @@ recovery using its retained old leaf signing key as specified under "Branch-loss
   KeyPackage if branch selection withdraws the carrying kind `479` message or the grant is invalidated).
 - Once tentative validation and item 3's installation gate pass, atomically replace the active MLS cryptographic state
   for `group_id` with the joined state, consume and delete `grant.key_package`'s `init_key` material, invalidate the
-  consumed grant (dropping any replay), retain the replaced old leaf signing key and other active grants for that leaf
-  per "Branch-loss recovery" above, preserve local chat history outside the replaced cryptographic state (retaining
+  consumed grant (dropping any replay), preserve local chat history outside the replaced cryptographic state (retaining
   fork-local and unverified own messages per item 4), persist the installed copy's epoch and authenticated Welcome
   timestamp (clamped to the local clock) as a soft history-episode boundary (never discarding older messages merely
   because they predate the Welcome), catch up on subsequent Commits, and — unless blocked by a surviving `Leaving` or
@@ -2484,9 +2471,9 @@ Use otherwise valid trusted device groups, tagged leaves, and chats unless a cas
 - **Commit-first delivery, restart, and `Stable -> Unrecoverable` transition:** Have the requester apply the
   coordinator's exact authorized `Remove+Add` Commit (adding `grant.key_package_ref`) before `recovery_welcome`
   arrives, then restart the requester, then deliver `recovery_welcome` (including after `grant.expires_at` and before
-  `Lifetime.not_after`). Verify the old leaf realizes removal, the grant transitions to `replacement_committed`, and
-  `recovery_welcome` installs cleanly when `own_message_snapshot` is unchanged. Repeat with (a) a new Marmot inner app
-  event authored by the requester between `probe` and `replacement_committed`, followed by a restart before
+  `Lifetime.not_after`). Verify the old leaf realizes removal, the local copy transitions to `replacement_committed`,
+  and `recovery_welcome` installs cleanly when `own_message_snapshot` is unchanged. Repeat with (a) a new Marmot inner
+  app event authored by the requester between `probe` and `replacement_committed`, followed by a restart before
   `recovery_welcome` arrives — verify durable `own_message_snapshot` still blocks auto-install, the grant and
   `recovery_welcome` are retained (not discarded for a dead-end re-probe), explicit confirmation installs cleanly, and
   the post-probe message is preserved marked undelivered; (b) an unrelated removal Commit (not adding
@@ -2525,30 +2512,23 @@ Use otherwise valid trusted device groups, tagged leaves, and chats unless a cas
   rather than dead-end re-probing); when confirmed, verify confirmed-missing and post-probe own messages stay in local
   history marked undelivered, unverified pre-probe own messages (omitted by truncation or predating
   `local_history_floor`) stay in local history marked delivery unverified, and none of them are silently re-sent.
-  Separately, test post-grant local gates: (1) start `Reinitializing` after grant issuance — verify `recovery_welcome`
-  is held on `Stable` (not discarded), discarded on `Reinitialized`, and re-evaluated if a competing branch clears the
-  gate (and clears `Reinitializing` on install); (2) start `Disbanding` after grant issuance — verify `recovery_welcome`
-  is held on `Stable`, while on `replacement_committed` and `Unrecoverable` it installs with `Disbanding` kept active
-  and ordinary sends/self-update blocked solely to regenerate the disband Commit from the new leaf; (3) start `Leaving`
-  after grant issuance both before and after `replacement_committed` — verify `Leaving` survives replacement, never
-  reopens the chat as active or sends a post-join self-update or SelfRemove Commit, and publishes a `SelfRemove`
-  proposal from the new leaf (after any needed admin step-down) for another authorized member's Commit to complete
-  departure.
-- **Branch-loss recovery and competing grants:** Run five superseded-Commit cases where a competing branch wins within
-  `max_rewind_commits` after the coordinator's `Remove+Add` Commit was confirmed: (a) loss after release and before
-  installation (coordinator stops resending, clears cooldown, deletes blob if terminally invalidated), (b) loss after
-  installation on the requester (requester retains its replaced old leaf signing key through the rollback horizon and
-  recovers against the winning canonical tree via a superseded-replacement `probe`/`grant` signed with that old key; if
-  the copy is still `Stable` and authors a message after the retry probe, it does NOT auto-install and requires fresh
-  confirmation), (c) loss after Commit-first `replacement_committed` (after bounded timeout with no `recovery_welcome`,
-  requester sends a superseded-replacement `probe`/`grant` signed with `old_device_key_hash` and installs under item
-  3's `replacement_committed` row), (d) two competing coordinators A and B committing replacements for coexisting
-  active grants `request_id_A` and `request_id_B`: requester installs A first (retaining B and `init_key_B` through the
-  rollback horizon), then B wins branch selection — verify B never installs silently over a `Stable` A copy (before or
-  after A's post-join self-update), installs on explicit user confirmation or automatically once the copy is
-  `Unrecoverable`, and is discarded once A advances outside the rollback horizon, and (e) grant A's Commit removes the
-  old leaf (`replacement_committed`) and only grant B's `recovery_welcome` arrives — verify B installs under item 3's
-  `replacement_committed` row.
+  Separately, run a second recovery after a prior recovery's checkpoint is finalized outside the rollback horizon and
+  verify an older message already marked undelivered by that prior recovery is excluded from `recent_own_message_ids`
+  and does not re-trigger confirmation. Also test post-grant local gates: (1) start `Reinitializing` after grant
+  issuance — verify `recovery_welcome` is held on `Stable` (not discarded), discarded on `Reinitialized`, and clears
+  `Reinitializing` once the competing replacement branch is selected or installed; (2) start `Disbanding` after grant
+  issuance — verify `recovery_welcome` is held on `Stable`, while on `replacement_committed` and `Unrecoverable` it
+  installs with `Disbanding` kept active and ordinary sends/self-update blocked solely to regenerate the disband Commit
+  from the new leaf; (3) start `Leaving` after grant issuance — verify that on `Stable`, `Leaving` waives nothing (a
+  grant failing the `Stable` row, such as one with a changed `own_message_snapshot`, does NOT install silently and the
+  existing leaf carries out the leave), while on `replacement_committed` and `Unrecoverable` `Leaving` survives
+  replacement, never reopens the chat as active or sends a post-join self-update or `SelfRemove` Commit, and publishes
+  a `SelfRemove` proposal from the new leaf (after any needed admin step-down) for another authorized member's Commit
+  to complete departure.
+- **Coordinator branch loss:** Have a competing branch win within `max_rewind_commits` after the coordinator's
+  `Remove+Add` Commit was confirmed (both before confirmation and after `recovery_welcome` release). Verify the
+  coordinator stops resending the invalidated `recovery_welcome`, deletes any terminally invalidated ratchet-tree blob,
+  and clears its cooldown for that attempt.
 - **Admission and departure continuity:** Recover an already-accepted chat carrying an `invitation_generation` and a
   recorded sibling `SelfRemove` departure. Verify the recovered copy stays accepted (not reverting to a pending
   invitation), preserves the original `invitation_generation` and sibling `SelfRemove` record (never auto-re-adding the
