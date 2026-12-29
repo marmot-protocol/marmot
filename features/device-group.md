@@ -2342,9 +2342,13 @@ device group (`0x800e`), NOT `Disbanded`, NOT `Reinitialized`, NOT realized-remo
     with neither `replacement_committed` nor a matching `recovery_welcome` observed, the requester MAY send a fresh
     `probe` (new `request_id`) while keeping the existing active grant, its probe-time baseline, and its `init_key`
     intact. If a matching `recovery_welcome` or `replacement_committed` for the existing grant arrives before a new
-    `grant` is signed, the requester abandons the new `probe` and completes the existing grant. Only when the requester
-    signs a new `grant` from a valid, non-converged response to the new `probe` does it atomically replace the old
-    grant record and delete the old unused `init_key`.
+    `grant` is signed — or if any `probe_response` to the new `probe` reports `source.leaf_hash ==
+    SHA-256(TLS(active_grant.key_package.leaf_node))` (showing the active grant's own replacement leaf is already in
+    that sibling's tree, including when `key_package` reused the existing leaf signing key) — the requester MUST
+    abandon the new `probe`, keep the existing active grant and `init_key`, and wait for or complete the existing
+    grant's `recovery_welcome`. Only when the requester signs a new `grant` from a valid, non-converged response to the
+    new `probe` whose `source.leaf_hash` does not match `active_grant.key_package.leaf_node` does it atomically replace
+    the old grant record and delete the old unused `init_key`.
 
   Otherwise, the active grant record and its private `init_key` material are retained until the matching
   `recovery_welcome` installs, `grant.key_package`'s `Lifetime.not_after` passes, the user cancels or discards the
@@ -2585,14 +2589,20 @@ Use otherwise valid trusted device groups, tagged leaves, and chats unless a cas
   `source.epoch`, verify delayed or replayed responses with `<= active_grant.source.epoch` are ignored, the requester
   atomically updates the active grant in place reusing the same recovery `KeyPackage` and `init_key` (without
   overwriting the probe-time baseline), and replacement succeeds through the refreshed `grant`. For timeout recovery:
-  (a) confirm a Commit whose initial `recovery_welcome` is lost, wait past `grant.expires_at + 300`, send a fresh
-  `probe` (getting no answer from caught-up siblings), and verify the retained old `init_key` still opens and installs
-  the coordinator's later resent `recovery_welcome`; (b) silence coordinator A past `grant.expires_at + 300` with no
-  Commit observed, send a fresh `probe` and sign a new `grant` with sibling B (deleting A's `init_key`) to complete
-  recovery; and (c) if A's already-staged Commit instead wins on the canonical branch after B's grant was signed,
-  verify A's resend ends under its ordinary bounds, applying A's Commit realizes removal and invalidates B's grant, and
-  manual recovery succeeds once a healthy `0x800d` sibling or active admin removes the orphaned replacement leaf
-  followed by explicit local discard and a fresh sibling Add.
+  (a) confirm a Commit whose initial `recovery_welcome` is lost (both when `grant.key_package` uses a fresh signing key
+  — getting no answer from caught-up siblings — and when `grant.key_package` reuses the existing leaf signing key —
+  where a caught-up sibling answers with `source.leaf_hash == SHA-256(TLS(active_grant.key_package.leaf_node))`), wait
+  past `grant.expires_at + 300`, send a fresh `probe`, and verify the requester abandons the new `probe`, keeps the old
+  `init_key`, and opens and installs the coordinator's later resent `recovery_welcome` under item 3's gate (after fresh
+  explicit confirmation on `Stable`; automatically on `Unrecoverable`); also test a lagging sibling returning a valid,
+  non-converged response to the new `probe` where the old `recovery_welcome` or old replacement Commit arrives before a
+  new `grant` is signed — verify the new `probe` is abandoned, no second grant is sent, and the original grant
+  completes; (b) silence coordinator A past `grant.expires_at + 300` with no Commit observed, send a fresh `probe` and
+  sign a new `grant` with sibling B (deleting A's `init_key`) to complete recovery; and (c) if A's already-staged
+  Commit instead wins on the canonical branch after B's grant was signed, verify A's resend ends under its ordinary
+  bounds, applying A's Commit realizes removal and invalidates B's grant, and manual recovery succeeds once a healthy
+  `0x800d` sibling or active admin removes the orphaned replacement leaf followed by explicit local discard and a fresh
+  sibling Add.
 - **Grant replay, cooldown, and publish-before-release:** Replay a consumed `recovery_welcome`, deliver
   `recovery_welcome` from a non-chosen sibling slot, or sign a `grant` with `provenance_present = 1` or `profile = 0`;
   verify every case is rejected. Send a second valid `grant` within the coordinator's per-`(group_id, sender_slot)`
