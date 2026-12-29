@@ -320,7 +320,9 @@ not a wire malformation; the receiver skips it.
 For choosing the tree source ([../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md),
 "Choosing the tree source"), the binding's inline event-size threshold is 64 KiB (`65,536` bytes of serialized event —
 covering the complete gift-wrapped kind `1059` event for a `kind 442` or `kind 444` Welcome, or the kind `445` event
-carrying a kind `461` sibling Welcome in [../features/device-group.md](../features/device-group.md#sibling-welcomes))
+carrying a kind `461` sibling Welcome in [../features/device-group.md](../features/device-group.md#sibling-welcomes) or
+a kind `479` `recovery_welcome` in
+[../features/device-group.md](../features/device-group.md#sibling-chat-recovery-kind-479))
 or any smaller known event-size limit of a target relay. When evaluating this threshold for a Welcome targeting a `0x8014`
 KeyPackage, the sender MUST measure the complete serialized `kind 1059` event size carrying `kind 442`
 (`MarmotPqWelcomeV1`, including inner `padded_len` and double NIP-44 padding; see "[Wire size

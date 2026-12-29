@@ -172,7 +172,11 @@ for the identity.
 
 **Inherited identity.** An automatic same-account sibling Add carries its sender's stored original generation in the
 version-2 or version-3 sibling Welcome ([device-group.md](./device-group.md#message)). It MUST NOT derive a replacement from the
-later sibling Add's context. The authenticated device-group sender asserts that inheritance for the exact Welcome and
+later sibling Add's context. An authorized [sibling chat recovery (`kind 479`)](./device-group.md#sibling-chat-recovery-kind-479)
+replacement continues the existing membership admission, preserving the local copy's retained `invitation_generation`,
+`inviter`, confirmation state, and already-handled decline work (falling back to `recovery_welcome`'s forwarded fields
+only when an `Unrecoverable` copy lost its local invitation metadata) and never deriving a new generation from the
+replacement epoch's `GroupContext`. The authenticated device-group sender asserts that inheritance for the exact Welcome and
 KeyPackageRef; this is a trusted sibling's assertion, not independent proof of the earlier external admission. The
 receiver records the installed association only with successful native admission. If it retains the Welcome while an
 active local copy prevents installation, it retains the asserted generation with those same Welcome bytes under

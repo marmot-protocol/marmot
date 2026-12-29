@@ -22,6 +22,8 @@ Pull request: [marmot#572](https://github.com/marmot-protocol/marmot/pull/572) (
 [group state](./protocol-core/group-state.md#lifecycle-states),
 [member departure](./protocol-core/member-departure.md#realizing-removal),
 [account devices](./app-components/account-devices-v1.md#welcome-acceptance),
+[leaf instance](./app-components/leaf-instance-v1.md#lifecycle-and-production),
+[Nostr transport](./transports/nostr.md#welcome-delivery),
 [device groups](./features/device-group.md#sibling-chat-recovery-kind-479),
 [history deliveries](./features/account-sync.md#history-deliveries),
 [ratchet tree reference](./features/ratchet-tree-reference.md#interaction-with-other-flows), and
@@ -45,13 +47,18 @@ Do:
   preserving the coordinator's leaf signature key with publish-before-release and durable `recovery_welcome` resend,
   Commit-first `replacement_committed` handling (vs. unrelated removal invalidation), and optional scoped delta
   `kind 473` history delivery (exempting recovery Adds from full-history transfer).
-- Gate automatic installation on a usable copy on exact active grant match (unchanged probe-time `local_state_token`
-  and `own_message_snapshot` within `grant.expires_at + 300`, or `replacement_committed` with unchanged probe-time
-  `own_message_snapshot`), `source.epoch > probe.epoch` with `corroborated_by_other_account == true`, and zero
-  confirmed-missing, uncertain, or post-probe own messages (bounded `64`-id `recent_own_message_ids` at or after the
-  last locally corroborated epoch, `!recent_own_message_ids_truncated`, and sibling `local_history_floor` coverage);
+- Gate automatic installation on a usable copy on passing pre-install terminal and `Leaving`/`Disbanding`/`Reinitializing`
+  gate checks, exact active grant match (unchanged probe-time `local_state_token` and `own_message_snapshot` within
+  `grant.expires_at + 300`, or `replacement_committed` with unchanged probe-time `own_message_snapshot`),
+  `source.epoch > probe.epoch` with `corroborated_by_other_account == true`, and zero confirmed-missing, uncertain, or
+  post-probe own messages (bounded `64`-id `recent_own_message_ids` over the current membership or after a prior
+  confirmed recovery checkpoint, `!recent_own_message_ids_truncated`, and sibling `local_history_floor` coverage);
   require explicit user confirmation otherwise, preserving confirmed-missing and post-probe own messages marked
   undelivered and unverified pre-probe own messages marked delivery unverified rather than silently re-sending them.
+  Preserve existing admission/invitation metadata and sibling `SelfRemove` records across recovery (falling back to
+  `recovery_welcome` forwarded fields only when `Unrecoverable` lost local metadata), retain the replaced old leaf
+  signing key through the rollback horizon for branch-loss recovery, and keep coexisting outstanding grants until one
+  installs.
 
 ## 2026-12-15: Group- and member-salted push token fingerprints
 

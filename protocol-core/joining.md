@@ -55,12 +55,14 @@ The active transport binding owns the Welcome delivery envelope, recipient addre
 for a Welcome that consumes a published KeyPackage or an unpublished in-group `ReInit` KeyPackage offer
 ([../features/group-reinit.md](../features/group-reinit.md)). A private sibling KeyPackage handed over inside a device
 group has no transport envelope, so its feature owns its delivery: the device group's sibling Welcome
-([../features/device-group.md](../features/device-group.md), "Sibling Welcomes"). Protocol core requires that the
+([../features/device-group.md](../features/device-group.md), "Sibling Welcomes") or, for an authorized leaf
+replacement, the device group's recovery Welcome
+([../features/device-group.md](../features/device-group.md#sibling-chat-recovery-kind-479)). Protocol core requires that the
 receiver can recover the serialized MLSMessage whose wire format is `mls_welcome`, can identify which local
 KeyPackage was consumed, and can recover the delivery's ratchet tree reference when it carries one.
 
 Each delivery names exactly one consumed KeyPackage: a published KeyPackage by the binding's reference to its
-publication, and an unpublished in-group `ReInit` offer or sibling Welcome by the KeyPackage's `KeyPackageRef`. An inviter whose Commit added several
+publication, and an unpublished in-group `ReInit` offer, sibling Welcome, or recovery Welcome by the KeyPackage's `KeyPackageRef`. An inviter whose Commit added several
 KeyPackages, including several of one account's
 ([../foundation/key-packages.md](../foundation/key-packages.md), "Selection and lifecycle"), MUST make one delivery for
 each of them, so that every added device receives a delivery naming its own KeyPackage.

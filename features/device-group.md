@@ -411,7 +411,9 @@ these requirements decide whether the device can carry out that Add.
   records that the target left that chat, keeps that record across restarts, and makes no automatic Add of the target
   there until a leaf that reads as the target's slot is in the chat again. The record lasts only for this device's
   current membership of the chat: a device that rejoins the chat through a new Welcome, as after a new invitation of the
-  account, starts without it. That SelfRemove is how a user leaving the chat on that device looks to its siblings
+  account, starts without it (an authorized [sibling chat recovery (`kind 479`)](#sibling-chat-recovery-kind-479)
+  replacement continues the existing membership and preserves these sibling `SelfRemove` records). That SelfRemove is
+  how a user leaving the chat on that device looks to its siblings
   ([Invitation decisions](./account-sync.md#invitation-decisions), "Leaving"). A device that never applied that Commit,
   such as one that joined the chat later, does not know the target left. If it joined through a new invitation of the
   account, adding the target is intended: the target then answers that invitation like its siblings. If it joined under
@@ -2020,18 +2022,16 @@ to be shared with proposed account-inbox recovery, [marmot#451](https://github.c
 | `epoch` | integer or `null` | For a usable (`Stable`) copy, the requester's local canonical MLS epoch (`0..9007199254740991`); for an `Unrecoverable` copy, MUST be `null`. MUST be `null` iff `epoch_authenticator_hash` is `null` |
 | `epoch_authenticator_hash` | string or `null` | For a usable (`Stable`) copy, `SHA-256` of the requester's local `epoch_authenticator` (`64` lowercase hex chars); for an `Unrecoverable` copy, MUST be `null`. MUST be `null` iff `epoch` is `null` |
 | `device_key_hash` | string | `SHA-256` of the requester's persisted chat `LeafNode.signature_key` contents (without length prefix), `64` lowercase hex chars |
-| `recent_own_message_ids` | array of strings | `0..64` unique 32-byte Marmot inner app-event `id` values (`64` lowercase hex chars each) authored by this device in `group_id` on its current local branch at or after its last locally corroborated epoch (newest first; see below) |
-| `recent_own_message_ids_truncated` | boolean | `true` if more than `64` such own messages exist or complete local enumeration from the last locally corroborated epoch onward is unavailable; `false` otherwise |
+| `recent_own_message_ids` | array of strings | `0..64` unique 32-byte Marmot inner app-event `id` values (`64` lowercase hex chars each) authored by this device in `group_id` on its current membership (or after a prior confirmed recovery checkpoint), ordered newest-first (see below) |
+| `recent_own_message_ids_truncated` | boolean | `true` if more than `64` such own events exist or complete local enumeration is unavailable; `false` otherwise |
 
-To populate `recent_own_message_ids` on a usable copy, the requester finds its **last locally corroborated epoch** — the
-highest MLS epoch on its current local branch at which it observed an authenticated Commit authored by, or a delivered
-MLS application message sent by, a leaf of a **different Marmot account** (or epoch `0` if no other account has been
-observed on this copy) — and collects every Marmot inner app event authored by this device in `group_id` on its current
-local branch **at or after** that epoch (`msg.epoch >= last_corroborated_epoch`, inclusive so messages sent in the
-corroborated epoch after the device stalled are always checked), ordered newest-first, taking at most `64` unique `id`
-values. If more than `64` such own messages exist, or if the requester cannot reliably determine its last locally
-corroborated epoch or enumerate all own messages from that epoch onward, it MUST set `recent_own_message_ids_truncated`
-to `true`. On an `Unrecoverable` copy, the requester sends `epoch: null`, `epoch_authenticator_hash: null`,
+To populate `recent_own_message_ids` on a usable copy, the requester collects the newest up to `64` unique Marmot inner
+app events authored by this device in `group_id` on its current membership — or strictly after the most recent epoch
+installed via a prior confirmed `kind 479` recovery on this copy, if any (other-account activity observed on a
+potentially divergent local branch MUST NOT advance this cutoff, because another account could have spoken on that
+divergent branch after an earlier fork-local own message). If more than `64` such own events exist, or if complete
+local enumeration is unavailable, it MUST set `recent_own_message_ids_truncated` to `true` (and `false` otherwise). On
+an `Unrecoverable` copy, the requester sends `epoch: null`, `epoch_authenticator_hash: null`,
 `recent_own_message_ids: []`, and `recent_own_message_ids_truncated: true` (always sending `null` ensures a quiet chat
 whose epoch has not advanced is never refused with `already_converged`).
 
@@ -2086,6 +2086,11 @@ id not present in the requester's `probe.recent_own_message_ids`, or if exactly 
 | `welcome` | string | Standard base64 (with padding) of one `MLSMessage` with `wire_format = mls_welcome`; when `ratchet_tree` is non-null, MUST carry only the `EncryptedGroupSecrets` entry for `key_package_ref` and omit `ratchet_tree` from `GroupInfo` |
 | `relays` | array of strings | `1..16` unique transport fetch-hint relay URLs in order, validated identically to `SiblingWelcomeRelayV1` ([Message](#message)) |
 | `ratchet_tree` | object or `null` | `null` when `welcome` carries the ratchet tree inline; otherwise a JSON object with exact members `version` (`1`), `blob_sha256` (`64` lowercase hex chars), `blob_size` (integer `64..4294967295`), `available_until` (integer Unix seconds), and `locators` (`1..4` unique `{"kind": "<1..64 lowercase ASCII [a-z0-9-]>", "value": "<1..2176 UTF-8>"}` objects), following [ratchet-tree-reference.md](./ratchet-tree-reference.md) identically to `SiblingWelcomeV4` |
+| `invitation_generation` | string or `null` | Coordinator's stored 32-byte original invitation generation (`64` lowercase hex chars), or `null` if unknown; fallback metadata used only when an `Unrecoverable` requester lost its own local invitation metadata |
+| `inviter` | string or `null` | Coordinator's recorded 32-byte x-only `secp256k1` original inviter public key (`64` lowercase hex chars), or `null` if none; validated under [Receiving forwarded fields](#receiving-forwarded-fields) |
+| `confirmed` | boolean or `null` | Coordinator's forwarded confirmation flag (`true` only when `invitation_generation` is `null` and the coordinator's copy is confirmed; MUST be `false` or `null` whenever `invitation_generation` is non-null) |
+
+A receiver MUST drop a `recovery_welcome` if `invitation_generation` is non-null and `confirmed` is `true`.
 
 ### Canonical grant bytes
 
@@ -2224,23 +2229,30 @@ Once every check passes, the coordinator:
    permitted only when `grant.key_package` advertises `0xf2e1`), uploads the encrypted tree blob before starting the
    Commit's publish obligation under the same upload, `MLS-Exporter("marmot", "ratchet-tree-v1", 32)` key derivation
    (from the target chat's resulting epoch, never the device group's epoch), and custody rules as `SiblingWelcomeV4`;
-3. durably records ownership of the staged Commit and exact linked `recovery_welcome` payload (together with
-   `grant.key_package`'s `Lifetime.not_after` and any ratchet-tree blob custody state) before publishing, publishes the
+3. durably records ownership of the staged Commit, the prepared MLS Welcome bytes, `key_package_ref`, `relays`,
+   forwarded invitation fields (`invitation_generation`, `inviter`, `confirmed`, read from the coordinator's copy at
+   Commit preparation per [Sending forwarded fields](#sending-forwarded-fields)), `grant.key_package`'s
+   `Lifetime.not_after`, and (for external ratchet-tree references) the uploaded blob metadata (`blob_sha256`,
+   `blob_size`, `locators`, and ephemeral deletion key, without assigning `available_until` yet per
+   [ratchet-tree-reference.md](./ratchet-tree-reference.md#availability-and-lifetime)) before publishing, publishes the
    Commit, and confirms it only from real transport acknowledgements under
    [../protocol-core/publish-lifecycle.md](../protocol-core/publish-lifecycle.md);
 4. only after the Commit's publish obligation succeeds and the Commit is on the selected canonical branch of `group_id`
-   (and while the coordinator's device-group leaf still reads as its slot), sends `recovery_welcome` inside the trusted
-   device group (never via `kind 461` and never via public transport Welcome delivery);
+   (and while the coordinator's device-group leaf still reads as its slot), assigns `available_until = release_time +
+   30 days` when using a ratchet-tree reference, durably finalizes the exact resendable `recovery_welcome` payload with
+   that fixed `available_until`, and sends `recovery_welcome` inside the trusted device group (never via `kind 461` and
+   never via public transport Welcome delivery);
 5. **durably retains and resends `recovery_welcome` if lost:** because the confirmed `Remove+Add` Commit already removed
-   the requester's old leaf, the coordinator MUST retain (or be able to reconstruct) the exact `recovery_welcome` body
-   and `grant.key_package`'s `Lifetime.not_after` across restarts and resend it in a fresh `kind 479` app event — on
-   restart if the initial carrier was never acknowledged, when device-group branch selection withdraws its carrier, or
-   under the same heartbeat-driven repair rule as
+   the requester's old leaf, the coordinator MUST retain (or be able to reconstruct) the finalized `recovery_welcome`
+   body and `grant.key_package`'s `Lifetime.not_after` across restarts and resend it in a fresh `kind 479` app event —
+   on restart if the initial carrier was never acknowledged, when device-group branch selection withdraws its carrier,
+   or under the same heartbeat-driven repair rule as
    [Resending a published sibling Welcome](#resending-a-published-sibling-welcome) (when the requester's last heartbeat
    is at least `600` seconds after the last accepted publication while the newly added leaf has not yet advanced
    `leaf_node_source` to `update` or `commit`, and re-uploading an identical reference blob if an endpoint lost it) —
    until the newly added leaf shows participation, `grant.key_package`'s `Lifetime.not_after` (or
-   `ratchet_tree.available_until`) passes, the requester's slot is gone, or the chat becomes terminal/discarded;
+   `ratchet_tree.available_until`) passes, the requester's slot is gone, the replacement Commit loses branch selection
+   (below), or the chat becomes terminal/discarded;
 6. does NOT incur the full-history obligation of [account-sync.md](./account-sync.md#history-deliveries), and instead —
    when the requester's roster entry has "bring chat history" enabled and a usable `history_key`, and `group_id` is
    within `1..256` bytes — MAY queue a best-effort scoped delta `kind 473` history delivery as its sole history
@@ -2249,16 +2261,21 @@ Once every check passes, the coordinator:
    recent/full window when `probe.epoch` is `null` or small) up to the replacement epoch, relying on `kind 473`'s
    idempotent event-id deduplication on receipt.
 
-If the coordinator's Commit loses branch selection before confirmation or is terminally invalidated, it withdraws the
-unsent `recovery_welcome` and deletes any uploaded ratchet-tree blob under
-[ratchet-tree-reference.md](./ratchet-tree-reference.md#availability-and-lifetime).
+If the coordinator's Commit loses branch selection (whether before confirmation or after `recovery_welcome` was released)
+or is terminally invalidated, the coordinator stops sending or resending that `recovery_welcome` (withholding any
+unsent carrier while deferred), deletes any uploaded ratchet-tree blob once terminally invalidated under
+[ratchet-tree-reference.md](./ratchet-tree-reference.md#availability-and-lifetime), and clears/waives its
+per-`(group_id, sender_slot)` cooldown for the superseded Commit so the requester can immediately retry against its
+still-active old leaf on the winning branch.
 
 ### Requester behavior and install consent
 
 A device initiates kind `479` recovery only while it trusts its device group, its own roster entry is `active` or
 `inactive`, its own device-group leaf carries a valid `0x800f` tag reading as its own slot, and `group_id` is NOT a
-device group (`0x800e`), NOT `Disbanded`, NOT `Reinitialized`, NOT realized-removed, and NOT under a local `Leaving`,
-`Disbanding`, or `Reinitializing` gate.
+device group (`0x800e`), NOT `Disbanded`, NOT `Reinitialized`, NOT under a local `Leaving`, `Disbanding`, or
+`Reinitializing` gate, and NOT unrelated-removed. (A copy whose only removal was `replacement_committed` for a
+superseded replacement Commit, or a copy that installed a losing-branch `recovery_welcome`, MAY initiate a fresh
+recovery using its retained old leaf signing key as specified under "Branch-loss recovery" below.)
 
 - **Eligible local states:**
   - A **usable copy** (`Stable`) with suspected fork/stall evidence or a user-initiated recovery check MUST populate
@@ -2298,30 +2315,50 @@ device group (`0x800e`), NOT `Disbanded`, NOT `Reinitialized`, NOT realized-remo
   already-granted `request_id` (the chosen coordinator alone may send a refreshed `probe_response` with a newer
   `source` for the same `request_id`, which the requester re-evaluates under the same consent rules before signing a
   fresh `grant`).
-- **Single-use recovery KeyPackage and durable retention:** For the chosen coordinator, the requester generates one
-  fresh, unpublished, non-last-resort `KeyPackage` in the target chat's ciphersuite carrying its `0x800f` device tag
-  (never reusing a published KeyPackage, a `kind 460` stock package, or a `kind 463` ReInit offer), durably records the
-  active grant (`group_id`, `request_id`, probe-time `local_state_token`, probe-time `own_message_snapshot`,
-  `coordinator_slot`, `source`, `key_package_ref`, `grant.expires_at`, `grant.key_package`'s `Lifetime.not_after`,
-  consent mode, and confirmed-missing / unverified pre-probe own message ids) and its private `init_key` across
-  restarts, signs [Canonical grant bytes](#canonical-grant-bytes) with its existing chat leaf signing key, and sends
-  `grant`. The requester MUST reject any Welcome (including `kind 461` or transport Welcome deliveries) that tries to
-  consume that recovery `KeyPackage` outside a matching `kind 479` `recovery_welcome`. It retains that grant record and
-  private `init_key` until the matching `recovery_welcome` installs, `grant.key_package`'s `Lifetime.not_after` passes,
-  the user cancels/discards the chat, or `group_id` enters `Disbanded`, `Reinitialized`, or an unrelated removal.
+- **Single-use recovery KeyPackage, coexisting grants, and durable retention:** For the chosen coordinator, the
+  requester generates one fresh, unpublished, non-last-resort `KeyPackage` in the target chat's ciphersuite carrying
+  its `0x800f` device tag (never reusing a published KeyPackage, a `kind 460` stock package, or a `kind 463` ReInit
+  offer), durably records the active grant (`group_id`, `request_id`, probe-time `local_state_token`, probe-time
+  `own_message_snapshot`, `coordinator_slot`, `source`, `key_package_ref`, `grant.expires_at`, `grant.key_package`'s
+  `Lifetime.not_after`, consent mode, and confirmed-missing / unverified pre-probe own message ids) and its private
+  `init_key` across restarts, signs [Canonical grant bytes](#canonical-grant-bytes) with its existing chat leaf signing
+  key, and sends `grant`. Starting a new `probe`/`grant` with a fresh `request_id` MUST NOT discard earlier unconsumed
+  active grants or their private `init_key` material (because an earlier coordinator may already have staged or
+  published a Commit that will deliver its `recovery_welcome` later); once ANY active grant's `recovery_welcome`
+  installs, the requester invalidates all other outstanding grants for `group_id` and deletes their unused `init_key`
+  material. The requester MUST reject any Welcome (including `kind 461` or transport Welcome deliveries) that tries to
+  consume a recovery `KeyPackage` outside a matching `kind 479` `recovery_welcome`. Each grant record and private
+  `init_key` is retained until a matching `recovery_welcome` installs, `grant.key_package`'s `Lifetime.not_after`
+  passes, the user cancels/discards the chat, or `group_id` enters `Disbanded`, `Reinitialized`, or an unrelated
+  removal.
 - **Commit-first delivery (`replacement_committed`):** A stalled requester may catch up on the chat and apply the
   coordinator's `Remove+Add` Commit before `recovery_welcome` arrives in the device group. When realizing removal of
   its own leaf under [../protocol-core/member-departure.md](../protocol-core/member-departure.md#realizing-removal):
-  - if the removing Commit on the selected branch is the exact authorized replacement for this active `grant` —
+  - if the removing Commit on the selected branch is the exact authorized replacement for an active `grant` —
     committed by a leaf whose `SHA-256(signature_key) == grant.source.coordinator_key_hash`, removing this device's old
     leaf (`grant.source.device_key_hash`), and adding the exact `KeyPackageRef` `grant.key_package_ref` — the old leaf
-    is still marked removed and terminal (no further sends from it), while the requester durably marks its active grant
-    as `replacement_committed` rather than invalidating it and keeps `grant.key_package`'s private `init_key` until
-    `Lifetime.not_after` so the matching `recovery_welcome` can install when it arrives (even across restarts or after
-    `grant.expires_at`);
-  - if the removing Commit is any other removal (not adding `grant.key_package_ref`), it is an unrelated removal: the
-    requester immediately invalidates the active `grant`, deletes `grant.key_package`'s private `init_key`, and keeps
-    the copy removed.
+    is still marked removed and terminal (no further sends from it), while the requester durably marks that active grant
+    as `replacement_committed` rather than invalidating it and keeps `grant.key_package`'s private `init_key` (and its
+    old leaf signing key for branch-loss recovery below) until `Lifetime.not_after` so the matching `recovery_welcome`
+    can install when it arrives (even across restarts or after `grant.expires_at`);
+  - if the removing Commit is any other removal (not adding any active grant's `key_package_ref`), it is an unrelated
+    removal: the requester immediately invalidates all active grants for `group_id`, deletes their unused `init_key`
+    material, and keeps the copy removed.
+- **Branch-loss recovery (superseded replacement Commit):** A confirmed `Remove+Add` Commit can still lose branch
+  selection within the rollback horizon (`max_rewind_commits` in
+  [../protocol-core/convergence.md](../protocol-core/convergence.md)), leaving the requester's old leaf active in the
+  winning canonical tree while the coordinator withdraws the superseded `recovery_welcome`:
+  - Upon installing a `recovery_welcome`, the requester MUST retain the replaced old leaf's private signing key
+    (`old_device_key_hash`) and `old_leaf_hash` (strictly isolated from active MLS state and never used to send chat
+    traffic) until the installed replacement epoch advances outside the rollback horizon (at least
+    `max_rewind_commits + 1` canonical epochs past the replacement epoch), or until `grant.key_package`'s
+    `Lifetime.not_after` if no progress occurs.
+  - If a replacement Commit loses branch selection after `replacement_committed` (before `recovery_welcome` installs)
+    or after `recovery_welcome` installed (so the requester's newly installed copy stalls or becomes `Unrecoverable`
+    while the winning branch still holds the old leaf under `old_device_key_hash`), the requester MAY send a fresh
+    `probe` carrying `old_device_key_hash` (with `epoch: null, epoch_authenticator_hash: null` when recovering from a
+    losing-branch install or superseded `replacement_committed`) and sign a fresh `grant` with that retained old leaf
+    signing key so a healthy sibling on the winning branch can replace the old leaf cleanly.
 
 **Grant-issuance consent vs. `recovery_welcome` installation:**
 
@@ -2359,8 +2396,12 @@ device group (`0x800e`), NOT `Disbanded`, NOT `Reinitialized`, NOT realized-remo
        allowing a device whose `grant.key_package` reuses its existing leaf signing key); and
      - the requester's newly joined leaf matches `grant.key_package` (`grant.key_package_ref`).
 3. **Installation gate on a usable copy (`Stable` or `replacement_committed`):**
-   - If the grant is `replacement_committed` (this grant's own `Remove+Add` Commit already removed the old leaf) and no
-     unrelated terminal state or local `Leaving`, `Disbanding`, or `Reinitializing` gate intervened:
+   Before installing under ANY path (`Stable`, `replacement_committed`, or `Unrecoverable`), the requester MUST recheck
+   that `group_id` is NOT `Disbanded`, NOT `Reinitialized`, NOT unrelated-removed, and NOT under a local `Leaving`,
+   `Disbanding`, or `Reinitializing` gate (a local gate started after `grant` issuance MUST block installation and
+   invalidate/discard automatic replacement so a delayed `recovery_welcome` never undoes a user's decision to leave or
+   disband).
+   - If the grant is `replacement_committed` (this grant's own `Remove+Add` Commit already removed the old leaf):
      - if the grant was auto-installable (or explicitly user-confirmed) AND current own events match the probe-time
        `own_message_snapshot` (no new Marmot inner app event was authored by this device after `probe`), install the
        validated `recovery_welcome` automatically anytime before `grant.key_package`'s `Lifetime.not_after` (and
@@ -2384,17 +2425,18 @@ device group (`0x800e`), NOT `Disbanded`, NOT `Reinitialized`, NOT realized-remo
    - every own message confirmed missing from the canonical branch (listed in `missing_own_message_ids` and covered by
      the sibling's history floor) and every Marmot inner app event authored by this device after `probe`, marked
      **undelivered**; and
-   - every pre-probe own message authored at or after the last locally corroborated epoch whose presence could not be
-     verified by the sibling — specifically older own messages omitted because `recent_own_message_ids_truncated` was
-     `true` or checked messages predating the sibling's `local_history_floor` (or with `null` floor) — marked as
-     **delivery unverified** (telling the user the message may not be on the replacement branch).
+   - every pre-probe own message on the current membership (or after any prior confirmed recovery checkpoint) whose
+     presence could not be verified by the sibling — specifically older own messages omitted because
+     `recent_own_message_ids_truncated` was `true` or checked messages predating the sibling's `local_history_floor`
+     (or with `null` floor) — marked as **delivery unverified** (telling the user the message may not be on the
+     replacement branch).
 5. **Installation gate on an `Unrecoverable` copy:** Whenever the local copy's durable and native state are currently
    `Unrecoverable` — whether the active `grant` was issued while `Unrecoverable` OR the copy transitioned
-   `Stable -> Unrecoverable` after issuing the `grant` — and the copy is not `Disbanded`, `Reinitialized`, `Leaving`,
-   `Disbanding`, `Reinitializing`, or unrelated-removed, install a validated `recovery_welcome` matching that active
-   grant automatically anytime before `grant.key_package`'s `Lifetime.not_after` (and `ratchet_tree.available_until`
-   when present, including after `grant.expires_at`), preserving any known confirmed-missing or post-probe fork-local
-   own messages marked undelivered.
+   `Stable -> Unrecoverable` after issuing the `grant` — and the pre-install gate check above passes (not `Disbanded`,
+   `Reinitialized`, `Leaving`, `Disbanding`, `Reinitializing`, or unrelated-removed), install a validated
+   `recovery_welcome` matching that active grant automatically anytime before `grant.key_package`'s `Lifetime.not_after`
+   (and `ratchet_tree.available_until` when present, including after `grant.expires_at`), preserving any known
+   confirmed-missing, post-probe, or unverified pre-probe own messages per item 4.
 
 **Atomic installation and post-install state:**
 
@@ -2404,12 +2446,21 @@ device group (`0x800e`), NOT `Disbanded`, NOT `Reinitialized`, NOT realized-remo
   [ratchet-tree-reference.md](./ratchet-tree-reference.md#failures) (discarding the held delivery without consuming the
   KeyPackage if branch selection withdraws the carrying kind `479` message or the grant is invalidated).
 - Once tentative validation and the installation gate pass, atomically replace the active MLS cryptographic state for
-  `group_id` with the joined state, consume and delete `grant.key_package`'s `init_key` material, invalidate the
-  single-use `grant` record (dropping any replay), preserve local chat history outside the replaced cryptographic state
-  (retaining fork-local own messages marked undelivered), persist the installed copy's epoch and authenticated Welcome
-  timestamp (clamped to the local clock) as a soft history-episode boundary (never discarding older messages merely
-  because they predate the Welcome), catch up on subsequent Commits, and perform a post-join self-update tagging the
-  new leaf (`0x800f`).
+  `group_id` with the joined state, consume and delete `grant.key_package`'s `init_key` material, invalidate this and
+  all other outstanding grants for `group_id` (deleting their unused `init_key` material and dropping any replay),
+  retain the replaced old leaf's private signing key in isolated rollback storage per "Branch-loss recovery" above,
+  preserve local chat history outside the replaced cryptographic state (retaining fork-local and unverified own
+  messages per item 4), persist the installed copy's epoch and authenticated Welcome timestamp (clamped to the local
+  clock) as a soft history-episode boundary (never discarding older messages merely because they predate the Welcome),
+  catch up on subsequent Commits, and perform a post-join self-update tagging the new leaf (`0x800f`).
+- **Admission, invitation, and departure continuity:** Sibling chat recovery continues the existing membership
+  admission and MUST NOT derive a new `invitation_generation` from the replacement epoch's `GroupContext`. Whenever
+  the local copy retained its admission metadata, installation MUST preserve its existing `invitation_generation`,
+  `inviter`, confirmation state, already-handled decline work ([account-sync.md](./account-sync.md#invitation-decisions)),
+  and recorded sibling `SelfRemove` departure records ([Private sibling Add admission](#private-sibling-add-admission))
+  unchanged. ONLY when an `Unrecoverable` copy lost its local invitation metadata does the receiver fall back to
+  `recovery_welcome`'s forwarded `invitation_generation`, `inviter`, and `confirmed` fields under
+  [Receiving forwarded fields](#receiving-forwarded-fields).
 
 ### Recovery conformance cases
 
@@ -2456,19 +2507,44 @@ Use otherwise valid trusted device groups, tagged leaves, and chats unless a cas
   `SelfRemove`, or mark its roster slot `removed`), then send a `probe` and a forged `grant` reusing the former
   `leaf_index` (including when another member now occupies that index). Verify the coordinator sends no
   `probe_response` and rejects the `grant`.
-- **Hybrid consent boundary, corroborated-epoch messages, post-probe changes, and unverified pre-probe messages:**
-  Repeat a valid handshake with (a) `corroborated_by_other_account = false`, (b) `recent_own_message_ids_truncated =
-  true` (more than 64 own messages from `last_corroborated_epoch` onward), (c) `missing_own_message_ids` non-empty —
-  including an own message authored in the requester's last locally corroborated epoch (`msg.epoch ==
-  last_corroborated_epoch`) after stalling and missing the next Commit, (d) `local_history_floor` newer than a checked
-  own message or `null`, (e) a new Marmot inner app event authored by the requester either between `probe` and `grant`
-  or between `grant` and `recovery_welcome` (verifying `grant` never recaptures/overwrites the probe-time baseline),
-  and (f) an ordinary `Stable` epoch advance with zero new own messages between `grant` and `recovery_welcome` within
-  the delivery grace (mutating `local_state_token` alone). Verify auto-install is refused in every case and explicit
-  confirmation is required (retaining the active grant and `recovery_welcome` once committed rather than dead-end
-  re-probing); when confirmed, verify confirmed-missing and post-probe own messages stay in local history marked
-  undelivered, unverified pre-probe own messages (omitted by truncation or predating `local_history_floor`) stay in
-  local history marked delivery unverified, and none of them are silently re-sent.
+- **Hybrid consent boundary, divergent-branch own messages, post-probe changes, local departure gates, and unverified
+  pre-probe messages:** Repeat a valid handshake with (a) `corroborated_by_other_account = false`, (b)
+  `recent_own_message_ids_truncated = true` (more than 64 own messages on the current membership), (c)
+  `missing_own_message_ids` non-empty — including an own message authored at epoch 10 on a divergent branch followed by
+  another account's message at epoch 11 on that same divergent branch before probing a sibling at epoch 15, (d)
+  `local_history_floor` newer than a checked own message or `null`, (e) a new Marmot inner app event authored by the
+  requester either between `probe` and `grant` or between `grant` and `recovery_welcome` (verifying `grant` never
+  recaptures/overwrites the probe-time baseline), and (f) an ordinary `Stable` epoch advance with zero new own messages
+  between `grant` and `recovery_welcome` within the delivery grace (mutating `local_state_token` alone). Verify
+  auto-install is refused in every case and explicit confirmation is required (retaining the active grant and
+  `recovery_welcome` once committed rather than dead-end re-probing); when confirmed, verify confirmed-missing and
+  post-probe own messages stay in local history marked undelivered, unverified pre-probe own messages (omitted by
+  truncation or predating `local_history_floor`) stay in local history marked delivery unverified, and none of them are
+  silently re-sent. Separately, start a local `Leaving` (`SelfRemove`), `Disbanding`, or `Reinitializing` gate on a
+  `Stable` copy *after* issuing an auto-installable `grant` and then deliver `recovery_welcome`; verify installation is
+  refused so the user's departure or terminal intent is never undone.
+- **Branch-loss recovery and coexisting grants:** Run three superseded-Commit cases where a competing branch wins
+  within `max_rewind_commits` after the coordinator's `Remove+Add` Commit was confirmed: (a) loss after release and
+  before installation (coordinator stops resending, clears cooldown, deletes blob if terminally invalidated), (b) loss
+  after installation on the requester (requester retains its replaced old leaf signing key through the rollback horizon
+  and recovers against the winning canonical tree via a fresh `probe`/`grant` signed with that old key), and (c) loss
+  after Commit-first `replacement_committed` (requester retries with its retained old signing key rather than staying
+  locked out). Separately, issue a second `grant` (`request_id_2`) while an earlier `grant` (`request_id_1`) is still
+  outstanding; verify `request_id_1` and its `init_key` remain usable until one grant installs, after which all other
+  outstanding grants for `group_id` are invalidated and their unused `init_key` material deleted.
+- **Admission and departure continuity:** Recover an already-accepted chat carrying an `invitation_generation` and a
+  recorded sibling `SelfRemove` departure. Verify the recovered copy stays accepted (not reverting to a pending
+  invitation), preserves the original `invitation_generation` and sibling `SelfRemove` record (never auto-re-adding the
+  departed sibling), and properly leaves the chat when a sibling later replicates a `decline` for that generation.
+  Repeat for an `Unrecoverable` copy whose local invitation metadata was lost; verify fallback to `recovery_welcome`'s
+  forwarded fields.
+- **Envelope and framing rejections:** Deliver kind `479` messages with (a) duplicate or unknown JSON members, `v != 1`,
+  invalid hex/base64, or non-empty `tags`; (b) `probe`/`probe_response`/`grant` content `> 131,072` bytes, `group_id`
+  empty or `> 1,024` bytes, or `grant.key_package` `> 32,768` bytes; (c) `expires_at` in the past or `> now + 660`
+  seconds; (d) mismatched `null` pairs (`epoch` vs `epoch_authenticator_hash`, or `local_history_floor_epoch` vs
+  `local_history_floor_timestamp`), or `recovery_welcome` with non-null `invitation_generation` and `confirmed: true`;
+  and (e) kind `479` delivered inside an ordinary chat rather than the trusted device group. Verify every case is
+  ignored/dropped with zero state change.
 - **Grant expiry, delivery grace, and stale `source` refresh:** Verify a `grant` arriving after `grant.expires_at` is
   refused without staging, while a Commit already durably staged before `grant.expires_at` still publishes and releases
   `recovery_welcome`. Verify a `recovery_welcome` arriving past `grant.expires_at + 300` on an un-superseded `Stable`
@@ -2480,9 +2556,11 @@ Use otherwise valid trusted device groups, tagged leaves, and chats unless a cas
   verify every case is rejected. Send a second valid `grant` within the coordinator's per-`(group_id, sender_slot)`
   cooldown; verify it is refused. Fail/withhold transport acknowledgements for the staged `Remove+Add` Commit; verify
   no `recovery_welcome` is released and any uploaded ratchet-tree blob is deleted on abandonment.
-- **External ratchet-tree reference:** Perform recovery on a chat where `grant.key_package` advertises `0xf2e1` and
-  `recovery_welcome.ratchet_tree` is non-null. Verify `tree_key` derives from the target chat's resulting epoch (not
-  the device group's), tree verification precedes state replacement, and an unavailable blob leaves local state and
+- **External ratchet-tree reference (including delayed confirmation and restart):** Perform recovery on a chat where
+  `grant.key_package` advertises `0xf2e1` and `recovery_welcome.ratchet_tree` is non-null. Delay Commit confirmation
+  and restart the coordinator between staging and confirmation; verify `available_until` is assigned at release time
+  (`release_time + 30 days`) and stays fixed across resends, `tree_key` derives from the target chat's resulting epoch
+  (not the device group's), tree verification precedes state replacement, and an unavailable blob leaves local state and
   recovery KeyPackage intact.
 - **Non-circularity, leaf-limit preservation, and delta history:** Verify `probe` targeting a `0x800e` device group is
   refused by both requester and coordinator. Run `kind 479` recovery on a `0x800d` chat where the account already holds
