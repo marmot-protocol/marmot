@@ -48,17 +48,18 @@ Do:
   Commit-first `replacement_committed` handling (vs. unrelated removal invalidation), and optional scoped delta
   `kind 473` history delivery (exempting recovery Adds from full-history transfer).
 - Gate automatic installation on a usable copy on passing pre-install terminal and `Leaving`/`Disbanding`/`Reinitializing`
-  gate checks, exact active grant match (unchanged probe-time `local_state_token` and `own_message_snapshot` within
-  `grant.expires_at + 300`, or `replacement_committed` with unchanged probe-time `own_message_snapshot`),
-  `source.epoch > probe.epoch` with `corroborated_by_other_account == true`, and zero confirmed-missing, uncertain, or
-  post-probe own messages (bounded `64`-id `recent_own_message_ids` over the current membership or after a prior
-  confirmed recovery checkpoint, `!recent_own_message_ids_truncated`, and sibling `local_history_floor` coverage);
-  require explicit user confirmation otherwise, preserving confirmed-missing and post-probe own messages marked
-  undelivered and unverified pre-probe own messages marked delivery unverified rather than silently re-sending them.
-  Preserve existing admission/invitation metadata and sibling `SelfRemove` records across recovery (falling back to
-  `recovery_welcome` forwarded fields only when `Unrecoverable` lost local metadata), retain the replaced old leaf
-  signing key through the rollback horizon for branch-loss recovery, and keep coexisting outstanding grants until one
-  installs.
+  gate checks (holding temporary `Disbanding`/`Reinitializing` gates until resolution and preserving durable `Leaving`
+  intent across `replacement_committed`), exact active grant match (unchanged probe-time `local_state_token` and
+  `own_message_snapshot` within `grant.expires_at + 300`, or `replacement_committed` with unchanged probe-time
+  `own_message_snapshot`), `source.epoch > probe.epoch` with `corroborated_by_other_account == true`, and zero
+  confirmed-missing, uncertain, or post-probe own messages (bounded `64`-id `recent_own_message_ids` over the current
+  membership or at or after a finalized prior recovery checkpoint outside the rollback horizon,
+  `!recent_own_message_ids_truncated`, and sibling `local_history_floor` coverage); require explicit user confirmation
+  otherwise, preserving confirmed-missing and post-probe own messages marked undelivered and unverified pre-probe own
+  messages marked delivery unverified rather than silently re-sending them. Preserve existing admission/invitation
+  metadata and sibling `SelfRemove` records across recovery (falling back to `recovery_welcome` forwarded fields only
+  when `Unrecoverable` lost local metadata), retain both the replaced old leaf signing key and suspended competing
+  grants through the rollback horizon, and define superseded-replacement retry under Gate 5.
 
 ## 2026-12-15: Group- and member-salted push token fingerprints
 

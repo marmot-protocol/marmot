@@ -254,9 +254,10 @@ The removed condition is terminal for that local leaf. The client does not retai
 in order to resurrect it if continuing members later select another branch. Outside an authorized
 [sibling chat recovery](../features/device-group.md#sibling-chat-recovery-kind-479) replacement whose exact
 atomic `Remove+Add` Commit both removed the old leaf and added the active grant's reserved `KeyPackageRef` (where the
-old leaf remains terminal while the matching recovery Welcome may complete the replacement), rejoining requires
+old leaf remains terminal while either the matching recovery Welcome or a superseded-replacement retry grant signed
+with the retained old leaf signing key may complete the replacement), rejoining requires
 explicitly discarding the old active cryptographic state and processing a fresh valid Welcome under
-[joining.md](./joining.md); an unrelated removal invalidates any active recovery grant. An
+[joining.md](./joining.md); an unrelated removal invalidates any active or suspended recovery grants. An
 implementation MAY preserve local history and a removal tombstone while replacing the active cryptographic state.
 Another current leaf with the same Marmot account identity remains independently active unless a Commit removes it too.
 Later group traffic presented only to this removed copy has no processable active group state and receives the
