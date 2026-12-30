@@ -304,7 +304,9 @@ Once every check passes, the coordinator:
    added leaf updates or commits, `Lifetime.not_after` (or `available_until`) passes, the requester's slot is gone, the
    replacement Commit loses branch selection, or the chat becomes terminal/discarded;
 6. is exempt from mandatory full-history `kind 473` transfer ([account-sync.md](./account-sync.md#history-deliveries))
-   and MAY instead send one best-effort scoped delta `kind 473` delivery.
+   and MAY instead send one best-effort scoped delta `kind 473` delivery only when the requester's current roster entry
+   has "bring chat history" enabled and a usable history key, the coordinator still holds the chat with a valid own
+   device-group tag, and `group_id` is within `1..256` bytes.
 
 If the coordinator's Commit loses branch selection or is terminally invalidated, the coordinator stops sending or
 resending that `recovery_welcome`, deletes any terminally invalidated ratchet-tree blob, and waives its cooldown for
@@ -334,9 +336,13 @@ signature key of its existing chat leaf, and `group_id` is NOT a device group (`
   86,400` (`30` days RECOMMENDED; never reusing a published KeyPackage, `kind 460` stock package, or `kind 463` ReInit
   offer). It persists the active grant (including whether it was user-confirmed and the chosen offer's
   `corroborated_by_other_account` value) and the recovery `KeyPackage`'s private `init_key` and embedded `LeafNode`
-  private keys across restarts until installation, `Lifetime.not_after`, explicit cancellation/discard, supersession by
-  a newer grant after timeout, or terminal/unrelated removal, and MUST reject any Welcome (`kind 461`, `kind 444`,
-  `kind 442`) trying to consume that KeyPackage outside the matching `kind 479` `recovery_welcome`.
+  private keys across restarts until installation, `Lifetime.not_after`, explicit local discard of the chat copy,
+  explicit refusal of a received `recovery_welcome`, supersession by a newer grant after timeout, or terminal/unrelated
+  removal, and MUST reject any Welcome (`kind 461`, `kind 444`, `kind 442`) trying to consume that KeyPackage outside
+  the matching `kind 479` `recovery_welcome`. Cancelling an already-sent recovery request before `Lifetime.not_after`
+  without discarding the chat copy MAY disable automatic installation (requiring explicit confirmation if
+  `recovery_welcome` arrives), but MUST NOT delete `active_grant`'s private keys while the coordinator may still stage
+  or deliver under that grant.
 - **Commit-first delivery:** If the requester applies a selected-branch Commit in `group_id` that removes its old leaf
   *and* adds `active_grant.key_package_ref` (committed by a leaf with `SHA-256(signature_key) == grant.coordinator_key_hash`),
   it realizes removal of the old leaf as terminal (no further sends from the old leaf) while **retaining**

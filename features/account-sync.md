@@ -620,7 +620,10 @@ is in [../implementation-model.md](../implementation-model.md) ("Network destina
   history 7 days after the Commit that made it owed, sent or not.
 - A device sends no other history, except that a confirmed [sibling chat recovery](./sibling-recovery.md) coordinator
   MAY send one best-effort scoped delta `kind 473` history delivery for the missed interval (relying on `kind 473`'s
-  idempotent event-id deduplication on receipt). There are no receipts and no requests for history.
+  idempotent event-id deduplication on receipt) ONLY while the requester is a current roster device whose entry has
+  "bring chat history" enabled and a history key it can seal to, the coordinator still holds the chat and its own
+  device-group leaf reads as its slot, and `group_id` is within `1..256` bytes. There are no receipts and no requests
+  for history.
 
 **Receiving.** A device reads a history delivery only from the device group it trusts ([device-group.md](./device-group.md),
 "Trust"), and ignores kind `473` in any other group. It drops one unless:
