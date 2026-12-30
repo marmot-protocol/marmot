@@ -237,6 +237,14 @@ local recovery. Corrupt or unreadable local move facts can fail progress/status 
 reset/relink; no automatic unlinked signal is promised, and old trust is not reconstructed. Old siblings may ask about
 the moved device's sign-in after cleanup. Moves promise no outstanding Welcome/history delivery across device groups.
 
+[Sibling chat recovery (`kind 479`)](features/sibling-recovery.md) keeps recovery probes, offers, grants, and
+replacement Welcomes encrypted inside the trusted device group with verified `0x800f` sender tags, preserves `kind 461`
+isolation against replacing active usable copies, requires a fresh leaf signing key in an atomic `Remove+Add` Commit,
+and prevents resurrecting removed or departed devices. As with any linked device, a compromised current sibling can
+still assert false `corroborated_by_other_account` or author a valid replacement Welcome on a branch of its own until
+removed from the device group; binding `recovery_welcome` to `coordinator_key_hash`, `key_package_ref`, and old-leaf
+removal confines that risk to the chosen coordinator while full MLS authentication still applies.
+
 Owners: [active admins](app-components/admin-policy-v1.md#active-admins),
 [account-device security](app-components/account-devices-v1.md#security-considerations),
 [member departure](protocol-core/member-departure.md), and
@@ -1651,13 +1659,17 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 - **Affected property and assumptions:** G2–G3 are source-state-relative; G5 preserves authenticated removal
   gates under A6, and decryption failure alone is not removal proof.
 - **Mitigations:** Realize authenticated local-leaf removal as terminal for that copy. Treat unavailable
-  authenticated history separately, and require explicit fresh rejoin to replace active state.
+  authenticated history separately, and require explicit fresh rejoin to replace active state (except when the
+  removing Commit is the exact atomic `Remove+Add` replacement authorized by an active
+  [sibling chat recovery](features/sibling-recovery.md) grant, where the old leaf remains terminal while the matching
+  `recovery_welcome` completes replacement; any unrelated removal invalidates the grant).
 - **Residual risk:** Still-active receivers may deliver authorized pre-removal app payloads in-window; another
   leaf of the same account can remain active. The removed copy stays inactive. Offline knowledge cannot be
   updated instantly.
 - **Normative owners:** [Member departure](protocol-core/member-departure.md#realizing-removal), [Retained
   history](protocol-core/retained-history.md#app-payload-retention),
-  [Joining](protocol-core/joining.md#receiving-flow).
+  [Joining](protocol-core/joining.md#receiving-flow),
+  [Sibling chat recovery](features/sibling-recovery.md).
 - **Verification status:** Unverified — candidate check: compare authenticated removal with an undecryptable
   unrelated input and restore a removed copy; require correct gates, no false eviction and no silent
   resurrection.

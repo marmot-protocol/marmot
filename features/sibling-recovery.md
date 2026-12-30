@@ -1,0 +1,416 @@
+# Sibling chat recovery
+
+Status: draft.
+
+Security context: [protocol threat model](../security-considerations.md#t5-malicious-members-administrators-and-same-account-devices)
+and [SC-057](../security-considerations.md#sc-057).
+
+A linked device in an account's trusted device group ([device-group.md](./device-group.md)) can become forked, stalled,
+or `Unrecoverable` on a chat while another linked device of the same account remains healthy on the canonical branch.
+Ordinary gap filling (`kind 458` / `kind 461`) adds only siblings that lack a leaf, and ordinary `kind 461` sibling
+Welcomes MUST NEVER replace an active usable local copy so unsolicited Welcomes cannot silently overwrite healthy state.
+
+This document specifies a minimal four-message recovery handshake (`probe`, `offer`, `grant`, `recovery_welcome`)
+carried inside Marmot app-payload kind `479` in the trusted device group. A stuck or `Unrecoverable` linked device
+locates a healthy sibling, signs a single-use replacement `grant` with its existing chat leaf signing key for one fresh
+single-use `KeyPackage`, and installs the resulting `recovery_welcome` produced by an atomic MLS `Remove+Add` Commit.
+
+Local client heuristics — such as stall detection triggers, coordinator ranking, idle-device auto-install policy,
+attempt-budget and cooldown tuning, and presentation of fork-local messages — are non-normative and described in
+[../implementation-model.md](../implementation-model.md#sibling-chat-recovery-policy).
+
+## Surfaces
+
+- Foundation registries: Marmot app-payload kind `479` (`Sibling chat recovery`,
+  [../foundation/registries.md](../foundation/registries.md#nostr-event-kinds-used-by-marmot)).
+- Foundation canonical encoding: Marmot binary profile for `SiblingRecoveryGrantTBS`
+  ([../foundation/canonical-encoding.md](../foundation/canonical-encoding.md#marmot-binary-profile)).
+- Protocol core: Welcome receiving flow and verified repair-path hook
+  ([../protocol-core/joining.md](../protocol-core/joining.md#receiving-flow)), publish-before-apply
+  ([../protocol-core/publish-lifecycle.md](../protocol-core/publish-lifecycle.md)), durability
+  ([../protocol-core/durability.md](../protocol-core/durability.md)), and removal realization
+  ([../protocol-core/member-departure.md](../protocol-core/member-departure.md#realizing-removal)).
+- App components: [marmot.group.account-devices.v1](../app-components/account-devices-v1.md) (`0x800d`),
+  [marmot.group.admin-policy.v1](../app-components/admin-policy-v1.md) (`0x8003`),
+  [marmot.account.device-roster.v1](../app-components/device-roster-v1.md) (`0x800e`),
+  [marmot.member.device-tag.v1](../app-components/device-tag-v1.md) (`0x800f`),
+  [marmot.member.leaf-instance.v1](../app-components/leaf-instance-v1.md) (`0x8013`, omitted from `grant.key_package`),
+  and [marmot.transport.nostr.welcome-wrap-key.v1](../app-components/nostr-welcome-wrap-key-v1.md) (`0x8014`, omitted
+  from `grant.key_package`).
+- Features: [device-group.md](./device-group.md) (trusted device group, roster, `0x800f` sender verification, `kind 461`
+  isolation, heartbeat resend), [ratchet-tree-reference.md](./ratchet-tree-reference.md) (optional out-of-band ratchet
+  tree for `recovery_welcome`), and [account-sync.md](./account-sync.md) (admission continuity and optional scoped delta
+  `kind 473` history delivery).
+
+## Scope and invariants
+
+- **Device-group only:** Clients MUST emit and process kind `479` solely as an MLS application message inside the
+  selected trusted device group ([device-group.md](./device-group.md#trust)) and MUST ignore kind `479` in every other
+  group. Older clients that do not recognize kind `479` ignore it without breaking `kind 461` or requiring a new
+  app-component version.
+- **Non-circularity:** A device MUST NOT initiate, answer, grant, or apply kind `479` recovery targeting its own device
+  group or any group whose GroupContext requires `0x800e`. Recovering a broken device group uses
+  [Explicit local reset](./device-group.md#explicit-local-reset) and fresh code-confirmed pairing.
+- **Strict `kind 461` isolation:** Ordinary `kind 461` sibling Welcomes MUST NEVER replace an active usable local copy.
+  Active-copy replacement inside the device group is authorized solely by a `kind 479` `recovery_welcome` matching an
+  active, single-use, self-signed `grant` issued by the receiving device.
+- **Cross-group ciphersuite separation:** Sender authentication of every kind `479` carrier uses the device group's
+  `0x800f` device tag and trusted roster ([device-group.md](./device-group.md#matching-leaves-to-devices)), while
+  `old_device_key_hash`, `coordinator_key_hash`, `key_package`, `device_signature`, `welcome`, and any external
+  `ratchet_tree` exporter key belong to the target chat and use the target chat's MLS ciphersuite.
+- **Leaf-key prerequisite:** Kind `479` requires the requester to retain the private signature key of its existing chat
+  leaf (`old_device_key_hash`). A device that has permanently lost that private key cannot sign a `grant` and recovers
+  instead via explicit local discard after a healthy sibling or admin removes its dead leaf.
+
+## Envelope, sender authentication, and bounds
+
+Each kind `479` message is a Marmot app event
+([../foundation/application-messages.md](../foundation/application-messages.md)) with empty `tags`. Its `content` is a
+single UTF-8 JSON object. Senders SHOULD emit compact JSON with no insignificant whitespace; receivers accept any member
+order and insignificant whitespace, and MUST drop any message that:
+
+- fails UTF-8 or JSON decoding, contains duplicate or unknown member names, omits a required member for its `type`, or
+  carries `v != 1` or an unrecognized `type`;
+- uses non-lowercase hexadecimal, a `0x` prefix, odd-length hex, wrong fixed byte length, non-canonical JSON integers
+  (floats, exponent notation, or values outside the stated range), or invalid padded standard base64
+  ([RFC 4648 §4](https://www.rfc-editor.org/rfc/rfc4648#section-4));
+- exceeds payload bounds: `probe`, `offer`, and `grant` content MUST be at most `131,072` bytes (`128 KiB`); decoded
+  `grant.key_package` bytes MUST be `1..32,768` bytes (`32 KiB`); `group_id` MUST decode to `1..1,024` bytes
+  (`2..2,048` lowercase hex characters, raw MLS group id, never a transport routing handle); `recovery_welcome` is
+  bounded by the active transport binding's MLS application-message limit (and SHOULD use an external ratchet tree
+  reference whenever an inline Welcome would exceed the transport binding's inline threshold, e.g. `64 KiB` on Nostr);
+- arrives outside the selected trusted device group, or from a sending leaf whose `0x800f` device tag at the message's
+  device-group epoch does not verify against the receiver's current trusted roster as a current roster device slot
+  `sender_slot` that is neither `leaving` nor `moved`, or where `sender_slot` is the receiver's own slot;
+- for directed messages (`offer`, `grant`, `recovery_welcome`), has `to` not equal to the receiver's own roster
+  `SlotId`.
+
+For `probe`, `offer`, and `grant`, senders MUST set `expires_at` to an absolute Unix-seconds timestamp at most `600`
+seconds after their current clock (`0..9007199254740991`). Receivers MUST reject any `probe`, `offer`, or `grant` whose
+`expires_at` has passed by the receiver's clock or lies more than `660` seconds in the future (allowing `60` seconds of
+clock skew). `recovery_welcome` carries no `expires_at`; its validity is bounded by the requester's active grant record,
+`grant.key_package`'s `Lifetime.not_after`, and `ratchet_tree.available_until` when present.
+
+## Messages
+
+Every kind `479` message carries `v` (`1`), `type`, `group_id` (raw MLS group id, `1..1,024` bytes as lowercase hex),
+and `request_id` (32 cryptographically random bytes as 64 lowercase hex characters).
+
+### 1. `probe` (requester -> device group)
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `v` | integer | `1` |
+| `type` | string | `"probe"` |
+| `group_id` | string | Target chat's raw MLS group id (`1..1,024` bytes, lowercase hex) |
+| `request_id` | string | Fresh 32-byte random nonce (`64` lowercase hex chars) |
+| `expires_at` | integer | Absolute Unix-seconds expiry (`<= 9007199254740991`) |
+| `old_device_key_hash` | string | `SHA-256` of the requester's persisted chat `LeafNode.signature_key` contents (without TLS length prefix), `64` lowercase hex chars |
+| `epoch` | integer or `null` | For a usable (`Stable`) copy, the requester's local canonical MLS epoch (`0..9007199254740991`); for an `Unrecoverable` copy, MUST be `null`. MUST be `null` iff `epoch_authenticator_hash` is `null` |
+| `epoch_authenticator_hash` | string or `null` | For a usable (`Stable`) copy, `SHA-256` of the requester's local `epoch_authenticator` (`64` lowercase hex chars); for an `Unrecoverable` copy, MUST be `null`. MUST be `null` iff `epoch` is `null` |
+
+Receivers MUST drop a `probe` if exactly one of `epoch` and `epoch_authenticator_hash` is `null`.
+
+### 2. `offer` (healthy sibling -> requester)
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `v` | integer | `1` |
+| `type` | string | `"offer"` |
+| `group_id` | string | Echoes `probe.group_id` |
+| `request_id` | string | Echoes `probe.request_id` |
+| `to` | string | Requester's 32-byte `SlotId` (`64` lowercase hex chars) |
+| `expires_at` | integer | Absolute Unix-seconds deadline by which a `grant` referencing this offer MUST be accepted (`<= probe.expires_at`) |
+| `epoch` | integer | Coordinator's settled canonical MLS epoch (`0..9007199254740991`, informational; not pinned in `grant`) |
+| `epoch_authenticator_hash` | string | `SHA-256` of coordinator's `epoch_authenticator` at `epoch` (`64` lowercase hex chars, informational) |
+| `already_converged` | boolean | `true` iff `probe.epoch` and `probe.epoch_authenticator_hash` are non-null and equal coordinator's settled `(epoch, epoch_authenticator_hash)` |
+| `corroborated_by_other_account` | boolean | `true` iff coordinator observes authenticated MLS activity (a valid Commit or delivered app payload authored by a leaf of a different Marmot account) on its settled canonical branch strictly above `probe.epoch` (or anywhere on its settled canonical branch when `probe.epoch` is `null`); `false` otherwise |
+| `coordinator_key_hash` | string | `SHA-256` of coordinator's own active chat `LeafNode.signature_key` contents (without TLS length prefix), `64` lowercase hex chars |
+
+### 3. `grant` (requester -> one chosen coordinator)
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `v` | integer | `1` |
+| `type` | string | `"grant"` |
+| `group_id` | string | Target chat's raw MLS group id (`1..1,024` bytes, lowercase hex) |
+| `request_id` | string | Echoes `probe` / `offer` `request_id` (`64` lowercase hex chars) |
+| `to` | string | Chosen coordinator's 32-byte `SlotId` (`64` lowercase hex chars) |
+| `expires_at` | integer | Absolute Unix-seconds deadline for coordinator authorization and staging (`<= offer.expires_at`) |
+| `old_device_key_hash` | string | Echoes `probe.old_device_key_hash` (`64` lowercase hex chars) |
+| `coordinator_key_hash` | string | Echoes `offer.coordinator_key_hash` (`64` lowercase hex chars) |
+| `key_package` | string | Standard padded base64 of one fresh, single-use, unpublished `MLSMessage` (`wire_format = mls_key_package`, `1..32,768` decoded bytes), not last-resort, compatible with the target chat's ciphersuite and requirements, with a **fresh `LeafNode.signature_key` distinct from the old leaf's** (`SHA-256(LeafNode.signature_key) != old_device_key_hash`), carrying a valid `0x800f` device tag, omitting `0x8013` and `0x8014`, and carrying a valid `Lifetime` with `not_after >= grant.expires_at + 3,600` |
+| `device_signature` | string | Standard padded base64 of the raw signature produced by the requester's existing chat leaf signing key (`old_device_key_hash`) over `SiblingRecoveryGrantTBS` under the target chat's MLS ciphersuite signature scheme |
+
+### 4. `recovery_welcome` (chosen coordinator -> requester)
+
+| Member | Type | Meaning |
+| --- | --- | --- |
+| `v` | integer | `1` |
+| `type` | string | `"recovery_welcome"` |
+| `group_id` | string | Target chat's raw MLS group id (`1..1,024` bytes, lowercase hex) |
+| `request_id` | string | Echoes `grant.request_id` (`64` lowercase hex chars) |
+| `to` | string | Requester's 32-byte `SlotId` (`64` lowercase hex chars) |
+| `key_package_ref` | string | `KeyPackageRef` of `grant.key_package`, lowercase hex (`64` hex chars for `0x0001`; `96` hex chars for `0x0020`) |
+| `welcome` | string | Standard padded base64 of one `MLSMessage` with `wire_format = mls_welcome`; when `ratchet_tree` is non-null, MUST carry only the `EncryptedGroupSecrets` entry for `key_package_ref` and omit `ratchet_tree` from `GroupInfo` |
+| `relays` | array of strings | `1..16` unique transport fetch-hint relay URLs in order, validated identically to `SiblingWelcomeRelayV1` ([device-group.md](./device-group.md#message)) |
+| `ratchet_tree` | object or `null` | `null` when `welcome` carries the ratchet tree inline; otherwise a JSON object with exact members `version` (`1`), `blob_sha256` (`64` lowercase hex chars), `blob_size` (integer `64..4294967295`), `available_until` (integer Unix seconds), and `locators` (`1..4` unique `{"kind": "<1..64 lowercase ASCII [a-z0-9-]>", "value": "<1..2176 UTF-8>"}` objects), following [ratchet-tree-reference.md](./ratchet-tree-reference.md) |
+
+## Canonical grant signing input (`SiblingRecoveryGrantTBS`)
+
+`SiblingRecoveryGrantTBS` uses the Marmot binary profile
+([../foundation/canonical-encoding.md](../foundation/canonical-encoding.md#marmot-binary-profile)):
+
+```text
+struct {
+  opaque domain[33];                // UTF-8 "marmot/sibling-recovery/grant/v1" || 0x00
+  opaque group_id<1..1024>;         // raw MLS group_id bytes (QUIC varint prefix)
+  opaque request_id[32];            // 32-byte request nonce
+  uint64 expires_at;                // big-endian Unix seconds
+  opaque coordinator_slot[32];      // chosen coordinator's DeviceSlotId (grant.to)
+  opaque old_device_key_hash[32];   // SHA-256 of requester's active chat LeafNode.signature_key
+  opaque coordinator_key_hash[32];  // SHA-256 of coordinator's active chat LeafNode.signature_key
+  opaque key_package_tls<1..32768>; // exact decoded grant.key_package bytes (QUIC varint prefix)
+} SiblingRecoveryGrantTBS;
+```
+
+The leading NUL-terminated domain label cannot collide with RFC 9420 `SignWithLabel` inputs (which begin with
+`"MLS 1.0 "`). The requester signs `SiblingRecoveryGrantTBS` directly with the private signature key of its existing
+chat leaf (`old_device_key_hash`) under the target chat's MLS ciphersuite signature scheme:
+
+- for `0x0001`: `Ed25519` ([RFC 8032](https://www.rfc-editor.org/rfc/rfc8032)), producing a `64`-byte signature;
+- for `0x0020`: Pure FIPS 204 `ML-DSA-44` (`2,420`-byte signature, empty context `""`, never pre-hash `HashML-DSA`,
+  enforcing canonical `sigDecode`; hedged signing per FIPS 204 is permitted, so verifiers MUST NOT require deterministic
+  signatures).
+
+### Test vectors
+
+Both vectors share `group_id = 000102030405060708090a0b0c0d0e0f` (`16` bytes), `request_id = 11` repeated 32 times,
+`expires_at = 1798560000`, `coordinator_slot = aa` repeated 32 times, `coordinator_key_hash = 55` repeated 32 times,
+and `key_package_tls = deadbeef` (`4` bytes).
+
+**`0x0001` (`Ed25519`).** Private seed `66` repeated 32 times (public key
+`34b4d9043156cb6dcf0beb0a2949b7559c940d2bcb6dbe8c53a9b30278e3a746`,
+`old_device_key_hash = f7b7676c94df7e8fd9998e38f9fff04d8588b00d1801764e3f1877a3feae4477`):
+
+```text
+tbs_len    = 191 bytes
+tbs_sha256 = a06e6dc7abaa3edd1e3a4b589f1b45153b07be0dceed6f682ce394a9d895cbf8
+signature  = ccae60963d8fc93326ebbcf9cc43328270c6024930a60c48706d14061fbadbc6
+             fdc767794c03da11632ccbe7db11517ba096f8c1f360377c9009d9d5102b950c
+```
+
+**`0x0020` (Pure FIPS 204 `ML-DSA-44`).** Deterministic signing with empty context `""` using the `ML-DSA-44` fixture
+keypair from [account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md#test-vectors) (32-byte seed
+`0000000000000000000000000000000000000000000000000000000000000001`, 1,312-byte public key with
+`old_device_key_hash = 40e1dc0c5dabf496225cf8d8883d1862c899d15c4956c4805d52ec028fca5eee`):
+
+```text
+tbs_len          = 191 bytes
+tbs_sha256       = a759581f8bdb1ea664b9380fd9e9f1ecbc10ad6a9d3ad2bf6520b9001f1b49e6
+signature_len    = 2420 bytes
+signature_sha256 = 4a119777f2acf36731aee226a8ec67ec1741703dfc514765201c2cb2ebcb06d2
+signature[0..16] = 630c4533848dddead42167c7e9caa922
+signature[-16..] = 000000000000000000000000111d2f3d
+```
+
+## Coordinator behavior
+
+A device acts as a recovery coordinator only while it trusts its device group, its own roster entry is `active` or
+`inactive`, and its own device-group leaf carries a valid `0x800f` tag reading as its own slot.
+
+### Eligibility checks
+
+Before sending an `offer` — and again immediately before staging a Commit for a `grant` — the coordinator MUST verify
+all of the following against its current `Stable`, `Settled` canonical state for `group_id`:
+
+1. **Non-circularity and live state:** `group_id` does not require `0x800e`; its lifecycle is `Stable` with convergence
+   status `Settled` ([../protocol-core/group-state.md](../protocol-core/group-state.md)), and it is not realized-removed
+   or under a local `Leaving`, `Disbanding`, or `Reinitializing` gate.
+2. **Edit authority:** `group_id` requires `0x800d` (`marmot.group.account-devices.v1`) or this account is an active
+   admin under `0x8003` (`marmot.group.admin-policy.v1`).
+3. **No removal, departure, or decline hold:** `sender_slot` is a current `active` or `inactive` roster device, is not
+   pending local removal or covered by the 30-day `removed` exclusion of
+   [Private sibling Add admission](./device-group.md#private-sibling-add-admission), has no recorded `SelfRemove`
+   departure for `group_id` on this coordinator, and `group_id`'s current admission generation has no winning `decline`
+   decision ([account-sync.md](./account-sync.md#invitation-decisions)).
+4. **Exact active-leaf match:** the settled tree contains **exactly one** current leaf whose credential identity equals
+   this account and whose `SHA-256(LeafNode.signature_key)` equals `old_device_key_hash`; that leaf is NOT the
+   coordinator's own leaf; and if that leaf carries a readable `0x800f` tag under the trusted roster, the tag reads as
+   `sender_slot`.
+
+If any check fails on `probe`, the sibling sends no `offer`. Because `grant` does not pin a brittle epoch number or
+leaf index, the coordinator resolves the target leaf by `old_device_key_hash` in its *current* settled epoch when
+processing `grant`; a removed signer can never select a different leaf that later occupied its former index, and normal
+epoch advancement between `offer` and `grant` does not invalidate the grant.
+
+### Handling `grant` and emitting `recovery_welcome`
+
+On receiving a valid `grant` with `to == own_slot` from verified `sender_slot`, the coordinator MUST re-verify
+eligibility checks (1)–(4) above and also verify:
+
+- `grant.expires_at` has not passed (expiry stops new staging; once a Commit is durably owned and staged before
+  `grant.expires_at`, expiry does not discard publication or withhold its `recovery_welcome` while `Lifetime.not_after`
+  has not passed);
+- `grant.request_id` has not already been consumed by a staged or committed replacement, and the coordinator did not
+  classify this `request_id` as `already_converged`;
+- the coordinator's own active chat leaf's `SHA-256(LeafNode.signature_key)` equals `grant.coordinator_key_hash`;
+- `grant.device_signature` verifies under the matched active leaf's `LeafNode.signature_key` over
+  `SiblingRecoveryGrantTBS` with `coordinator_slot = own_slot`;
+- `grant.key_package` decodes as a valid, unexpired, non-last-resort `MLSMessage` (`mls_key_package`) in the target
+  chat's ciphersuite, with this account's credential, valid required account identity proof(s), all capabilities
+  required by the target chat, a fresh `LeafNode.signature_key` with `SHA-256(signature_key) != grant.old_device_key_hash`,
+  a valid `0x800f` device tag reading as `sender_slot`, no `0x8014` entry in `KeyPackage.extensions[app_data_dictionary]`
+  (omission of `0x8013` from the embedded `LeafNode` remains a producer-side rule per
+  [leaf-instance-v1.md](../app-components/leaf-instance-v1.md#validity)), a `Lifetime` within the
+  published KeyPackage bound (`not_after - not_before <= 7,261,200` seconds) with `not_after >= grant.expires_at + 3,600`,
+  and a `KeyPackageRef` this coordinator has not already consumed;
+- the coordinator's bounded per-`(group_id, sender_slot)` commit rate limit / cooldown allows a replacement Commit.
+
+Once every check passes, the coordinator:
+
+1. builds **one single atomic MLS Commit** carrying by value exactly two proposals — one `Remove` targeting the matched
+   leaf and one `Add` for `grant.key_package` — and no other proposal, with an `UpdatePath` that **preserves the
+   coordinator's own `LeafNode.signature_key`** (so `GroupInfo.signer` in the resulting Welcome still hashes to
+   `grant.coordinator_key_hash`). In `0x800d` groups this is a valid same-account Commit usable without admin authority
+   and leaves the account's leaf count unchanged (succeeding even at `max_leaves_per_account`);
+2. if using an external ratchet-tree reference ([ratchet-tree-reference.md](./ratchet-tree-reference.md), permitted
+   only when `grant.key_package` advertises `0xf2e1`), uploads the encrypted tree blob before starting the Commit's
+   publish obligation, deriving `tree_key` via `MLS-Exporter("marmot", "ratchet-tree-v1", 32)` from the target chat's
+   resulting epoch (never the device group's epoch);
+3. durably records ownership of the staged Commit, prepared Welcome bytes, `key_package_ref`, `relays`,
+   `Lifetime.not_after`, and any uploaded blob metadata (assigning `available_until` only at release) before publishing,
+   and publishes and confirms the Commit under [../protocol-core/publish-lifecycle.md](../protocol-core/publish-lifecycle.md)
+   and [../protocol-core/durability.md](../protocol-core/durability.md);
+4. once the Commit's publish obligation succeeds and the Commit is on the selected canonical branch of `group_id` while
+   the coordinator's device-group leaf still reads as its slot and `Lifetime.not_after` has not passed, sets
+   `available_until = release_time + 30 days` (when using a tree reference), finalizes `recovery_welcome`, and sends it
+   inside the trusted device group (never via `kind 461` or public transport Welcome delivery). If `Lifetime.not_after`
+   passes before release, the coordinator MUST NOT release `recovery_welcome` and MUST delete any uploaded tree blob
+   (abandoning a never-attempted Commit before first publish under `durability.md`);
+5. durably retains and resends the finalized `recovery_welcome` across restarts, device-group branch withdrawals, and
+   under the same heartbeat-driven resend rule as
+   [Resending a published sibling Welcome](./device-group.md#resending-a-published-sibling-welcome) until the newly
+   added leaf updates or commits, `Lifetime.not_after` (or `available_until`) passes, the requester's slot is gone, the
+   replacement Commit loses branch selection, or the chat becomes terminal/discarded;
+6. is exempt from mandatory full-history `kind 473` transfer ([account-sync.md](./account-sync.md#history-deliveries))
+   and MAY instead send one best-effort scoped delta `kind 473` delivery.
+
+If the coordinator's Commit loses branch selection or is terminally invalidated, the coordinator stops sending or
+resending that `recovery_welcome`, deletes any terminally invalidated ratchet-tree blob, and waives its cooldown for
+that attempt.
+
+## Requester behavior
+
+A device initiates kind `479` recovery only while it trusts its device group, its own roster entry is `active` or
+`inactive`, its own device-group leaf carries a valid `0x800f` tag reading as its own slot, it retains the private
+signature key of its existing chat leaf, and `group_id` is NOT a device group (`0x800e`), NOT `Disbanded` or
+`Reinitialized`, NOT realized-removed, and NOT under a local `Leaving`, `Disbanding`, or `Reinitializing` gate.
+
+- **Probing:** A usable (`Stable`) copy sends its current `(epoch, epoch_authenticator_hash)`. An `Unrecoverable` copy
+  MUST send `epoch: null` and `epoch_authenticator_hash: null` (so a quiet chat is never refused as `already_converged`)
+  and MUST enforce a durable finite automatic recovery attempt budget across restarts. If every responding sibling
+  reports `already_converged == true`, the requester sends no `grant`.
+- **Single active grant and key isolation:** A requester keeps at most one active `grant` per `group_id`, choosing at
+  most one coordinator slot per `request_id`. For that grant it generates one fresh, unpublished, non-last-resort
+  `KeyPackage` with a **fresh `LeafNode.signature_key` distinct from its existing chat leaf's**, carrying its `0x800f`
+  tag, omitting `0x8013` and `0x8014`, and setting `Lifetime.not_after >= grant.expires_at + 3,600` (never reusing a
+  published KeyPackage, `kind 460` stock package, or `kind 463` ReInit offer). It persists the active grant and the
+  recovery `KeyPackage`'s private `init_key` and embedded `LeafNode` private keys across restarts until installation,
+  `Lifetime.not_after`, explicit cancellation/discard, supersession by a newer grant after timeout, or terminal/unrelated
+  removal, and MUST reject any Welcome (`kind 461`, `kind 444`, `kind 442`) trying to consume that KeyPackage outside
+  the matching `kind 479` `recovery_welcome`.
+- **Commit-first delivery:** If the requester applies a selected-branch Commit in `group_id` that removes its old leaf
+  *and* adds `active_grant.key_package_ref` (committed by a leaf with `SHA-256(signature_key) == grant.coordinator_key_hash`),
+  it realizes removal of the old leaf as terminal (no further sends from the old leaf) while **retaining**
+  `active_grant` and its private keys so the matching `recovery_welcome` can install until `Lifetime.not_after`. Any
+  other Commit removing the local leaf is an unrelated removal and MUST immediately discard `active_grant` and delete
+  its unused private keys.
+- **Tentative Welcome validation (before mutating state):** On receiving a `recovery_welcome`, the requester MUST
+  verify, without mutating existing state or consuming `grant.key_package`:
+  1. the verified device-group sender slot equals `grant.to`, `recovery_welcome.to` equals own `SlotId`, and
+     `(group_id, request_id, key_package_ref)` match `active_grant`;
+  2. tentative MLS Welcome validation under [../protocol-core/joining.md](../protocol-core/joining.md#receiving-flow)
+     (steps 1–8, including fetching and verifying any external `ratchet_tree` reference) succeeds, and `GroupSecrets`
+     carries no `resumption` PSK (`usage = reinit`);
+  3. resulting `GroupContext.group_id == grant.group_id`;
+  4. `GroupInfo`'s signer leaf in the resulting tree belongs to this account and has
+     `SHA-256(LeafNode.signature_key) == grant.coordinator_key_hash`;
+  5. **no** active leaf in the resulting tree has `SHA-256(LeafNode.signature_key) == grant.old_device_key_hash`
+     (confirming the old leaf was removed); and
+  6. the newly joined leaf matches `grant.key_package` (`grant.key_package_ref`).
+- **Installation gate:**
+  - Refuse (and discard `active_grant` and its unused private keys) if the copy is `Disbanded`, `Reinitialized`, or
+    unrelated-removed, or if `Lifetime.not_after` (or `ratchet_tree.available_until`) has passed.
+  - Hold while `PendingPublish`, `Merging`, or `Recovering` until settled.
+  - **Automatic installation** is permitted when the copy is `Unrecoverable` or its old leaf was already removed by this
+    grant's own `Remove+Add` Commit (provided no local `Leaving`, `Disbanding`, or `Reinitializing` gate started after
+    grant issuance), OR on a usable (`Stable`) copy only when resulting `GroupContext.epoch > local_epoch`, the chosen
+    `offer` had `corroborated_by_other_account == true`, no local gate started, and local client policy verifies the
+    copy has no uncorroborated local changes to overwrite
+    ([../implementation-model.md](../implementation-model.md#sibling-chat-recovery-policy)).
+  - Otherwise — including any `Stable` copy with unverified local sends, uncorroborated branch, non-advancing epoch, or
+    a post-grant local gate — **explicit user confirmation** is REQUIRED before installing.
+- **Atomic replacement and continuity:** Once validation and the installation gate pass, atomically replace active MLS
+  cryptographic state for `group_id` with the joined state (transferring `grant.key_package`'s `LeafNode` private keys
+  into active group state), delete `init_key`, invalidate the grant, preserve existing local chat history outside the
+  replaced cryptographic state (never silently re-sending fork-local messages), preserve retained admission/invitation
+  metadata and sibling `SelfRemove` records (leaving an `Unrecoverable` copy whose local invitation metadata was lost
+  local-only without adopting another sibling's generation), catch up on subsequent Commits, and perform a post-join
+  self-update tagging the new leaf (`0x800f`).
+
+## Security considerations and stated limitations
+
+- All four handshake messages remain encrypted inside the trusted device group with verified `0x800f` sender tags,
+  exposing no outer transport metadata. Forward secrecy and post-compromise security are preserved because replacement
+  uses a fresh single-use KeyPackage with a fresh leaf signature key in one atomic `Remove+Add` Commit.
+- `already_converged` prevents spam-triggered recovery loops on usable copies; exact active-leaf signing-key checks plus
+  roster/`SelfRemove`/decline checks prevent resurrecting removed or departed devices; non-circularity keeps device
+  groups from attempting to heal themselves; and `kind 461` isolation keeps ordinary sibling Welcomes unable to replace
+  active usable copies.
+- As with any linked device, a compromised current sibling can lie about `corroborated_by_other_account` or author a
+  valid replacement Welcome on a branch of its own until removed from the device group. Requiring `coordinator_key_hash`
+  and old-leaf removal confines that risk to the chosen coordinator while full MLS authentication still applies.
+- **Stated limitations:** If a confirmed replacement Commit subsequently loses branch selection within
+  `max_rewind_commits`, or if a timed-out grant's already-staged Commit lands after a newer grant was signed, the
+  winning tree can retain a stale old leaf or orphaned replacement leaf (preventing automatic gap filling). Recovery
+  then falls back to a healthy `0x800d` sibling or active admin removing that leaf, followed by explicit local discard
+  and a fresh sibling Add or invitation.
+
+## Conformance cases
+
+Use otherwise valid trusted device groups, tagged leaves, and chats unless a case says otherwise.
+
+1. **Isolation and round trip (`kind 461` vs `kind 479`):** Deliver a valid `kind 461` sibling Welcome for an active
+   usable chat copy and verify it is rejected without mutating state or consuming its KeyPackage. Complete a `kind 479`
+   round trip (`probe` -> `offer` -> `grant` -> `recovery_welcome`) and verify atomic replacement succeeds, consumes
+   `grant.key_package` once, and preserves admission/invitation metadata and sibling `SelfRemove` records.
+2. **Epoch advancement without refresh:** Advance the chat by one or more ordinary Commits between `offer` and `grant`;
+   verify the coordinator resolves the exact active leaf by `old_device_key_hash` in its current settled state and
+   completes the atomic `Remove+Add` Commit without rejecting `grant` as stale.
+3. **`already_converged` and `Unrecoverable` quiet chat:** Probe a converged usable copy and verify `offer` sets
+   `already_converged = true`, requester sends no `grant`, and coordinator refuses any `grant` for that `request_id`.
+   Repeat for an `Unrecoverable` copy at the same quiet epoch (`epoch = null`, `epoch_authenticator_hash = null`) and
+   verify recovery succeeds while persisting its finite attempt budget across restarts.
+4. **Commit-first delivery and unrelated removal:** Apply the coordinator's authorized `Remove+Add` Commit before
+   `recovery_welcome` arrives, restart the requester, then deliver `recovery_welcome` before `Lifetime.not_after`;
+   verify the old leaf is terminal, retained grant private keys survive restart, and `recovery_welcome` installs cleanly.
+   Repeat with an unrelated removal Commit and verify `active_grant` and its unused private keys are discarded and
+   `recovery_welcome` is rejected.
+5. **Tight Welcome binding and fresh key requirement:** Reject a `grant` whose `key_package` reuses
+   `old_device_key_hash`, carries `0x8014`, or has `Lifetime.not_after < grant.expires_at + 3,600`. Reject a
+   `recovery_welcome` signed by a different leaf (`!= coordinator_key_hash`), leaving an active leaf with
+   `old_device_key_hash` in the resulting tree, or arriving from a non-chosen sibling slot.
+6. **Authority and non-resurrection:** Remove the requester's leaf (or record its `SelfRemove`, mark its roster slot
+   `removed`, or record a winning `decline` for the chat's generation), and test a non-admin sibling on a non-`0x800d`
+   chat; verify no `offer` is sent and any `grant` is rejected. Also verify `probe` targeting a `0x800e` device group is
+   refused by both sides.
+7. **Lost Welcome resend, publish-before-release, and external ratchet-tree reference:** Withhold Commit transport
+   acknowledgements and verify no `recovery_welcome` is released. After Commit confirmation, drop the initial
+   `recovery_welcome`, deliver a requester heartbeat `>= 600` seconds later, and verify resend. Repeat with `0xf2e1`
+   external `ratchet_tree` reference and verify `tree_key` derives from the target chat's resulting epoch and an
+   unavailable blob leaves local state and `grant.key_package` intact.
+8. **Envelope bounds and leaf-limit preservation:** Drop `kind 479` messages with duplicate/unknown JSON members,
+   non-empty `tags`, oversized payloads, expired or `> now + 660` `expires_at`, mismatched `null` pairs, or delivery
+   outside the trusted device group. Run recovery on a `0x800d` chat at `max_leaves_per_account` (`20`) leaves and
+   verify the single atomic `Remove+Add` Commit succeeds without triggering mandatory full-history `kind 473` transfer.

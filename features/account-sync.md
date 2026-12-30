@@ -172,7 +172,10 @@ for the identity.
 
 **Inherited identity.** An automatic same-account sibling Add carries its sender's stored original generation in the
 version-2 or version-3 sibling Welcome ([device-group.md](./device-group.md#message)). It MUST NOT derive a replacement from the
-later sibling Add's context. The authenticated device-group sender asserts that inheritance for the exact Welcome and
+later sibling Add's context. An authorized [sibling chat recovery](./sibling-recovery.md) replacement continues the
+existing membership admission, preserving retained `invitation_generation`, `inviter`, confirmation state, and
+already-handled decline work (leaving an `Unrecoverable` copy whose local invitation metadata was lost local-only,
+without adopting another sibling's generation). The authenticated device-group sender asserts that inheritance for the exact Welcome and
 KeyPackageRef; this is a trusted sibling's assertion, not independent proof of the earlier external admission. The
 receiver records the installed association only with successful native admission. If it retains the Welcome while an
 active local copy prevents installation, it retains the asserted generation with those same Welcome bytes under
@@ -588,7 +591,9 @@ is in [../implementation-model.md](../implementation-model.md) ("Network destina
   ([../protocol-core/publish-lifecycle.md](../protocol-core/publish-lifecycle.md)), the device owes the chat's history to
   each sibling whose leaf that Commit adds: a leaf of its own account whose device tag, read against its trusted roster,
   names a device in that roster ([device-group.md](./device-group.md), "Matching leaves to devices"). It records that it
-  owes the history before it sends any of it. A Commit that adds a sibling to the device group itself owes nothing.
+  owes the history before it sends any of it. A Commit that adds a sibling to the device group itself owes nothing. An
+  atomic `Remove+Add` replacement Commit under [sibling chat recovery](./sibling-recovery.md) is exempt from this
+  mandatory full-history obligation and is governed by the optional scoped delta rule below.
 - Changing "bring chat history" after linking creates no new history obligation for an already joined chat and
   does not recreate an obligation forgotten while the setting was off. It governs later sibling Adds and history
   still owed when it would be sent ([device-group.md](./device-group.md), "Device settings").
@@ -613,7 +618,9 @@ is in [../implementation-model.md](../implementation-model.md) ("Network destina
   owed, to be sent again. When branch selection withdraws a delivery the device sent
   ([../protocol-core/convergence.md](../protocol-core/convergence.md)), the history is owed again. A device forgets a
   history 7 days after the Commit that made it owed, sent or not.
-- A device sends no other history. There are no receipts and no requests for history.
+- A device sends no other history, except that a confirmed [sibling chat recovery](./sibling-recovery.md) coordinator
+  MAY send one best-effort scoped delta `kind 473` history delivery for the missed interval (relying on `kind 473`'s
+  idempotent event-id deduplication on receipt). There are no receipts and no requests for history.
 
 **Receiving.** A device reads a history delivery only from the device group it trusts ([device-group.md](./device-group.md),
 "Trust"), and ignores kind `473` in any other group. It drops one unless:

@@ -108,9 +108,10 @@ never be published or exported to another device.
     a pre-upgrade non-`0x8014` `kind 463` offer, it generates and broadcasts a fresh `0x8014`-bearing `kind 463` offer
     on the next `kind 462` request (retaining any prior unexpired offer private keys for already-started `ReInit`
     operations per `../features/group-reinit.md`).
-  - *Private sibling KeyPackages (`kind 460`):* Producers MUST NOT place `0x8014` data in private sibling KeyPackages
-    (`kind 460`), because sibling Welcomes (`kind 461`) travel inside the encrypted device group rather than over NIP-59
-    `kind 1059` gift wraps.
+  - *Private device-group KeyPackages (`kind 460` and `kind 479` `grant.key_package`):* Producers MUST NOT place
+    `0x8014` data in private sibling KeyPackages (`kind 460`) or sibling chat recovery `grant.key_package`s
+    (`kind 479`), because their Welcomes (`kind 461` and `kind 479` `recovery_welcome`) travel inside the encrypted
+    device group rather than over NIP-59 `kind 1059` gift wraps.
 
 ## Lifecycle, replacement, and deletion bounds
 

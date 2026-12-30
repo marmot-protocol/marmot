@@ -146,8 +146,9 @@ The committer of a same-account Add delivers its Welcomes as any inviter does
 ([../protocol-core/joining.md](../protocol-core/joining.md), "Delivery"), except for a private KeyPackage, which was
 never published. The Nostr binding's Welcome names the published KeyPackage event it consumed
 ([../transports/nostr.md](../transports/nostr.md), "Welcome delivery"); a Welcome that consumes a private KeyPackage
-travels instead as a sibling Welcome inside the device group, naming the KeyPackage by its `KeyPackageRef`
-([../features/device-group.md](../features/device-group.md), "Sibling Welcomes").
+travels instead inside the device group, either as a sibling Welcome (`kind 461`,
+[../features/device-group.md](../features/device-group.md), "Sibling Welcomes") or, for an authorized leaf replacement,
+as a `kind 479` `recovery_welcome` ([../features/sibling-recovery.md](../features/sibling-recovery.md)).
 
 ## Sender rules
 
@@ -171,7 +172,8 @@ validation rules above are the only receiver checks this component adds.
 - A client SHOULD commit a same-account Remove only to carry out its user's decision to remove that device, a request
   from the device being removed, such as signing out
   ([../protocol-core/member-departure.md](../protocol-core/member-departure.md), "Removal by another device of the same
-  account"), or the cleanup after a device whose slot is gone for it
+  account"), an authorized sibling chat recovery grant ([../features/sibling-recovery.md](../features/sibling-recovery.md)),
+  or the cleanup after a device whose slot is gone for it
   ([../features/device-group.md](../features/device-group.md), "Devices the roster no longer lists").
 - Before committing same-account operations without admin authority, a client checks that the current canonical state
   requires `0x800d`. Before any Commit in such a group, it checks that the resulting state stays within the leaf limit.

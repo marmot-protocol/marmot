@@ -81,6 +81,7 @@ features/
   device-pairing.md
   group-reinit.md
   ratchet-tree-reference.md
+  sibling-recovery.md
 ideas/
   README.md
   account-sync.md

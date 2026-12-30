@@ -37,9 +37,11 @@ also defines [gap filling](#filling-a-missing-chat) and its advisory [claims](#g
   roster entry announces into, and whose publications are the evidence of a new sign-in ([New sign-ins](#new-sign-ins)).
 - Marmot app events: kind `457` (heartbeat, [Heartbeats](#heartbeats)), kind `458` (gap-fill claim,
   [Gap-fill claims](#gap-fill-claims-kind-458)), kind `459` (private KeyPackage request), kind
-  `460` (private KeyPackage hand-off, [Private KeyPackages](#private-keypackages)) and kind `461` (sibling Welcome,
-  [Sibling Welcomes](#sibling-welcomes)), each sent only in a device group. Their kinds are registered in
-  [../foundation/registries.md](../foundation/registries.md).
+  `460` (private KeyPackage hand-off, [Private KeyPackages](#private-keypackages)), kind `461` (sibling Welcome,
+  [Sibling Welcomes](#sibling-welcomes)), and kind `477` (post-link chat inventory,
+  [Post-link chat inventory](#post-link-chat-inventory-kind-477)), each sent only in a device group. Kind `479`
+  (sibling chat recovery, [sibling-recovery.md](./sibling-recovery.md)) also travels solely inside the trusted device
+  group. Their kinds are registered in [../foundation/registries.md](../foundation/registries.md).
 - Marmot app event kind `478` (account seed transfer), with which a device in a post-quantum device group passes the
   account's `ML-DSA-44` seed to the devices it linked
   ([../app-components/account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md#account-seed-transfer-kind-478)).
@@ -378,7 +380,9 @@ still never drawing published `kind 30443` slots).
 These sender requirements apply whenever a device adds a sibling to a chat with a private KeyPackage, including the
 founding Add ([Creating a chat](#creating-a-chat)), a later post-link Add
 ([Adding the new device to chats](#adding-the-new-device-to-chats)), and [Filling a missing chat](#filling-a-missing-chat)
-(including post-`ReInit` Epoch `>= 2` sibling adds in `G_new`). The flow chooses which eligible devices to add;
+(including post-`ReInit` Epoch `>= 2` sibling adds in `G_new`). Authorized leaf replacement under
+[sibling chat recovery](./sibling-recovery.md) (`kind 479`) uses its own admission rules and single-use recovery
+KeyPackages instead. The flow chooses which eligible devices to add;
 these requirements decide whether the device can carry out that Add.
 
 - The sender trusts the device group ([Trust](#trust)), and its own leaf there carries a device tag that reads as its
@@ -1419,9 +1423,11 @@ can tag.
 - The issuer records which sibling (by slot) and which ciphersuite it issued each private KeyPackage for. It keeps the
   private key material until a Welcome consumes the KeyPackage, until its `Lifetime.not_after`, or until that sibling's
   slot is gone for it ([Devices the roster no longer lists](#devices-the-roster-no-longer-lists)), whichever comes first.
-- Only a sibling's add may consume a private KeyPackage. A device MUST reject every Welcome that consumes a private
-  KeyPackage it issued unless it arrived as a sibling Welcome that passes [Receiving a sibling
-  Welcome](#receiving-a-sibling-welcome). It decides that within the tentative validation of
+- Only a sibling's add may consume a private KeyPackage handed over via `kind 460`. A device MUST reject every Welcome
+  that consumes such a private KeyPackage unless it arrived as a `kind 461` sibling Welcome that passes
+  [Receiving a sibling Welcome](#receiving-a-sibling-welcome). Single-use recovery KeyPackages issued inside a `kind 479`
+  `grant` are separate and may be consumed solely by the matching `kind 479` `recovery_welcome`
+  ([sibling-recovery.md](./sibling-recovery.md)). It decides both within the tentative validation of
   [../protocol-core/joining.md](../protocol-core/joining.md) (steps 4 through 9), so a refused Welcome leaves the
   KeyPackage and its `init_key` in place.
 - Halfway is `not_before + (not_after - not_before) / 2` in integer seconds, from the KeyPackage's `Lifetime`.
@@ -1873,7 +1879,11 @@ other group. It drops one unless:
   ([Issuing](#issuing)), whose private key material it still keeps.
 
 A device that passes these checks joins through the receiving flow of
-[../protocol-core/joining.md](../protocol-core/joining.md), with the sibling Welcome as the delivery. A device MUST
+[../protocol-core/joining.md](../protocol-core/joining.md), with the sibling Welcome as the delivery. A `kind 461`
+sibling Welcome MUST NEVER replace an active usable local copy of a group: if the resulting MLS group id matches a
+retained active copy, step 9 of [../protocol-core/joining.md](../protocol-core/joining.md#receiving-flow) rejects it
+without modifying the existing copy or consuming the private KeyPackage (active-copy replacement inside the device
+group uses [sibling chat recovery](./sibling-recovery.md)). A device MUST
 reject any `kind 461` sibling Welcome whose `GroupSecrets` carries a `resumption` PSK (`usage = reinit`), leaving its
 private `KeyPackage` and `init_key` intact, because Epoch-1 `ReInit` Welcomes travel uniformly over Nostr (`kind 442`
 `delivery_kind = 2` for `0x8014` offers, or legacy `kind 444` `i`-tag) under [group-reinit.md](./group-reinit.md). Otherwise, when the sibling Welcome joins a group at Epoch `>= 2` whose

@@ -128,6 +128,33 @@ announcer's next announce, and a reset rate limit costs at most one extra reply.
 The size budget applies to the group message as the transport publishes it, after encryption and encoding, not to the
 JSON content alone. A sender that measures only the content can exceed the limit it meant to respect.
 
+## Sibling chat recovery policy
+
+[features/sibling-recovery.md](./features/sibling-recovery.md) defines the interoperable wire contract for kind `479`
+sibling chat recovery. The surrounding heuristics are local client policy and do not need cross-client wire agreement:
+
+- **Triggering probes on `Stable` copies:** A client should avoid automatic probes while a chat continues receiving
+  authenticated traffic from other accounts on its branch. A stalled or silent copy can probe after a local inactivity
+  or decrypt-failure signal, or on an explicit user-triggered repair action.
+- **Coordinator selection:** When multiple siblings answer a `probe` with `already_converged == false`, a requester
+  should prefer `corroborated_by_other_account == true`, then the highest `offer.epoch`, breaking ties by lowest
+  `SlotId`.
+- **Auto-install safety on `Stable` copies:** A client may auto-install on a `Stable` copy only when the offer reports
+  `corroborated_by_other_account == true`, resulting `epoch > local_epoch`, local state and own sent messages have not
+  changed since `probe` time (e.g., via a local state token and own-message snapshot), and the device has authored zero
+  uncorroborated own messages since the last peer-confirmed epoch (for example, an idle secondary device that forked
+  while asleep). Whenever the device has local sends that may not exist on the canonical branch, prompt the user for
+  explicit confirmation and optionally surface a notice that recent unsynced local messages may not have reached peers.
+- **Cooldowns, attempt budgets, and timeout re-probing:** A coordinator cooldown of at least `60` seconds per
+  `(group_id, sender_slot)` prevents recovery commit storms. Requesters should keep a small durable attempt budget for
+  automatic `Unrecoverable` retries that is not reset by reconnects, timeouts, or restarts. If neither the replacement
+  Commit nor `recovery_welcome` arrives by `grant.expires_at + 300` seconds, the requester may send a fresh `probe`
+  while keeping the pending grant's private keys until a new `grant` is actually signed (abandoning the new `probe` if
+  the original grant completes first).
+- **Scoped delta history:** A recovery coordinator choosing to send an optional scoped delta `kind 473` delivery should
+  start strictly below `probe.epoch` by a local catch-up margin (or a recent window when `probe.epoch` is `null`),
+  relying on `kind 473` event-id deduplication.
+
 ## Diagnostics
 
 Logs, errors, metrics, and traces should avoid account ids, group ids, message ids, relay URLs, pubkeys, payloads,

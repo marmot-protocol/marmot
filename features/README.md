@@ -32,6 +32,8 @@ they used to be described in a MIP. The old-to-new MIP map lives in [../mip-cove
   via `ReInit`.
 - [ratchet-tree-reference.md](./ratchet-tree-reference.md) - draft Welcomes whose ratchet tree is fetched from one
   encrypted blob keyed via MLS-Exporter, so Welcomes do not grow with the group.
+- [sibling-recovery.md](./sibling-recovery.md) - draft device-group-authenticated leaf replacement (`kind 479`) for
+  recovering a forked, stalled, or `Unrecoverable` linked device from a healthy sibling.
 
 ## Relationship to app components
 
