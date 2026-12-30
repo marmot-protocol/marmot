@@ -114,7 +114,8 @@ longer an admin or no longer a member ends with a local typed failure, except
 when the removing Commit is an authorized
 [sibling chat recovery](../features/sibling-recovery.md) replacement matching an
 active grant (which keeps `Disbanding` active across replacement and re-evaluates
-admin authority against the repaired state). Transport
+admin authority against the repaired state; if that grant is discarded or expires
+without installation, the request then ends with the local typed failure). Transport
 failure and `Unrecoverable` do not cancel the request; they leave it pending
 until publication can resume or a verified repair restores state.
 

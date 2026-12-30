@@ -81,12 +81,17 @@ proposal for a source epoch it has generated none for, while canonical state doe
 Transport-level retries of the same serialized SelfRemove proposal MAY continue, but the client MUST NOT generate fresh
 SelfRemove proposal bytes for the same source epoch. Group states on different branches that share an epoch number are
 different source epochs for this rule. The `Leaving` state is backed by a durable leave request. While canonical state
-contains the local leaf, it ends only if the member repairs or rejoins through a future specified recovery flow, its
-user cancels a blocked leave (below), or the client discards the local group copy. An accepted removing Commit moves the
-copy to the removed condition described below.
+contains the local leaf, it ends only if the member repairs or rejoins through a future specified recovery flow (except
+an authorized [sibling chat recovery](../features/sibling-recovery.md) replacement, which preserves `Leaving` so the
+replacement leaf finishes the leave), its user cancels a blocked leave (below), or the client discards the local group
+copy. An accepted removing Commit moves the copy to the removed condition described below.
 
-Applying an accepted removing Commit ends `Leaving` and puts the local copy in the terminal removed condition below.
-The client MAY release the durable leave request after it durably records that condition.
+Applying an accepted removing Commit ends `Leaving` and puts the local copy in the terminal removed condition below,
+except when that Commit is an authorized [sibling chat recovery](../features/sibling-recovery.md) replacement matching
+an active grant: in that case, the client MUST retain the durable leave request across restarts so `Leaving` survives
+Commit-first arrival and replacement installation, ending `Leaving` (and allowing release of the durable leave request
+once the removed condition is durably recorded) only if the active grant is discarded or expires without installation.
+Otherwise, the client MAY release the durable leave request after it durably records the removed condition.
 
 If canonical state reaches a source epoch where the prior SelfRemove is not valid, because an accepted commit advanced
 the group to a later epoch without removing the leaving member or because convergence selected another branch, that

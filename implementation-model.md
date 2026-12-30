@@ -139,12 +139,15 @@ sibling chat recovery. The surrounding heuristics are local client policy and do
 - **Coordinator selection:** When multiple siblings answer a `probe` with `already_converged == false`, a requester
   should prefer `corroborated_by_other_account == true`, then the highest `offer.epoch`, breaking ties by lowest
   `SlotId`.
-- **Auto-install safety on `Stable` copies:** A client may auto-install on a `Stable` copy only when the offer reports
-  `corroborated_by_other_account == true`, resulting `epoch > local_epoch`, local state and own sent messages have not
-  changed since `probe` time (e.g., via a local state token and own-message snapshot), and the device has authored zero
+- **Auto-install safety on `Stable` copies:** A client may issue an automatic `grant` on a `Stable` copy only when
+  `offer.corroborated_by_other_account == true`, `offer.epoch > local_epoch`, and the device has authored zero
   uncorroborated own messages since the last peer-confirmed epoch (for example, an idle secondary device that forked
-  while asleep). Whenever the device has local sends that may not exist on the canonical branch, prompt the user for
-  explicit confirmation and optionally surface a notice that recent unsynced local messages may not have reached peers.
+  while asleep), and may auto-install the resulting `recovery_welcome` only when
+  `recovery_welcome.corroborated_by_other_account == true` (confirming the coordinator did not switch to an
+  uncorroborated branch before staging), resulting `epoch > local_epoch`, and local state and own sent messages have not
+  changed since `probe` time (e.g., via a local state token and own-message snapshot). Whenever the device has local
+  sends that may not exist on the canonical branch, prompt the user for explicit confirmation before issuing `grant` and
+  optionally surface a notice that recent unsynced local messages may not have reached peers.
 - **Cooldowns, attempt budgets, and timeout re-probing:** A coordinator cooldown of at least `60` seconds per
   `(group_id, sender_slot)` prevents recovery commit storms. Requesters should keep a small durable attempt budget for
   automatic `Unrecoverable` retries that is not reset by reconnects, timeouts, or restarts. If neither the replacement

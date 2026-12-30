@@ -332,11 +332,11 @@ signature key of its existing chat leaf, and `group_id` is NOT a device group (`
   non-last-resort `KeyPackage` with a **fresh `LeafNode.signature_key` distinct from its existing chat leaf's**,
   carrying its `0x800f` tag, omitting `0x8013` and `0x8014`, and setting `Lifetime.not_after >= grant.expires_at +
   86,400` (`30` days RECOMMENDED; never reusing a published KeyPackage, `kind 460` stock package, or `kind 463` ReInit
-  offer). It persists the active grant (including whether it was user-confirmed) and the recovery `KeyPackage`'s private
-  `init_key` and embedded `LeafNode` private keys across restarts until installation, `Lifetime.not_after`, explicit
-  cancellation/discard, supersession by a newer grant after timeout, or terminal/unrelated removal, and MUST reject any
-  Welcome (`kind 461`, `kind 444`, `kind 442`) trying to consume that KeyPackage outside the matching `kind 479`
-  `recovery_welcome`.
+  offer). It persists the active grant (including whether it was user-confirmed and the chosen offer's
+  `corroborated_by_other_account` value) and the recovery `KeyPackage`'s private `init_key` and embedded `LeafNode`
+  private keys across restarts until installation, `Lifetime.not_after`, explicit cancellation/discard, supersession by
+  a newer grant after timeout, or terminal/unrelated removal, and MUST reject any Welcome (`kind 461`, `kind 444`,
+  `kind 442`) trying to consume that KeyPackage outside the matching `kind 479` `recovery_welcome`.
 - **Commit-first delivery:** If the requester applies a selected-branch Commit in `group_id` that removes its old leaf
   *and* adds `active_grant.key_package_ref` (committed by a leaf with `SHA-256(signature_key) == grant.coordinator_key_hash`),
   it realizes removal of the old leaf as terminal (no further sends from the old leaf) while **retaining**
@@ -366,31 +366,41 @@ signature key of its existing chat leaf, and `group_id` is NOT a device group (`
   - Refuse (and discard `active_grant` and its unused private keys) if the copy is `Disbanded`, `Reinitialized`, or
     unrelated-removed, or if `Lifetime.not_after` (or `ratchet_tree.available_until`) has passed.
   - Hold while `PendingPublish`, `Merging`, or `Recovering` until settled.
-  - **Automatic installation** (without a fresh prompt) is permitted when:
+  - **Corroboration downgrade check (all paths):** If the chosen `offer` reported
+    `corroborated_by_other_account == true` and `recovery_welcome.corroborated_by_other_account == false`, automatic
+    installation MUST NOT occur on any path (including automatic grants, user-confirmed grants, and Commit-first
+    delivery): **fresh explicit user confirmation** is REQUIRED before installing.
+  - **Automatic installation** (without a fresh prompt) is permitted when the corroboration downgrade check above
+    passes AND:
     - the copy is `Unrecoverable` or its old leaf was already removed by this grant's own `Remove+Add` Commit, AND no
       post-grant local `Leaving`, `Disbanding`, or `Reinitializing` gate started and no unverified post-probe local
       sends occurred; OR
     - the copy is `Stable`, no post-grant local gate started, local state/sends have not changed since `grant` issuance,
       and either (a) the user explicitly confirmed this `grant` before issuance, or (b) resulting
-      `GroupContext.epoch > local_epoch`, **`recovery_welcome.corroborated_by_other_account == true`** (checked against
-      the Commit's actual parent branch), and local policy confirms no uncorroborated local sends would be overwritten.
-  - Otherwise — including if `recovery_welcome.corroborated_by_other_account` flipped to `false` after a coordinator
-    branch switch, local state or sends changed after grant issuance, or a post-grant local gate started — **fresh
-    explicit user confirmation** is REQUIRED before installing.
+      `GroupContext.epoch > local_epoch`, `recovery_welcome.corroborated_by_other_account == true`, and local policy
+      confirms no uncorroborated local sends would be overwritten.
+  - Otherwise — including if local state or sends changed after grant issuance, or a post-grant local gate started —
+    **fresh explicit user confirmation** is REQUIRED before installing.
 - **Atomic replacement and continuity:** Once validation and the installation gate pass, atomically replace active MLS
   cryptographic state for `group_id` with the joined state (transferring `grant.key_package`'s `LeafNode` private keys
   into active group state), delete `init_key`, invalidate the grant, preserve existing local chat history outside the
   replaced cryptographic state (never silently re-sending fork-local messages), preserve retained admission/invitation
   metadata and sibling `SelfRemove` records (leaving an `Unrecoverable` copy whose local invitation metadata was lost
   local-only without adopting another sibling's generation), and catch up on subsequent Commits. If an unresolved local
-  `Disbanding` or `Leaving` gate started after grant issuance, replacement MUST preserve that gate, re-evaluate
-  authority against the repaired state (ending with a local typed failure if the gate is now impossible per
-  [group-lifecycle-v1.md](../app-components/group-lifecycle-v1.md#authorization-failure) or
-  [member-departure.md](../protocol-core/member-departure.md#behavior)), and MUST NOT present the chat as active or
-  emit a post-join self-update while the gate remains active (acting only as that gate permits, such as regenerating the
-  disband Commit or publishing a `SelfRemove` proposal); otherwise, perform a post-join self-update tagging the new leaf
-  (`0x800f`). If a post-grant `Reinitializing` gate was active, installing the competing non-`ReInit` replacement branch
-  clears `Reinitializing` ([../protocol-core/reinit.md](../protocol-core/reinit.md#pre-reinit-preparation-and-commit-invariants)).
+  `Disbanding` or `Leaving` gate started after grant issuance, replacement MUST preserve that gate across Commit-first
+  arrival, restart, and installation, and MUST NOT present the chat as active or emit a post-join self-update while the
+  gate remains active:
+  - for `Disbanding`, re-evaluate admin authority against the repaired state (regenerating the disband Commit if still
+    an active admin, or ending with a local typed failure if no longer an active admin or if the grant is discarded or
+    expires without installation per
+    [group-lifecycle-v1.md](../app-components/group-lifecycle-v1.md#authorization-failure));
+  - for `Leaving`, retain the durable leave request across Commit-first removal and restart, then apply
+    [member-departure.md](../protocol-core/member-departure.md#behavior) against the repaired state (sending any due
+    admin step-down, remaining blocked in `Leaving` if the account is the last active admin, or publishing a
+    `SelfRemove` proposal; ending `Leaving` only if the grant is discarded or expires without installation).
+  Otherwise, perform a post-join self-update tagging the new leaf (`0x800f`). If a post-grant `Reinitializing` gate was
+  active, installing the competing non-`ReInit` replacement branch clears `Reinitializing`
+  ([../protocol-core/reinit.md](../protocol-core/reinit.md#pre-reinit-preparation-and-commit-invariants)).
 
 ## Security considerations and stated limitations
 
@@ -448,13 +458,19 @@ Use otherwise valid trusted device groups, tagged leaves, and chats unless a cas
    targeting a `0x800e` device group is refused by both sides. Test a chat whose inline `recovery_welcome` exceeds the
    device group's delivery limit when `grant.key_package` lacks `0xf2e1` (or when `0x8004` lacks valid relays); verify
    the coordinator abandons the Commit before publishing it, leaving the requester's old leaf intact.
-7. **Consent boundary, coordinator branch switch, and post-grant `Disbanding`/`Leaving` gates:** On a `Stable` copy,
-   verify an uncorroborated `offer` or non-advancing epoch requires user confirmation before issuing `grant`. Have a
-   coordinator send an `offer` with `corroborated_by_other_account = true`, then switch to an uncorroborated branch
-   before staging `grant`: verify `recovery_welcome.corroborated_by_other_account` is `false` and the requester refuses
-   silent auto-install and prompts for confirmation. Start an irreversible `Disbanding` (or `Leaving`) gate after grant
-   issuance and complete replacement: verify the gate survives replacement, authority is re-evaluated against the
-   repaired state, and no post-join self-update or active-chat presentation is emitted while the gate remains active.
+7. **Consent boundary, coordinator branch switch, and post-grant `Disbanding`/`Leaving`/`Reinitializing` gates:** On a
+   `Stable` copy, verify an uncorroborated `offer` or non-advancing epoch requires user confirmation before issuing
+   `grant`. Have a coordinator send an `offer` with `corroborated_by_other_account = true`, then switch to an
+   uncorroborated branch before staging `grant`: verify `recovery_welcome.corroborated_by_other_account` is `false` and
+   the requester refuses silent auto-install and prompts for fresh confirmation across (a) an automatic `Stable` grant,
+   (b) a pre-confirmed `Stable` grant, and (c) Commit-first delivery order. Start an irreversible `Disbanding` gate
+   after grant issuance and verify it survives replacement (re-evaluating admin authority and suppressing post-join
+   self-update) and ends with a local typed failure if the grant expires without installation. Start `Leaving` after
+   grant issuance, deliver the authorized replacement Commit first, restart the requester, and then deliver
+   `recovery_welcome`: verify the durable leave request survives Commit-first removal and restart, replacement preserves
+   `Leaving` without reopening the chat or sending a post-join self-update, and the new leaf runs ordinary
+   step-down / blocked-leave / `SelfRemove` behavior. Start `Reinitializing` after grant issuance and verify installing
+   the competing non-`ReInit` replacement branch clears `Reinitializing`.
 8. **Lost Welcome resend, withdrawn held delivery, expiry, branch loss, and external ratchet-tree reference:** Withhold
    Commit transport acknowledgements and verify no `recovery_welcome` is released. After Commit confirmation, drop the
    initial `recovery_welcome`, deliver a requester heartbeat `>= 600` seconds later, and verify resend. With a `0xf2e1`
