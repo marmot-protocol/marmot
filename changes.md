@@ -48,14 +48,18 @@ Do:
   brittle epoch/index pinning in `grant`), verify roster/`SelfRemove`/decline/authority checks, `0x800e`
   non-circularity, valid `0x8004` relays, and delivery-size/reference feasibility before publishing one atomic
   `Remove+Add` Commit preserving the coordinator's leaf signing key under publish-before-apply; re-evaluate
-  `corroborated_by_other_account` against the Commit's actual parent branch in `recovery_welcome`, durably resend
-  `recovery_welcome` (with optional `0xf2e1` external ratchet-tree reference), and exempt recovery Adds from mandatory
-  full-history `kind 473` transfer (permitting an optional scoped delta).
-- Retain the active grant (including whether it was user-confirmed and the chosen offer's
-  `corroborated_by_other_account` value) and its private keys across Commit-first arrival of the grant's own
-  `Remove+Add` Commit (discarding immediately on any unrelated removal), require fresh explicit confirmation on every
-  path if `corroborated_by_other_account` drops from `true` in the offer to `false` in `recovery_welcome`, discard
-  withdrawn unconsumed held `recovery_welcome` carriers without losing the active grant, verify `coordinator_key_hash`,
+  `corroborated_by_other_account` against the Commit's actual parent branch in `recovery_welcome`, suspend delivery
+  while retaining `recovery_welcome` and any uploaded blob if the Commit is merely deferred (stopping and deleting only
+  on terminal invalidation), durably resend `recovery_welcome` (with optional `0xf2e1` external ratchet-tree reference),
+  and exempt recovery Adds from mandatory full-history `kind 473` transfer (permitting one best-effort scoped delta
+  only when "bring chat history" is enabled with a usable history key and `group_id` is `1..256` bytes, with no retry
+  obligation).
+- Retain the active grant (including whether it was user-confirmed, whether it was cancelled, and the chosen offer's
+  `corroborated_by_other_account` value) and its private keys across restarts, cancellation without discarding the chat
+  copy (which withdraws earlier confirmation and requires fresh confirmation on arrival), and Commit-first arrival of
+  the grant's own `Remove+Add` Commit (discarding immediately on any unrelated removal), require fresh explicit
+  confirmation on every path if `corroborated_by_other_account` drops from `true` in the offer to `false` in
+  `recovery_welcome`, discard withdrawn unconsumed held `recovery_welcome` carriers without losing the active grant, verify `coordinator_key_hash`,
   `key_package_ref`, and complete old-leaf absence in the resulting tree before installing, preserve local history and
   admission/departure metadata, leave post-grant `Disbanding`/`Leaving` gates unchanged if no matching removing Commit
   was applied while preserving them across Commit-first removal, restart, `grant.expires_at`, and installation

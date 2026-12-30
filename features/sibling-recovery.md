@@ -302,15 +302,19 @@ Once every check passes, the coordinator:
    under the same heartbeat-driven resend rule as
    [Resending a published sibling Welcome](./device-group.md#resending-a-published-sibling-welcome) until the newly
    added leaf updates or commits, `Lifetime.not_after` (or `available_until`) passes, the requester's slot is gone, the
-   replacement Commit loses branch selection, or the chat becomes terminal/discarded;
+   replacement Commit is terminally invalidated (below), or the chat becomes terminal/discarded;
 6. is exempt from mandatory full-history `kind 473` transfer ([account-sync.md](./account-sync.md#history-deliveries))
    and MAY instead send one best-effort scoped delta `kind 473` delivery only when the requester's current roster entry
    has "bring chat history" enabled and a usable history key, the coordinator still holds the chat with a valid own
    device-group tag, and `group_id` is within `1..256` bytes.
 
-If the coordinator's Commit loses branch selection or is terminally invalidated, the coordinator stops sending or
-resending that `recovery_welcome`, deletes any terminally invalidated ratchet-tree blob, and waives its cooldown for
-that attempt.
+If the coordinator's Commit loses branch selection while remaining merely deferred (still eligible within
+`max_rewind_commits`), the coordinator follows [Sending a sibling Welcome](./device-group.md#sending-a-sibling-welcome):
+it suspends releasing or resending `recovery_welcome` while retaining the prepared `recovery_welcome` and any uploaded
+ratchet-tree blob across restarts, and resumes delivery if convergence later reselects that Commit before
+`Lifetime.not_after` (and `available_until` when present). Only once the replacement Commit is **terminally
+invalidated** does the coordinator permanently stop sending or resending `recovery_welcome`, delete any uploaded
+ratchet-tree blob, and waive its cooldown for that attempt.
 
 ## Requester behavior
 
@@ -334,15 +338,15 @@ signature key of its existing chat leaf, and `group_id` is NOT a device group (`
   non-last-resort `KeyPackage` with a **fresh `LeafNode.signature_key` distinct from its existing chat leaf's**,
   carrying its `0x800f` tag, omitting `0x8013` and `0x8014`, and setting `Lifetime.not_after >= grant.expires_at +
   86,400` (`30` days RECOMMENDED; never reusing a published KeyPackage, `kind 460` stock package, or `kind 463` ReInit
-  offer). It persists the active grant (including whether it was user-confirmed and the chosen offer's
-  `corroborated_by_other_account` value) and the recovery `KeyPackage`'s private `init_key` and embedded `LeafNode`
-  private keys across restarts until installation, `Lifetime.not_after`, explicit local discard of the chat copy,
-  explicit refusal of a received `recovery_welcome`, supersession by a newer grant after timeout, or terminal/unrelated
-  removal, and MUST reject any Welcome (`kind 461`, `kind 444`, `kind 442`) trying to consume that KeyPackage outside
-  the matching `kind 479` `recovery_welcome`. Cancelling an already-sent recovery request before `Lifetime.not_after`
-  without discarding the chat copy MAY disable automatic installation (requiring explicit confirmation if
-  `recovery_welcome` arrives), but MUST NOT delete `active_grant`'s private keys while the coordinator may still stage
-  or deliver under that grant.
+  offer). It persists the active grant (including whether it was user-confirmed, whether it was subsequently cancelled,
+  and the chosen offer's `corroborated_by_other_account` value) and the recovery `KeyPackage`'s private `init_key` and
+  embedded `LeafNode` private keys across restarts until installation, `Lifetime.not_after`, explicit local discard of
+  the chat copy, explicit refusal of a received `recovery_welcome`, supersession by a newer grant after timeout, or
+  terminal/unrelated removal, and MUST reject any Welcome (`kind 461`, `kind 444`, `kind 442`) trying to consume that
+  KeyPackage outside the matching `kind 479` `recovery_welcome`. Cancelling an already-sent recovery request before
+  `Lifetime.not_after` without discarding the chat copy MUST record the grant as cancelled (withdrawing any earlier
+  confirmation and requiring fresh explicit confirmation if `recovery_welcome` arrives), and MUST NOT delete
+  `active_grant`'s private keys while the coordinator may still stage or deliver under that grant.
 - **Commit-first delivery:** If the requester applies a selected-branch Commit in `group_id` that removes its old leaf
   *and* adds `active_grant.key_package_ref` (committed by a leaf with `SHA-256(signature_key) == grant.coordinator_key_hash`),
   it realizes removal of the old leaf as terminal (no further sends from the old leaf) while **retaining**
@@ -376,8 +380,8 @@ signature key of its existing chat leaf, and `group_id` is NOT a device group (`
     `corroborated_by_other_account == true` and `recovery_welcome.corroborated_by_other_account == false`, automatic
     installation MUST NOT occur on any path (including automatic grants, user-confirmed grants, and Commit-first
     delivery): **fresh explicit user confirmation** is REQUIRED before installing.
-  - **Automatic installation** (without a fresh prompt) is permitted when the corroboration downgrade check above
-    passes AND:
+  - **Automatic installation** (without a fresh prompt) is permitted when `active_grant` was NOT cancelled, the
+    corroboration downgrade check above passes, AND:
     - the copy is `Unrecoverable` or its old leaf was already removed by this grant's own `Remove+Add` Commit, AND no
       post-grant local `Leaving`, `Disbanding`, or `Reinitializing` gate started and no unverified post-probe local
       sends occurred; OR
@@ -385,8 +389,8 @@ signature key of its existing chat leaf, and `group_id` is NOT a device group (`
       and either (a) the user explicitly confirmed this `grant` before issuance, or (b) resulting
       `GroupContext.epoch > local_epoch`, `recovery_welcome.corroborated_by_other_account == true`, and local policy
       confirms no uncorroborated local sends would be overwritten.
-  - Otherwise — including if local state or sends changed after grant issuance, or a post-grant local gate started —
-    **fresh explicit user confirmation** is REQUIRED before installing.
+  - Otherwise — including if `active_grant` was cancelled, local state or sends changed after grant issuance, or a
+    post-grant local gate started — **fresh explicit user confirmation** is REQUIRED before installing.
 - **Atomic replacement and continuity:** Once validation and the installation gate pass, atomically replace active MLS
   cryptographic state for `group_id` with the joined state (transferring `grant.key_package`'s `LeafNode` private keys
   into active group state), delete `init_key`, invalidate the grant, preserve existing local chat history outside the
@@ -484,18 +488,26 @@ Use otherwise valid trusted device groups, tagged leaves, and chats unless a cas
    post-join self-update, and the new leaf runs ordinary disband-regeneration / step-down / blocked-leave / `SelfRemove`
    behavior; and (3) **Commit-first matching removal**, then discard the grant or let `Lifetime.not_after` (or an
    applicable `ratchet_tree.available_until`) pass without installation — verify `Disbanding` ends with a local typed
-   failure and `Leaving` ends once the removed condition is durably recorded. Start `Reinitializing` after grant
+   failure and `Leaving` ends once the removed condition is durably recorded. Cancel a pre-confirmed `Stable` grant
+   after sending it, restart the requester, and then deliver the matching Commit and `recovery_welcome`: verify
+   `active_grant`'s private keys survive cancellation and restart, automatic installation is refused, and installation
+   succeeds after fresh explicit confirmation. Start `Reinitializing` after grant
    issuance and verify installing the competing non-`ReInit` replacement branch clears `Reinitializing`.
-8. **Lost Welcome resend, withdrawn held delivery, expiry, branch loss, and external ratchet-tree reference:** Withhold
-   Commit transport acknowledgements and verify no `recovery_welcome` is released. After Commit confirmation, drop the
-   initial `recovery_welcome`, deliver a requester heartbeat `>= 600` seconds later, and verify resend. With a `0xf2e1`
-   external `ratchet_tree` reference, verify `tree_key` derives from the target chat's resulting epoch, an unavailable
-   blob leaves local state and `grant.key_package` intact, and if device-group convergence withdraws the carrying
-   `kind 479` message while held, that carrier is discarded while `active_grant` remains valid for a fresh resend (and
-   an already-installed join stands). Verify `Lifetime.not_after` passing before release prevents sending
-   `recovery_welcome` and deletes any uploaded blob, and that coordinator branch loss stops resends, deletes the
-   invalidated blob, and waives the cooldown.
-9. **Envelope bounds and leaf-limit preservation:** Drop `kind 479` messages with duplicate/unknown JSON members,
-   non-empty `tags`, oversized payloads, expired or `> now + 660` `expires_at`, mismatched `null` pairs, or delivery
-   outside the trusted device group. Run recovery on a `0x800d` chat at `max_leaves_per_account` (`20`) leaves and
-   verify the single atomic `Remove+Add` Commit succeeds without triggering mandatory full-history `kind 473` transfer.
+8. **Lost Welcome resend, withdrawn held delivery, expiry, branch loss/reselection, and external ratchet-tree
+   reference:** Withhold Commit transport acknowledgements and verify no `recovery_welcome` is released. After Commit
+   confirmation, drop the initial `recovery_welcome`, deliver a requester heartbeat `>= 600` seconds later, and verify
+   resend. With a `0xf2e1` external `ratchet_tree` reference, verify `tree_key` derives from the target chat's resulting
+   epoch, an unavailable blob leaves local state and `grant.key_package` intact, and if device-group convergence
+   withdraws the carrying `kind 479` message while held, that carrier is discarded while `active_grant` remains valid
+   for a fresh resend (and an already-installed join stands). Verify `Lifetime.not_after` passing before release
+   prevents sending `recovery_welcome` and deletes any uploaded blob. Test coordinator branch loss in two phases:
+   (a) while the replacement Commit is temporarily deferred within `max_rewind_commits`, verify the coordinator suspends
+   delivery while retaining the prepared `recovery_welcome` and blob across restart, and resumes delivery if convergence
+   later reselects that Commit before `Lifetime.not_after`; (b) once the replacement Commit is terminally invalidated,
+   verify the coordinator permanently stops resends, deletes the invalidated blob, and waives the cooldown.
+9. **Envelope bounds, leaf-limit preservation, and scoped-delta preconditions:** Drop `kind 479` messages with
+   duplicate/unknown JSON members, non-empty `tags`, oversized payloads, expired or `> now + 660` `expires_at`,
+   mismatched `null` pairs, or delivery outside the trusted device group. Run recovery on a `0x800d` chat at
+   `max_leaves_per_account` (`20`) leaves and verify the single atomic `Remove+Add` Commit succeeds without triggering
+   mandatory full-history `kind 473` transfer. Verify no optional scoped delta `kind 473` is sent when the requester's
+   roster entry has "bring chat history" off, lacks a usable history key, or `group_id` exceeds `256` bytes.
