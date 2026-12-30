@@ -20,8 +20,10 @@ Pull request: [marmot#574](https://github.com/marmot-protocol/marmot/pull/574) (
 [features/sibling-recovery.md](./features/sibling-recovery.md) and updates
 [registries](./foundation/registries.md#nostr-event-kinds-used-by-marmot),
 [joining](./protocol-core/joining.md#receiving-flow),
+[group state](./protocol-core/group-state.md#lifecycle-states),
 [member departure](./protocol-core/member-departure.md#realizing-removal),
 [account devices](./app-components/account-devices-v1.md#welcome-acceptance),
+[group lifecycle](./app-components/group-lifecycle-v1.md#authorization-failure),
 [leaf instance](./app-components/leaf-instance-v1.md#lifecycle-and-production),
 [welcome wrap key](./app-components/nostr-welcome-wrap-key-v1.md#negotiation-and-presence),
 [Nostr transport](./transports/nostr.md#welcome-delivery),
@@ -39,17 +41,22 @@ Do:
   replace an active usable copy.
 - Sign `SiblingRecoveryGrantTBS` (Marmot binary profile with QUIC varint prefixes, binding `group_id`, `request_id`,
   `expires_at`, `coordinator_slot`, `old_device_key_hash`, `coordinator_key_hash`, and fresh `key_package` TLS bytes)
-  with the requester's existing chat leaf signing key; require a fresh distinct `LeafNode.signature_key` on
-  `grant.key_package` (omitting `0x8013` and `0x8014`, with `Lifetime.not_after >= grant.expires_at + 3,600`).
+  with the requester's existing chat leaf signing key; obtain any required `Stable`-copy user confirmation before
+  signing `grant`, and require a fresh distinct `LeafNode.signature_key` on `grant.key_package` (omitting `0x8013` and
+  `0x8014`, with `Lifetime.not_after >= grant.expires_at + 86,400`).
 - Resolve the requester's active leaf by exact `old_device_key_hash` in the coordinator's current settled epoch (no
-  brittle epoch/index pinning in `grant`), verify roster/`SelfRemove`/decline/authority checks and `0x800e`
-  non-circularity, commit one atomic `Remove+Add` preserving the coordinator's leaf signing key under
-  publish-before-apply, durably resend `recovery_welcome` (with optional `0xf2e1` external ratchet-tree reference),
-  and exempt recovery Adds from mandatory full-history `kind 473` transfer (permitting an optional scoped delta).
+  brittle epoch/index pinning in `grant`), verify roster/`SelfRemove`/decline/authority checks, `0x800e`
+  non-circularity, valid `0x8004` relays, and delivery-size/reference feasibility before publishing one atomic
+  `Remove+Add` Commit preserving the coordinator's leaf signing key under publish-before-apply; re-evaluate
+  `corroborated_by_other_account` against the Commit's actual parent branch in `recovery_welcome`, durably resend
+  `recovery_welcome` (with optional `0xf2e1` external ratchet-tree reference), and exempt recovery Adds from mandatory
+  full-history `kind 473` transfer (permitting an optional scoped delta).
 - Retain the active grant and its private keys across Commit-first arrival of the grant's own `Remove+Add` Commit
-  (discarding immediately on any unrelated removal), verify `coordinator_key_hash`, `key_package_ref`, and complete
-  old-leaf absence in the resulting tree before installing, preserve local history and admission/departure metadata,
-  and keep local stall/consent heuristics in `implementation-model.md`.
+  (discarding immediately on any unrelated removal), discard withdrawn unconsumed held `recovery_welcome` carriers
+  without losing the active grant, verify `coordinator_key_hash`, `key_package_ref`, and complete old-leaf absence in
+  the resulting tree before installing, preserve local history, admission/departure metadata, and unresolved
+  `Disbanding`/`Leaving` gates across replacement (suppressing post-join self-update while a gate remains active), and
+  keep local stall/consent heuristics in `implementation-model.md`.
 
 ## 2026-12-15: Group- and member-salted push token fingerprints
 
