@@ -51,12 +51,17 @@ Do:
   `corroborated_by_other_account` against the Commit's actual parent branch in `recovery_welcome`, durably resend
   `recovery_welcome` (with optional `0xf2e1` external ratchet-tree reference), and exempt recovery Adds from mandatory
   full-history `kind 473` transfer (permitting an optional scoped delta).
-- Retain the active grant and its private keys across Commit-first arrival of the grant's own `Remove+Add` Commit
-  (discarding immediately on any unrelated removal), discard withdrawn unconsumed held `recovery_welcome` carriers
-  without losing the active grant, verify `coordinator_key_hash`, `key_package_ref`, and complete old-leaf absence in
-  the resulting tree before installing, preserve local history, admission/departure metadata, and unresolved
-  `Disbanding`/`Leaving` gates across replacement (suppressing post-join self-update while a gate remains active), and
-  keep local stall/consent heuristics in `implementation-model.md`.
+- Retain the active grant (including whether it was user-confirmed and the chosen offer's
+  `corroborated_by_other_account` value) and its private keys across Commit-first arrival of the grant's own
+  `Remove+Add` Commit (discarding immediately on any unrelated removal), require fresh explicit confirmation on every
+  path if `corroborated_by_other_account` drops from `true` in the offer to `false` in `recovery_welcome`, discard
+  withdrawn unconsumed held `recovery_welcome` carriers without losing the active grant, verify `coordinator_key_hash`,
+  `key_package_ref`, and complete old-leaf absence in the resulting tree before installing, preserve local history and
+  admission/departure metadata, leave post-grant `Disbanding`/`Leaving` gates unchanged if no matching removing Commit
+  was applied while preserving them across Commit-first removal, restart, `grant.expires_at`, and installation
+  (suppressing post-join self-update while a gate remains active, and ending `Leaving` or failing `Disbanding` only if
+  the grant is discarded or reaches `Lifetime.not_after` / `ratchet_tree.available_until` without installation after
+  that matching removal), and keep local stall/consent heuristics in `implementation-model.md`.
 
 ## 2026-12-15: Group- and member-salted push token fingerprints
 

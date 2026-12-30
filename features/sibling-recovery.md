@@ -387,19 +387,25 @@ signature key of its existing chat leaf, and `group_id` is NOT a device group (`
   replaced cryptographic state (never silently re-sending fork-local messages), preserve retained admission/invitation
   metadata and sibling `SelfRemove` records (leaving an `Unrecoverable` copy whose local invitation metadata was lost
   local-only without adopting another sibling's generation), and catch up on subsequent Commits. If an unresolved local
-  `Disbanding` or `Leaving` gate started after grant issuance, replacement MUST preserve that gate across Commit-first
-  arrival, restart, and installation, and MUST NOT present the chat as active or emit a post-join self-update while the
-  gate remains active:
-  - for `Disbanding`, re-evaluate admin authority against the repaired state (regenerating the disband Commit if still
-    an active admin, or ending with a local typed failure if no longer an active admin or if the grant is discarded or
-    expires without installation per
-    [group-lifecycle-v1.md](../app-components/group-lifecycle-v1.md#authorization-failure));
-  - for `Leaving`, retain the durable leave request across Commit-first removal and restart, then apply
-    [member-departure.md](../protocol-core/member-departure.md#behavior) against the repaired state (sending any due
-    admin step-down, remaining blocked in `Leaving` if the account is the last active admin, or publishing a
-    `SelfRemove` proposal; ending `Leaving` only if the grant is discarded or expires without installation).
-  Otherwise, perform a post-join self-update tagging the new leaf (`0x800f`). If a post-grant `Reinitializing` gate was
-  active, installing the competing non-`ReInit` replacement branch clears `Reinitializing`
+  `Disbanding` or `Leaving` gate started after grant issuance, handle the three outcomes as follows:
+  - **Old leaf still present (no matching removing Commit applied):** discarding the grant or letting it reach
+    `grant.expires_at` or `Lifetime.not_after` leaves both `Disbanding` and `Leaving` unchanged so the existing leaf
+    continues carrying out the request.
+  - **After this grant's own `Remove+Add` Commit removes the old leaf:** preserve both gates across restarts and across
+    `grant.expires_at`. If installation subsequently becomes impossible because the grant is discarded or reaches
+    `Lifetime.not_after` (or an applicable `ratchet_tree.available_until`) without installation, resolve `Disbanding`
+    with a local typed failure ([group-lifecycle-v1.md](../app-components/group-lifecycle-v1.md#authorization-failure))
+    and end `Leaving` (allowing release of the durable leave request once the removed condition is durably recorded per
+    [member-departure.md](../protocol-core/member-departure.md#behavior)).
+  - **After successful replacement installation:** preserve the gate, MUST NOT present the chat as active or emit a
+    post-join self-update while the gate remains active, and apply the gate's existing rules against the repaired
+    state: for `Disbanding`, regenerate the disband Commit if still an active admin or end with a local typed failure
+    if no longer an active admin; for `Leaving`, run ordinary step-down, blocked-leave, or `SelfRemove` behavior under
+    [member-departure.md](../protocol-core/member-departure.md#behavior).
+
+  If neither `Disbanding` nor `Leaving` is active after installation, perform a post-join self-update tagging the new
+  leaf (`0x800f`). If a post-grant `Reinitializing` gate was active, installing the competing non-`ReInit` replacement
+  branch clears `Reinitializing`
   ([../protocol-core/reinit.md](../protocol-core/reinit.md#pre-reinit-preparation-and-commit-invariants)).
 
 ## Security considerations and stated limitations
@@ -463,14 +469,17 @@ Use otherwise valid trusted device groups, tagged leaves, and chats unless a cas
    `grant`. Have a coordinator send an `offer` with `corroborated_by_other_account = true`, then switch to an
    uncorroborated branch before staging `grant`: verify `recovery_welcome.corroborated_by_other_account` is `false` and
    the requester refuses silent auto-install and prompts for fresh confirmation across (a) an automatic `Stable` grant,
-   (b) a pre-confirmed `Stable` grant, and (c) Commit-first delivery order. Start an irreversible `Disbanding` gate
-   after grant issuance and verify it survives replacement (re-evaluating admin authority and suppressing post-join
-   self-update) and ends with a local typed failure if the grant expires without installation. Start `Leaving` after
-   grant issuance, deliver the authorized replacement Commit first, restart the requester, and then deliver
-   `recovery_welcome`: verify the durable leave request survives Commit-first removal and restart, replacement preserves
-   `Leaving` without reopening the chat or sending a post-join self-update, and the new leaf runs ordinary
-   step-down / blocked-leave / `SelfRemove` behavior. Start `Reinitializing` after grant issuance and verify installing
-   the competing non-`ReInit` replacement branch clears `Reinitializing`.
+   (b) a pre-confirmed `Stable` grant, and (c) Commit-first delivery order. For post-grant `Disbanding` and `Leaving`,
+   test all three outcomes: (1) **no matching removing Commit applied**, then `grant.expires_at` and `Lifetime.not_after`
+   pass (or the grant is discarded) — verify both gates remain active and the existing leaf continues carrying out the
+   disband or leave; (2) **Commit-first matching removal**, then restart and let `grant.expires_at` pass, then deliver
+   `recovery_welcome` before `Lifetime.not_after` — verify the durable leave/disband request survives Commit-first
+   removal, restart, and `grant.expires_at`, replacement preserves the gate without reopening the chat or sending a
+   post-join self-update, and the new leaf runs ordinary disband-regeneration / step-down / blocked-leave / `SelfRemove`
+   behavior; and (3) **Commit-first matching removal**, then discard the grant or let `Lifetime.not_after` (or an
+   applicable `ratchet_tree.available_until`) pass without installation — verify `Disbanding` ends with a local typed
+   failure and `Leaving` ends once the removed condition is durably recorded. Start `Reinitializing` after grant
+   issuance and verify installing the competing non-`ReInit` replacement branch clears `Reinitializing`.
 8. **Lost Welcome resend, withdrawn held delivery, expiry, branch loss, and external ratchet-tree reference:** Withhold
    Commit transport acknowledgements and verify no `recovery_welcome` is released. After Commit confirmation, drop the
    initial `recovery_welcome`, deliver a requester heartbeat `>= 600` seconds later, and verify resend. With a `0xf2e1`

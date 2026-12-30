@@ -88,10 +88,12 @@ copy. An accepted removing Commit moves the copy to the removed condition descri
 
 Applying an accepted removing Commit ends `Leaving` and puts the local copy in the terminal removed condition below,
 except when that Commit is an authorized [sibling chat recovery](../features/sibling-recovery.md) replacement matching
-an active grant: in that case, the client MUST retain the durable leave request across restarts so `Leaving` survives
-Commit-first arrival and replacement installation, ending `Leaving` (and allowing release of the durable leave request
-once the removed condition is durably recorded) only if the active grant is discarded or expires without installation.
-Otherwise, the client MAY release the durable leave request after it durably records the removed condition.
+an active grant: in that case, the client MUST retain the durable leave request across restarts and across
+`grant.expires_at` so `Leaving` survives Commit-first arrival and replacement installation, ending `Leaving` (and
+allowing release of the durable leave request once the removed condition is durably recorded) only if that active grant
+is discarded or loses installation eligibility (`Lifetime.not_after` or an applicable `ratchet_tree.available_until`)
+without installation. Otherwise, the client MAY release the durable leave request after it durably records the removed
+condition.
 
 If canonical state reaches a source epoch where the prior SelfRemove is not valid, because an accepted commit advanced
 the group to a later epoch without removing the leaving member or because convergence selected another branch, that
