@@ -139,21 +139,17 @@ sibling chat recovery. The surrounding heuristics are local client policy and do
 - **Coordinator selection:** When multiple siblings answer a `probe` with `already_converged == false`, a requester
   should prefer `corroborated_by_other_account == true`, then the highest `offer.epoch`, breaking ties by lowest
   `SlotId`.
-- **Auto-install safety on `Stable` copies:** A client may issue an automatic `grant` on a `Stable` copy only when
-  `offer.corroborated_by_other_account == true`, `offer.epoch > local_epoch`, and the device has authored zero
-  uncorroborated own messages since the last peer-confirmed epoch (for example, an idle secondary device that forked
-  while asleep), and may auto-install the resulting `recovery_welcome` only when
-  `recovery_welcome.corroborated_by_other_account == true` (confirming the coordinator did not switch to an
-  uncorroborated branch before staging), resulting `epoch > local_epoch`, and local state and own sent messages have not
-  changed since `probe` time (e.g., via a local state token and own-message snapshot). Whenever the device has local
-  sends that may not exist on the canonical branch, prompt the user for explicit confirmation before issuing `grant` and
-  optionally surface a notice that recent unsynced local messages may not have reached peers.
+- **Automatic repair of idle devices:** A local state token and a count of sends since the probe can detect
+  changes across restarts without sharing message IDs. Apply the feature's consent checks before granting and
+  installing. A conservative client prompts before granting if any own sends since the last peer-confirmed epoch
+  could be missing. It can warn that recent messages may not have reached peers.
 - **Cooldowns, attempt budgets, and timeout re-probing:** A coordinator cooldown of at least `60` seconds per
   `(group_id, sender_slot)` prevents recovery commit storms. Requesters should keep a small durable attempt budget for
   automatic `Unrecoverable` retries that is not reset by reconnects, timeouts, or restarts. If neither the replacement
   Commit nor `recovery_welcome` arrives by `grant.expires_at + 300` seconds, the requester may send a fresh `probe`
   while keeping the pending grant's private keys until a new `grant` is actually signed (abandoning the new `probe` if
-  the original grant completes first).
+  the original Commit or Welcome arrives first). Prefer waiting for a resend when the signer was retained. A new
+  offer alone cannot distinguish the old leaf from its replacement.
 - **Scoped delta history:** A recovery coordinator choosing to send an optional scoped delta `kind 473` delivery should
   start strictly below `probe.epoch` by a local catch-up margin (or a recent window when `probe.epoch` is `null`),
   relying on `kind 473` event-id deduplication.

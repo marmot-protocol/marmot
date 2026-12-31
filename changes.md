@@ -13,7 +13,7 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
-## 2026-12-30: Sibling chat recovery (kind 479)
+## 2026-12-31: Sibling chat recovery (kind 479)
 
 Pull request: [marmot#574](https://github.com/marmot-protocol/marmot/pull/574) (fixes
 [#571](https://github.com/marmot-protocol/marmot/issues/571)). Adds
@@ -41,14 +41,14 @@ Do:
   replace an active usable copy.
 - Sign `SiblingRecoveryGrantTBS` (Marmot binary profile with QUIC varint prefixes, binding `group_id`, `request_id`,
   `expires_at`, `coordinator_slot`, `old_device_key_hash`, `coordinator_key_hash`, and fresh `key_package` TLS bytes)
-  with the requester's existing chat leaf signing key; obtain any required `Stable`-copy user confirmation before
-  signing `grant`, and require a fresh distinct `LeafNode.signature_key` on `grant.key_package` (omitting `0x8013` and
-  `0x8014`, with `Lifetime.not_after >= grant.expires_at + 86,400`).
-- Resolve the requester's active leaf by exact `old_device_key_hash` in the coordinator's current settled epoch (no
-  brittle epoch/index pinning in `grant`), verify roster/`SelfRemove`/decline/authority checks, `0x800e`
-  non-circularity, valid `0x8004` relays, and delivery-size/reference feasibility before publishing one atomic
-  `Remove+Add` Commit preserving the coordinator's leaf signing key under publish-before-apply; re-evaluate
-  `corroborated_by_other_account` against the Commit's actual parent branch in `recovery_welcome`, suspend delivery
+  with the requester's existing signing key. Require fresh init and leaf encryption keys but allow the exact new
+  leaf alone to retain the signer. Preserve shared signers on discard. Keep the original probe baseline through
+  restart and check it before automatic grant and installation, except for the expected replacement itself.
+  Require consent before authorizing an uncertain usable-copy repair or superseding a grant that retained the signer.
+- Resolve the exact active leaf by signing key in current settled state. Retain the original probe and offer until
+  probe expiry. Before staging, recheck authority, roster, departure and decline holds, convergence and corroboration.
+  Refuse missing context or a corroborated usable-copy offer that lost corroboration. Verify deliverability before
+  publishing one atomic `Remove+Add` preserving the coordinator's signing key. Suspend delivery
   while retaining `recovery_welcome` and any uploaded blob if the Commit is merely deferred (stopping and deleting only
   on terminal invalidation), durably resend `recovery_welcome` (with optional `0xf2e1` external ratchet-tree reference),
   and exempt recovery Adds from mandatory full-history `kind 473` transfer (permitting one best-effort scoped delta

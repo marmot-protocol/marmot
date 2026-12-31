@@ -239,8 +239,10 @@ the moved device's sign-in after cleanup. Moves promise no outstanding Welcome/h
 
 [Sibling chat recovery (`kind 479`)](features/sibling-recovery.md) keeps recovery probes, offers, grants, and
 replacement Welcomes encrypted inside the trusted device group with verified `0x800f` sender tags, preserves `kind 461`
-isolation against replacing active usable copies, requires a fresh leaf signing key in an atomic `Remove+Add` Commit,
-and prevents resurrecting removed or departed devices. As with any linked device, a compromised current sibling can
+isolation and requires fresh encryption keys in an atomic `Remove+Add`. Only the exact replacement leaf can retain
+the old signer. This does not address signing-key compromise. The requester checks continuity from probe time for
+silent repair. The coordinator stops before staging if a corroborated usable-copy offer loses corroboration.
+A compromised current sibling can
 still assert false `corroborated_by_other_account` or author a valid replacement Welcome on a branch of its own until
 removed from the device group; binding `recovery_welcome` to `coordinator_key_hash`, `key_package_ref`, and old-leaf
 removal confines that risk to the chosen coordinator while full MLS authentication still applies.
