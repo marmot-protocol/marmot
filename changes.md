@@ -38,7 +38,7 @@ Do:
 
 - Allocate device-group-only Marmot app-payload kind `479` (`Sibling chat recovery`) for the minimal four-message
   handshake (`probe`, `offer`, `grant`, `recovery_welcome`), keeping `kind 461` sibling Welcomes strictly unable to
-  replace an active usable copy.
+  replace a retained copy.
 - Sign `SiblingRecoveryGrantTBS` (Marmot binary profile with QUIC varint prefixes, binding `group_id`, `request_id`,
   `expires_at`, `coordinator_slot`, `old_device_key_hash`, `coordinator_key_hash`, and fresh `key_package` TLS bytes)
   with the requester's existing signing key. Require fresh init and leaf encryption keys but allow the exact new

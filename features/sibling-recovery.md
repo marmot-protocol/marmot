@@ -517,9 +517,14 @@ Use otherwise valid trusted device groups, tagged leaves, and chats unless a cas
    confirmation, drop the initial `recovery_welcome`, deliver a requester heartbeat `>= 600` seconds later, and verify
    resend. After grant expiry with a reused signing key, verify a new probe retains the original keys and
    a second offer cannot silently supersede the grant. Confirm supersession by grant B after A's Commit
-   replaced the leaf but before the requester learns of it. Deliver A's Commit, restart, then deliver both
-   Welcomes. Reject A's Welcome, preserve B's keys and install only B with fresh consent. Repeat with an
-   unrelated removal and reject both Welcomes. With a `0xf2e1` external `ratchet_tree` reference,
+   replaced the leaf but before the requester learns of it. Have B's coordinator replace the current leaf
+   bearing the same signer with B's KeyPackage and confirm that Commit. Deliver A's Commit to the requester,
+   restart it, then deliver both Welcomes. Reject A's Welcome, preserve B's keys and install only B with
+   fresh consent. Substitute an unrelated removal for A's Commit and reject both Welcomes.
+   Repeat with B also retaining the signer. Before delivering any Commit or Welcome to the requester,
+   let B expire and confirm supersession by C. Verify both earlier pairs survive restart and a delayed A
+   removal preserves C's keys. If either pair cannot be retained, refuse supersession and keep B active.
+   With a `0xf2e1` external `ratchet_tree` reference,
    verify `tree_key` derives from the target chat's resulting epoch, an unavailable blob leaves local state and `grant.key_package` intact, and if device-group convergence
    withdraws the carrying `kind 479` message while held, that carrier is discarded while `active_grant` remains valid
    for a fresh resend (and an already-installed join stands). Verify `Lifetime.not_after` passing before release
