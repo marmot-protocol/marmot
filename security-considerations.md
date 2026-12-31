@@ -1662,9 +1662,9 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   gates under A6, and decryption failure alone is not removal proof.
 - **Mitigations:** Realize authenticated local-leaf removal as terminal for that copy. Treat unavailable
   authenticated history separately, and require explicit fresh rejoin to replace active state (except when the
-  removing Commit is the exact atomic `Remove+Add` replacement authorized by an active
-  [sibling chat recovery](features/sibling-recovery.md) grant, where the old leaf remains terminal while the matching
-  `recovery_welcome` completes replacement; any unrelated removal invalidates the grant).
+  active [sibling chat recovery](features/sibling-recovery.md#requester-behavior) grant covers the removal).
+  A superseded grant's public identifiers can identify a late removal but cannot authorize installation.
+  Only the active Welcome can complete replacement. Any unrelated removal invalidates the grant.
 - **Residual risk:** Still-active receivers may deliver authorized pre-removal app payloads in-window; another
   leaf of the same account can remain active. The removed copy stays inactive. Offline knowledge cannot be
   updated instantly.

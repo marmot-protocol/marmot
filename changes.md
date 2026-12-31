@@ -57,7 +57,9 @@ Do:
 - Retain the active grant (including whether it was user-confirmed, whether it was cancelled, and the chosen offer's
   `corroborated_by_other_account` value) and its private keys across restarts, cancellation without discarding the chat
   copy (which withdraws earlier confirmation and requires fresh confirmation on arrival), and Commit-first arrival of
-  the grant's own `Remove+Add` Commit (discarding immediately on any unrelated removal), require fresh explicit
+  a covered removal. Retain only public pairs from superseded grants that kept the same signer to recognize late
+  removals. Only the active Welcome can install, with fresh consent after such a removal. Discard the grant on
+  unrelated removal. Require fresh explicit
   confirmation on every path if `corroborated_by_other_account` drops from `true` in the offer to `false` in
   `recovery_welcome`, discard withdrawn unconsumed held `recovery_welcome` carriers without losing the active grant, verify `coordinator_key_hash`,
   `key_package_ref`, and complete old-leaf absence in the resulting tree before installing, preserve local history and

@@ -172,16 +172,18 @@ for the identity.
 
 **Inherited identity.** An automatic same-account sibling Add carries its sender's stored original generation in the
 version-2 or version-3 sibling Welcome ([device-group.md](./device-group.md#message)). It MUST NOT derive a replacement from the
-later sibling Add's context. An authorized [sibling chat recovery](./sibling-recovery.md) replacement continues the
-existing membership admission, preserving retained `invitation_generation`, `inviter`, confirmation state, and
-already-handled decline work (leaving an `Unrecoverable` copy whose local invitation metadata was lost local-only,
-without adopting another sibling's generation). The authenticated device-group sender asserts that inheritance for the exact Welcome and
+later sibling Add's context. The authenticated device-group sender asserts that inheritance for the exact Welcome and
 KeyPackageRef; this is a trusted sibling's assertion, not independent proof of the earlier external admission. The
 receiver records the installed association only with successful native admission. If it retains the Welcome while an
 active local copy prevents installation, it retains the asserted generation with those same Welcome bytes under
 [Receiving a sibling Welcome](./device-group.md#receiving-a-sibling-welcome). Retaining it is not installing it, and
 never authorizes active-copy replacement; [Welcome receiving](../protocol-core/joining.md#receiving-flow) keeps its
 explicit discard/rejoin boundary. A replay of the identical retained Welcome keeps the same generation.
+
+An authorized [sibling chat recovery](./sibling-recovery.md) replacement continues the
+existing membership admission, preserving retained `invitation_generation`, `inviter`, confirmation state, and
+already-handled decline work (leaving an `Unrecoverable` copy whose local invitation metadata was lost local-only,
+without adopting another sibling's generation).
 
 Existing unidentified local copies and version-1 sibling admissions remain local-only. A client MUST NOT seed them from
 its current epoch, time, route, account presence or a decision carrying only the same chat id. For an unidentified copy,
@@ -618,7 +620,7 @@ is in [../implementation-model.md](../implementation-model.md) ("Network destina
   owed, to be sent again. When branch selection withdraws a delivery the device sent
   ([../protocol-core/convergence.md](../protocol-core/convergence.md)), the history is owed again. A device forgets a
   history 7 days after the Commit that made it owed, sent or not.
-- A device sends no other history, except that a confirmed [sibling chat recovery](./sibling-recovery.md) coordinator
+- A device sends no other history, except that after Commit confirmation a [sibling chat recovery](./sibling-recovery.md) coordinator
   MAY send one best-effort scoped delta `kind 473` history delivery for the missed interval (relying on `kind 473`'s
   idempotent event-id deduplication on receipt) ONLY while the requester is a current roster device whose entry has
   "bring chat history" enabled and a history key it can seal to, the coordinator still holds the chat and its own

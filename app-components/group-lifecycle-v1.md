@@ -111,9 +111,8 @@ Marmot participant after terminalization.
 
 A durable local request that becomes impossible because the requester is no
 longer an admin or no longer a member ends with a local typed failure, except
-when the removing Commit is an authorized
-[sibling chat recovery](../features/sibling-recovery.md) replacement matching an
-active grant (which keeps `Disbanding` active across restarts, `grant.expires_at`,
+when the active [sibling chat recovery](../features/sibling-recovery.md#requester-behavior)
+grant covers the removal (which keeps `Disbanding` active across restarts, `grant.expires_at`,
 and replacement, and re-evaluates admin authority against the repaired state; if
 that grant is discarded or loses installation eligibility at `Lifetime.not_after`
 or an applicable `ratchet_tree.available_until` without installation, the request

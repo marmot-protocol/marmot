@@ -299,16 +299,16 @@ Once every check passes, the coordinator:
    ratchet-tree reference is unavailable (e.g., `grant.key_package` lacks `0xf2e1` or blob upload fails), the
    coordinator MUST abandon the Commit before publishing it so the requester's old leaf remains intact;
 3. durably records the corroboration result, ownership of the staged Commit, prepared Welcome bytes,
-   `key_package_ref`, `relays`,
-   `Lifetime.not_after`, and any uploaded blob metadata (assigning `available_until` only at release) before publishing,
-   and publishes and confirms the Commit under [../protocol-core/publish-lifecycle.md](../protocol-core/publish-lifecycle.md)
+   `key_package_ref`, `relays`, `Lifetime.not_after`, and any uploaded blob metadata before publishing,
+   and abandons a never-attempted Commit and deletes its blob if `Lifetime.not_after` passes before first
+   publication. Otherwise it publishes and confirms the Commit under [../protocol-core/publish-lifecycle.md](../protocol-core/publish-lifecycle.md)
    and [../protocol-core/durability.md](../protocol-core/durability.md);
 4. once the Commit's publish obligation succeeds and the Commit is on the selected canonical branch of `group_id` while
    the coordinator's device-group leaf still reads as its slot and `Lifetime.not_after` has not passed, sets
    `available_until = release_time + 30 days` (when using a tree reference), finalizes `recovery_welcome`, and sends it
    inside the trusted device group (never via `kind 461` or public transport Welcome delivery). If `Lifetime.not_after`
    passes before release, the coordinator MUST NOT release `recovery_welcome` and MUST delete any uploaded tree blob
-   (abandoning a never-attempted Commit before first publish under `durability.md`);
+   under the ordinary custody rules;
 5. durably retains and resends the finalized `recovery_welcome` across restarts, device-group branch withdrawals, and
    under the same heartbeat-driven resend rule as
    [Resending a published sibling Welcome](./device-group.md#resending-a-published-sibling-welcome) until the newly
@@ -366,12 +366,17 @@ The copy MUST NOT be realized-removed or under a local `Leaving`, `Disbanding`, 
   keys. Supersede only after grant expiry, when signing a new grant before observing either the matching Commit
   or Welcome. If the old grant reused the signer, require explicit confirmation to supersede it, since another
   offer for that signer may already refer to the replacement leaf.
-- **Commit-first delivery:** If the requester applies a selected-branch Commit in `group_id` that removes its old leaf
-  *and* adds `active_grant.key_package_ref` (committed by a leaf with `SHA-256(signature_key) == grant.coordinator_key_hash`),
-  it realizes removal of the old leaf as terminal (no further sends from the old leaf) while **retaining**
-  `active_grant` and its private keys so the matching `recovery_welcome` can install until `Lifetime.not_after`. Any
-  other Commit removing the local leaf is an unrelated removal and MUST immediately discard `active_grant` and delete
-  its unused private keys.
+  At supersession, carry forward with the new grant only the public pairs
+  `(coordinator_key_hash, key_package_ref)` of superseded grants that retained this same old signer for this
+  chat. Keep them durably through further supersessions until the active grant ends. If they cannot be retained,
+  do not supersede. Delete unused superseded private material. No superseded Welcome may install.
+- **Commit-first delivery:** Realize removal of the local leaf as terminal. The active grant **covers** the
+  removal only if the selected Commit is the atomic replacement specified above, with the committer's signing
+  key hash and added KeyPackageRef matching one pair from the active grant or its retained pairs. For a covered
+  removal keep the active grant and its keys. A retained pair identifies a late removal only: it never authorizes
+  installation. Only the active grant's own Commit qualifies for the probe baseline exception. A removal matching
+  a retained pair requires fresh confirmation to install the active Welcome. For any unrelated removal immediately
+  discard the active grant and delete its unused private keys.
 - **Tentative Welcome validation (before mutating state):** On receiving a `recovery_welcome`, the requester MUST
   verify, without mutating existing state or consuming `grant.key_package`:
   1. the verified device-group sender slot equals `grant.to`, `recovery_welcome.to` equals own `SlotId`, and
@@ -413,7 +418,7 @@ The copy MUST NOT be realized-removed or under a local `Leaving`, `Disbanding`, 
   - **Old leaf still present (no matching removing Commit applied):** discarding the grant or letting it reach
     `grant.expires_at` or `Lifetime.not_after` leaves both `Disbanding` and `Leaving` unchanged so the existing leaf
     continues carrying out the request.
-  - **After this grant's own `Remove+Add` Commit removes the old leaf:** preserve both gates across restarts and across
+  - **After a removal covered by the active grant:** preserve both gates across restarts and across
     `grant.expires_at`. If installation subsequently becomes impossible because the grant is discarded or reaches
     `Lifetime.not_after` (or an applicable `ratchet_tree.available_until`) without installation, resolve `Disbanding`
     with a local typed failure ([group-lifecycle-v1.md](../app-components/group-lifecycle-v1.md#authorization-failure))
@@ -445,8 +450,7 @@ The copy MUST NOT be realized-removed or under a local `Leaving`, `Disbanding`, 
   orphaned leaf, followed by explicit local discard and a fresh sibling Add or invitation, in four cases:
   1. a confirmed replacement Commit is terminally invalidated after losing branch selection (leaving the stale
      old leaf on the winning tree);
-  2. a timed-out grant's already-staged Commit wins on the canonical branch after a newer grant was signed (leaving an
-     orphaned replacement leaf);
+  2. a superseded grant's Commit wins and no subsequent replacement of its orphaned leaf succeeds;
   3. an acknowledgement-uncertain Commit confirms only after `Lifetime.not_after` (so no `recovery_welcome` is
      released), or the requester declines/ignores a late install prompt until `Lifetime.not_after` expires and deletes
      the grant keys (leaving an orphaned replacement leaf); or
@@ -489,7 +493,8 @@ Use otherwise valid trusted device groups, tagged leaves, and chats unless a cas
    `Stable` copy, verify an uncorroborated `offer` or non-advancing epoch requires user confirmation before issuing
    `grant`. Advance the requester or author a message between probe and offer, even while the offer remains
    ahead. Verify no automatic grant. Repeat after grant and restart, with and without Commit-first delivery.
-   Require fresh confirmation to install, but allow the matching Commit alone to precede a silent install.
+   Require fresh confirmation if the requester applied intervening Commits to reach the replacement parent.
+   Verify the matching Commit alone does not invalidate prior consent.
    Switch the coordinator from a corroborated usable-copy offer to an uncorroborated parent or lose the offer
    context on restart. Verify no replacement is staged or published, even on replay. Inject a downgraded Welcome
    and require fresh confirmation even for a pre-confirmed grant or Commit-first delivery.
@@ -511,7 +516,10 @@ Use otherwise valid trusted device groups, tagged leaves, and chats unless a cas
    reference:** Withhold Commit transport acknowledgements and verify no `recovery_welcome` is released. After Commit
    confirmation, drop the initial `recovery_welcome`, deliver a requester heartbeat `>= 600` seconds later, and verify
    resend. After grant expiry with a reused signing key, verify a new probe retains the original keys and
-   a second offer cannot silently supersede the grant. With a `0xf2e1` external `ratchet_tree` reference,
+   a second offer cannot silently supersede the grant. Confirm supersession by grant B after A's Commit
+   replaced the leaf but before the requester learns of it. Deliver A's Commit, restart, then deliver both
+   Welcomes. Reject A's Welcome, preserve B's keys and install only B with fresh consent. Repeat with an
+   unrelated removal and reject both Welcomes. With a `0xf2e1` external `ratchet_tree` reference,
    verify `tree_key` derives from the target chat's resulting epoch, an unavailable blob leaves local state and `grant.key_package` intact, and if device-group convergence
    withdraws the carrying `kind 479` message while held, that carrier is discarded while `active_grant` remains valid
    for a fresh resend (and an already-installed join stands). Verify `Lifetime.not_after` passing before release

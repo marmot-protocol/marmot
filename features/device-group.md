@@ -1880,8 +1880,8 @@ other group. It drops one unless:
 
 A device that passes these checks joins through the receiving flow of
 [../protocol-core/joining.md](../protocol-core/joining.md), with the sibling Welcome as the delivery. A `kind 461`
-sibling Welcome MUST NEVER replace an active usable local copy of a group: if the resulting MLS group id matches a
-retained active copy, step 9 of [../protocol-core/joining.md](../protocol-core/joining.md#receiving-flow) rejects it
+sibling Welcome MUST NEVER replace a retained group copy. If the resulting MLS group id matches a
+retained copy, step 9 of [../protocol-core/joining.md](../protocol-core/joining.md#receiving-flow) rejects it
 without modifying the existing copy or consuming the private KeyPackage (active-copy replacement inside the device
 group uses [sibling chat recovery](./sibling-recovery.md)). A device MUST
 reject any `kind 461` sibling Welcome whose `GroupSecrets` carries a `resumption` PSK (`usage = reinit`), leaving its
