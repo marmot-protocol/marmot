@@ -81,12 +81,18 @@ proposal for a source epoch it has generated none for, while canonical state doe
 Transport-level retries of the same serialized SelfRemove proposal MAY continue, but the client MUST NOT generate fresh
 SelfRemove proposal bytes for the same source epoch. Group states on different branches that share an epoch number are
 different source epochs for this rule. The `Leaving` state is backed by a durable leave request. While canonical state
-contains the local leaf, it ends only if the member repairs or rejoins through a future specified recovery flow, its
-user cancels a blocked leave (below), or the client discards the local group copy. An accepted removing Commit moves the
-copy to the removed condition described below.
+contains the local leaf, `Leaving` ends only if the user cancels a blocked leave (below), the client discards the
+local group copy or a specified repair or rejoin flow ends it. Sibling chat recovery preserves `Leaving` so the
+replacement leaf finishes the leave. An accepted removing Commit moves the copy to the removed condition below.
 
-Applying an accepted removing Commit ends `Leaving` and puts the local copy in the terminal removed condition below.
-The client MAY release the durable leave request after it durably records that condition.
+Applying an accepted removing Commit ends `Leaving` and puts the local copy in the terminal removed condition below,
+except when the active [sibling chat recovery](../features/sibling-recovery.md#requester-behavior) grant covers
+that removal. In that case, the client MUST retain the durable leave request across restarts and across
+`grant.expires_at` so `Leaving` survives Commit-first arrival and replacement installation, ending `Leaving` (and
+allowing release of the durable leave request once the removed condition is durably recorded) only if that active grant
+is discarded or loses installation eligibility (`Lifetime.not_after` or an applicable `ratchet_tree.available_until`)
+without installation. Otherwise, the client MAY release the durable leave request after it durably records the removed
+condition.
 
 If canonical state reaches a source epoch where the prior SelfRemove is not valid, because an accepted commit advanced
 the group to a later epoch without removing the leaving member or because convergence selected another branch, that
@@ -252,8 +258,10 @@ when the leaf it keeps has the local member's account identity: its `group_disba
 
 The removed condition is terminal for that local leaf. The client does not retain old epoch secrets or run convergence
 in order to resurrect it if continuing members later select another branch. Rejoining requires explicitly discarding
-the old active cryptographic state and processing a fresh valid Welcome under [joining.md](./joining.md). An
-implementation MAY preserve local history and a removal tombstone while replacing the active cryptographic state.
+the old active cryptographic state and processing a fresh valid Welcome under [joining.md](./joining.md), unless the
+active [sibling chat recovery](../features/sibling-recovery.md#requester-behavior) grant covers the removal
+(where the old leaf remains terminal while only the active grant's
+`recovery_welcome` completes replacement). An implementation MAY preserve local history and a removal tombstone while replacing the active cryptographic state.
 Another current leaf with the same Marmot account identity remains independently active unless a Commit removes it too.
 Later group traffic presented only to this removed copy has no processable active group state and receives the
 `unknown_group` pre-convergence category under [inbound-processing.md](./inbound-processing.md), not a convergence

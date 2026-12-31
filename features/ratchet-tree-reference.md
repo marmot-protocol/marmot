@@ -30,7 +30,8 @@ and device-group sibling Welcomes ([device-group.md](./device-group.md#sibling-w
 - The active transport binding: how an external Welcome delivery carries the reference
   ([../transports/nostr.md](../transports/nostr.md), "Welcome delivery").
 - Device group: `SiblingWelcomeV4` for reference-tree sibling Welcomes
-  ([device-group.md](./device-group.md#sibling-welcomes)).
+  ([device-group.md](./device-group.md#sibling-welcomes)) and `recovery_welcome.ratchet_tree` for sibling chat recovery
+  ([sibling-recovery.md](./sibling-recovery.md)).
 - Blob storage: the locator kinds of [encrypted-media.md](./encrypted-media.md#locator-kinds). `blossom-v1` is the
   first.
 
@@ -107,7 +108,8 @@ whose kind it does not support, a `blossom-v1` locator of another form, and one 
 with no usable locator is discarded without a validity claim and without a fetch.
 
 The reference reveals the blob's hash, padded size, deadline, and fetch locations, so it MUST travel only inside an
-encrypted Welcome delivery (a transport Welcome envelope or a sibling Welcome inside the encrypted device group).
+encrypted Welcome delivery (a transport Welcome envelope, a sibling Welcome, or a `kind 479` `recovery_welcome` inside
+the encrypted device group).
 
 ## Blob
 
@@ -187,7 +189,8 @@ The inviting device keeps the blob available:
 
 - with no deadline yet, while the Commit's publish obligation is unresolved or its Welcomes are held for an undecided
   branch;
-- after release, until the latest `available_until` among all deliveries (including sibling Welcomes) that name it. In
+- after release, until the latest `available_until` among all deliveries (including sibling Welcomes and `kind 479`
+  `recovery_welcome` deliveries) that name it. In
   that time it SHOULD check that each locator still serves the blob when it republishes or repairs a delivery and
   periodically, and SHOULD upload the identical bytes again where a locator has lost it.
 
@@ -306,7 +309,10 @@ An inviter cannot observe a joiner's fetch, as it cannot observe Welcome process
 - **Convergence.** A reference names the tree of one epoch. Joining from it is a first join at that epoch, followed by
   catch-up, as for an inline Welcome. A Welcome for a losing branch is handled as any such Welcome.
 - **Redelivery.** A redelivered or repaired delivery carries the same reference and deadline; the blob does not change.
-- **Sibling Welcomes.** When a Commit that uses a reference adds linked siblings alongside or instead of external
-  accounts, those siblings receive `SiblingWelcomeV4` ([device-group.md](./device-group.md#sibling-welcomes)) pointing
-  at the same encrypted Commit blob (`tree_key` exported from the joined chat group's resulting epoch, never the device
-  group's epoch) under the same upload, custody, fetch, and failure rules.
+- **Sibling Welcomes and sibling chat recovery.** When a Commit that uses a reference adds linked siblings alongside or
+  instead of external accounts, those siblings receive `SiblingWelcomeV4`
+  ([device-group.md](./device-group.md#sibling-welcomes)) pointing at the same encrypted Commit blob (`tree_key`
+  exported from the joined chat group's resulting epoch, never the device group's epoch) under the same upload,
+  custody, fetch, and failure rules. An atomic `Remove+Add` replacement Commit under
+  [sibling chat recovery](./sibling-recovery.md) uses the same reference fields, `MLS-Exporter` key derivation, upload,
+  custody, fetch, and failure rules inside `recovery_welcome.ratchet_tree`.

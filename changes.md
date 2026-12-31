@@ -13,6 +13,62 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2026-12-31: Sibling chat recovery (kind 479)
+
+Pull request: [marmot#574](https://github.com/marmot-protocol/marmot/pull/574) (fixes
+[#571](https://github.com/marmot-protocol/marmot/issues/571)). Adds
+[features/sibling-recovery.md](./features/sibling-recovery.md) and updates
+[registries](./foundation/registries.md#nostr-event-kinds-used-by-marmot),
+[joining](./protocol-core/joining.md#receiving-flow),
+[group state](./protocol-core/group-state.md#lifecycle-states),
+[member departure](./protocol-core/member-departure.md#realizing-removal),
+[account devices](./app-components/account-devices-v1.md#welcome-acceptance),
+[group lifecycle](./app-components/group-lifecycle-v1.md#authorization-failure),
+[leaf instance](./app-components/leaf-instance-v1.md#lifecycle-and-production),
+[welcome wrap key](./app-components/nostr-welcome-wrap-key-v1.md#negotiation-and-presence),
+[Nostr transport](./transports/nostr.md#welcome-delivery),
+[device groups](./features/device-group.md#receiving-a-sibling-welcome),
+[account sync](./features/account-sync.md#history-deliveries),
+[ratchet tree reference](./features/ratchet-tree-reference.md#interaction-with-other-flows),
+[implementation model](./implementation-model.md#sibling-chat-recovery-policy), and
+[T5](./security-considerations.md#t5-malicious-members-administrators-and-same-account-devices) /
+[SC-057](./security-considerations.md#sc-057).
+
+Do:
+
+- Allocate device-group-only Marmot app-payload kind `479` (`Sibling chat recovery`) for the minimal four-message
+  handshake (`probe`, `offer`, `grant`, `recovery_welcome`), keeping `kind 461` sibling Welcomes strictly unable to
+  replace a retained copy.
+- Sign `SiblingRecoveryGrantTBS` (Marmot binary profile with QUIC varint prefixes, binding `group_id`, `request_id`,
+  `expires_at`, `coordinator_slot`, `old_device_key_hash`, `coordinator_key_hash`, and fresh `key_package` TLS bytes)
+  with the requester's existing signing key. Require fresh init and leaf encryption keys but allow the exact new
+  leaf alone to retain the signer. Preserve shared signers on discard. Keep the original probe baseline through
+  restart and check it before automatic grant and installation, except for the expected replacement itself.
+  Require consent before authorizing an uncertain usable-copy repair or superseding a grant that retained the signer.
+- Resolve the exact active leaf by signing key in current settled state. Retain the original probe and offer until
+  probe expiry. Before staging, recheck authority, roster, departure and decline holds, convergence and corroboration.
+  Refuse missing context or a corroborated usable-copy offer that lost corroboration. Verify deliverability before
+  publishing one atomic `Remove+Add` preserving the coordinator's signing key. Suspend delivery
+  while retaining `recovery_welcome` and any uploaded blob if the Commit is merely deferred (stopping and deleting only
+  on terminal invalidation), durably resend `recovery_welcome` (with optional `0xf2e1` external ratchet-tree reference),
+  and exempt recovery Adds from mandatory full-history `kind 473` transfer (permitting one best-effort scoped delta
+  only when "bring chat history" is enabled with a usable history key and `group_id` is `1..256` bytes, with no retry
+  obligation).
+- Retain the active grant (including whether it was user-confirmed, whether it was cancelled, and the chosen offer's
+  `corroborated_by_other_account` value) and its private keys across restarts, cancellation without discarding the chat
+  copy (which withdraws earlier confirmation and requires fresh confirmation on arrival), and Commit-first arrival of
+  a covered removal. Retain only public pairs from superseded grants that kept the same signer to recognize late
+  removals. Only the active Welcome can install, with fresh consent after such a removal. Discard the grant on
+  unrelated removal. Require fresh explicit
+  confirmation on every path if `corroborated_by_other_account` drops from `true` in the offer to `false` in
+  `recovery_welcome`, discard withdrawn unconsumed held `recovery_welcome` carriers without losing the active grant, verify `coordinator_key_hash`,
+  `key_package_ref`, and complete old-leaf absence in the resulting tree before installing, preserve local history and
+  admission/departure metadata, leave post-grant `Disbanding`/`Leaving` gates unchanged if no matching removing Commit
+  was applied while preserving them across Commit-first removal, restart, `grant.expires_at`, and installation
+  (suppressing post-join self-update while a gate remains active, and ending `Leaving` or failing `Disbanding` only if
+  the grant is discarded or reaches `Lifetime.not_after` / `ratchet_tree.available_until` without installation after
+  that matching removal), and keep local stall/consent heuristics in `implementation-model.md`.
+
 ## 2026-12-15: Group- and member-salted push token fingerprints
 
 Pull request: [marmot#569](https://github.com/marmot-protocol/marmot/pull/569). Changes

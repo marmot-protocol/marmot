@@ -55,12 +55,13 @@ The active transport binding owns the Welcome delivery envelope, recipient addre
 for a Welcome that consumes a published KeyPackage or an unpublished in-group `ReInit` KeyPackage offer
 ([../features/group-reinit.md](../features/group-reinit.md)). A private sibling KeyPackage handed over inside a device
 group has no transport envelope, so its feature owns its delivery: the device group's sibling Welcome
-([../features/device-group.md](../features/device-group.md), "Sibling Welcomes"). Protocol core requires that the
+([../features/device-group.md](../features/device-group.md), "Sibling Welcomes") or, for an authorized leaf
+replacement, a sibling recovery Welcome ([../features/sibling-recovery.md](../features/sibling-recovery.md)). Protocol core requires that the
 receiver can recover the serialized MLSMessage whose wire format is `mls_welcome`, can identify which local
 KeyPackage was consumed, and can recover the delivery's ratchet tree reference when it carries one.
 
 Each delivery names exactly one consumed KeyPackage: a published KeyPackage by the binding's reference to its
-publication, and an unpublished in-group `ReInit` offer or sibling Welcome by the KeyPackage's `KeyPackageRef`. An inviter whose Commit added several
+publication, and an unpublished in-group `ReInit` offer, sibling Welcome, or sibling recovery Welcome by the KeyPackage's `KeyPackageRef`. An inviter whose Commit added several
 KeyPackages, including several of one account's
 ([../foundation/key-packages.md](../foundation/key-packages.md), "Selection and lifecycle"), MUST make one delivery for
 each of them, so that every added device receives a delivery naming its own KeyPackage.
@@ -107,7 +108,8 @@ After unwrapping a Welcome, the receiver:
    equals the receiver's own account identity and the resulting state requires `marmot.group.account-devices.v1`
    ([../app-components/account-devices-v1.md](../app-components/account-devices-v1.md));
 9. checks whether the client already retains the resulting MLS group id; outside a separately verified repair or rejoin
-   path, it rejects a match without modifying the existing state or the referenced KeyPackage material.
+   path (such as [sibling chat recovery](../features/sibling-recovery.md)), it rejects a match without modifying the
+   existing state or the referenced KeyPackage material.
    For an external Welcome, a v3-capable receiver then applies the
    [v3 pin checks](../app-components/account-identity-proof-v3.md#pre-compromise-peer-pinning-outside-mls-validation)
    to the whole tree before proceeding to step 10;
@@ -142,11 +144,13 @@ group. The concrete recommended completion window is operational, not interop-vi
 [../implementation-model.md](../implementation-model.md) rather than here.
 
 The group-id check in step 9 makes this receiving flow a first join for a locally unknown MLS group id. If the resulting
-MLS group id matches a group copy the client already retains, the Welcome MUST NOT silently replace or merge into that
-group's canonical state. The receiver rejects it through this flow without rotating or deleting the referenced
-KeyPackage. Marmot v1 defines no in-place repair-by-Welcome procedure. To rejoin, the client first explicitly discards
-the retained active cryptographic state, then processes a fresh valid Welcome through this first-join flow. It MAY
-preserve local history and a removal tombstone outside the replaced active state.
+MLS group id matches a group copy the client already retains, an ordinary Welcome (including an ordinary sibling
+Welcome) MUST NOT silently replace or merge into that group's canonical state. The receiver rejects it through this flow
+without rotating or deleting the referenced KeyPackage. Outside a separately verified repair path — such as
+[sibling chat recovery](../features/sibling-recovery.md), which performs an atomic leaf replacement under an active
+self-signed grant — Marmot defines no in-place repair-by-Welcome procedure. To rejoin outside such a path, the client
+first explicitly discards the retained active cryptographic state, then processes a fresh valid Welcome through this
+first-join flow. It MAY preserve local history and a removal tombstone outside the replaced active state.
 
 ## Welcome-bootstrap trust
 
@@ -207,7 +211,8 @@ A receiver rejects the Welcome if:
 - a member leaf fails the account proof checks in step 5;
 - the Welcome author cannot be identified as a member leaf in the resulting group;
 - the resulting group state lacks required Marmot state;
-- the resulting MLS group id matches retained active cryptographic state;
+- the resulting MLS group id matches retained active cryptographic state outside a separately verified repair path
+  ("Receiving flow", step 9);
 - for a `ReInit` Welcome (`usage = reinit`), `(old_group_id, old_group_epoch)`, target group parameters/extensions,
   `ReInitInfo.primary_creator`, `GroupInfo.signer != ReInitInfo.primary_creator_signature_key`, or 1-to-1
   `old_leaf_keys` / `ReInitLeafProofV1` continuity fail validation against retained `ReInitInfo`

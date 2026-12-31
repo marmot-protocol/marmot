@@ -320,11 +320,15 @@ not a wire malformation; the receiver skips it.
 For choosing the tree source ([../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md),
 "Choosing the tree source"), the binding's inline event-size threshold is 64 KiB (`65,536` bytes of serialized event —
 covering the complete gift-wrapped kind `1059` event for a `kind 442` or `kind 444` Welcome, or the kind `445` event
-carrying a kind `461` sibling Welcome in [../features/device-group.md](../features/device-group.md#sibling-welcomes))
+carrying a kind `461` sibling Welcome in [../features/device-group.md](../features/device-group.md#sibling-welcomes) or
+a kind `479` `recovery_welcome` in [../features/sibling-recovery.md](../features/sibling-recovery.md))
 or any smaller known event-size limit of a target relay. When evaluating this threshold for a Welcome targeting a `0x8014`
-KeyPackage, the sender MUST measure the complete serialized `kind 1059` event size carrying `kind 442`
-(`MarmotPqWelcomeV1`, including inner `padded_len` and double NIP-44 padding; see "[Wire size
-accounting](#wire-size-accounting)" below).
+KeyPackage (`kind 30443` or `kind 463`), the sender MUST measure the complete serialized `kind 1059` event size
+carrying `kind 442` (`MarmotPqWelcomeV1`, including inner `padded_len` and double NIP-44 padding; see "[Wire size
+accounting](#wire-size-accounting)" below). Private device-group KeyPackages (`kind 460` and `kind 479`
+`grant.key_package`) MUST NOT carry `0x8014` data
+([../app-components/nostr-welcome-wrap-key-v1.md](../app-components/nostr-welcome-wrap-key-v1.md#negotiation-and-presence)),
+so their Welcomes always evaluate the threshold against the serialized `kind 445` device-group event.
 
 An inner Welcome rumor (`kind 442` or `kind 444`) MUST NOT have a `sig` field. The `kind 13` seal and `kind 1059` gift
 wrap are signed by NIP-59. Receivers MUST verify the `kind 13` seal's NIP-01 `id` and `sig`, verify `kind == 13` with

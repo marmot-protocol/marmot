@@ -48,8 +48,8 @@ optional and self-declared by that member when creating or replacing its active 
 ## Lifecycle and production
 
 - **KeyPackages:** Producers MUST NOT include `0x8013` data in any `KeyPackage`'s embedded `LeafNode` — whether a
-  published `kind 30443` `KeyPackage`, a private sibling `KeyPackage` (`kind 460`), or an unpublished `ReInit`
-  `KeyPackage` offer (`kind 463`). Because `KeyPackage`s can be reused across groups or re-used as last-resort packages
+  published `kind 30443` `KeyPackage`, a private sibling `KeyPackage` (`kind 460`), a single-use sibling chat recovery
+  `KeyPackage` (`kind 479`), or an unpublished `ReInit` `KeyPackage` offer (`kind 463`). Because `KeyPackage`s can be reused across groups or re-used as last-resort packages
   after removal, omitting `0x8013` from `KeyPackage`s ensures a newly added leaf begins without any prior membership's
   `instance_id`.
 - **Founding creator:** A group creator (at Epoch 0, or `primary_creator` founding `G_new` at Epoch 1 of a `ReInit`
