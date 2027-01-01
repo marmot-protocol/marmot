@@ -6,17 +6,17 @@ Marmot upgrades the MLS ciphersuite of an existing non-device group (`C_old -> C
 `ReInit` combined with the derived `resumption` Pre-Shared Key (`usage = reinit`) and component `0x8010`
 (`marmot.group.reinit.v1`, [../app-components/group-reinit-v1.md](../app-components/group-reinit-v1.md)).
 
-Transport and feature delivery encodings for collecting non-creator `KeyPackage` offers inside `G_old` and delivering
-`G_new` `Welcome` messages live outside protocol core in
-[../features/group-reinit.md](../features/group-reinit.md).
+Wire encodings for collecting unpublished non-creator `KeyPackage` offers inside `G_old` and outer envelopes for
+delivering Epoch-1 `G_new` `Welcome` messages live outside protocol core in the active transport binding and
+offer-exchange specification (see [../foundation/registries.md](../foundation/registries.md) for registered message
+kinds).
 
 ## Non-device groups only
 
 Groups carrying component `0x800e` (`marmot.account.device-roster.v1`,
 [../app-components/device-roster-v1.md](../app-components/device-roster-v1.md)) MUST NOT use `ReInit`. Any `ReInit`
-proposal or Commit targeting a `0x800e` group MUST be rejected (`authorization_failed`). Device groups instead
-upgrade by founding a fresh replacement device group and re-linking devices via explicit local reset and fresh pairing
-([../features/sibling-welcomes.md#upgrading-a-chat-group-with-linked-siblings-reinit](../features/sibling-welcomes.md#upgrading-a-chat-group-with-linked-siblings-reinit)).
+proposal or Commit targeting a `0x800e` group MUST be rejected (`authorization_failed`). Whether and how a `0x800e`
+group can be replaced is owned by the feature that defines that group type rather than by `ReInit`.
 
 ## Allowed ciphersuite transitions
 
@@ -57,8 +57,8 @@ upgrade by founding a fresh replacement device group and re-linking devices via 
   - `old_group_epoch` equals `candidate_parent_epoch + 1` (the epoch at which this `ReInit` Commit commits); and
   - `primary_creator_signature_key` decodes cleanly as a valid public signature key under `C_new`.
 - **Per-leaf unpublished `KeyPackage` prerequisites:** Before committing `ReInit`, `primary_creator` MUST hold for EVERY
-  non-creator surviving leaf `i` of `G_old` an unpublished single-use non-last-resort `C_new` `KeyPackage` received
-  inside `G_old` under [../features/group-reinit.md](../features/group-reinit.md), bound via `LeafNode[0x8010]`
+  non-creator surviving leaf `i` of `G_old` an unpublished single-use non-last-resort `C_new` `KeyPackage` offered
+  inside `G_old` through the authenticated in-group offer-exchange channel, bound via `LeafNode[0x8010]`
   (`ReInitLeafProofV1`) to `(old_group_id, i, current_pk_old[i], kp.leaf_node.signature_key)` and leaf `i`'s current
   `(leaf_index, incarnation_start_epoch)` incarnation in `G_old` (when joining `G_old` via `Welcome` at epoch
   `E_join`, clients initialize `incarnation_start_epoch = E_join` for every already-occupied leaf slot, protecting
@@ -128,8 +128,8 @@ When all staged offers remain valid:
    active `G_new` leaf state), record `old_group_id -> new_group_id` lineage, persist independent per-leaf `Welcome`
    delivery obligations ([durability.md](./durability.md)), clear creator staging secrets and unused offers for `G_old`,
    and **atomically erase `ReInitInfo.resumption_psk_secret`**.
-3. Deliver each non-creator leaf's Epoch-1 `G_new` `Welcome` over the unpublished single-use `KeyPackageRef` channel
-   defined in [../features/group-reinit.md](../features/group-reinit.md).
+3. Deliver each non-creator leaf's Epoch-1 `G_new` `Welcome` via the active transport binding's unpublished single-use
+   `KeyPackageRef` delivery channel ([joining.md](./joining.md#delivery)).
 
 ## Receiver validation of ReInit Welcomes
 
@@ -219,8 +219,13 @@ or delete unused `G_old` `ReInit` offers:
      non-`ReInit` `Welcome` at any epoch `>= 1` whose `GroupContext.group_id == ReInitInfo.new_group_id` OR (when `0x8010`
      is present) whose `GroupContext[0x8010].old_group_id == G_old.group_id` as **`ReInitPredecessorMismatch`**
      (`authorization_failed`), leaving the consumed `KeyPackage`, `ReInitInfo.resumption_psk_secret`, and unused `G_old`
-     offers intact. (Trusted intra-device-group own-account Epoch `>= 2` hand-offs follow
-     [../features/sibling-welcomes.md#receiving-a-sibling-welcome](../features/sibling-welcomes.md#receiving-a-sibling-welcome).)
+     offers intact. An optional feature that defines a separately authenticated own-account Epoch `>= 2` hand-off
+     channel MAY allow such a hand-off to install `G_new` only after verifying `group_id`, `version`, `cipher_suite`,
+     and `GroupContext[0x8010]` against `ReInitInfo`; any mismatch MUST reject as **`ReInitPredecessorMismatch`**
+     (`authorization_failed`), leaving the consumed `KeyPackage`, `ReInitInfo.resumption_psk_secret`, and unused `G_old`
+     offers intact. Upon acceptance, installing `G_new`, recording lineage, erasing `resumption_psk_secret`, and
+     deleting unused `G_old` offers occur as one observer-atomic transition
+     ([durability.md](./durability.md#observer-atomic-transitions)).
 3. **Ordinary join (`Stable`, `Unrecoverable`, post-abandonment/dismissed, or unknown `G_old`):**
    - When `G_old` is settled `Stable` (with no unsettled `ReInit` candidate), `Unrecoverable`, unknown locally, or
      `Reinitialized` after `resumption_psk_secret` & unused offers were already erased (by Epoch-1 join,
@@ -255,7 +260,7 @@ where `offer_not_after` is:
   per-leaf prerequisites in [Pre-ReInit preparation and Commit
   invariants](#pre-reinit-preparation-and-commit-invariants) other than the lifetime floor).
 
-A member that refreshed its offer can hold several such offers ([../features/group-reinit.md](../features/group-reinit.md))
+A member that refreshed its offer can hold several such unpublished offers
 and cannot tell which one `primary_creator` staged until its `Welcome` arrives, so an earlier offer's expiry does not end
 the member's wait while a later selectable offer is unexpired. When the applicable set is empty (a creator with no
 staged offers, or a member holding no selectable offer), `offer_not_after` is unset and `abandonment_deadline` is

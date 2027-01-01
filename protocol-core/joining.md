@@ -37,9 +37,10 @@ deliveries defined in [publish-lifecycle.md](./publish-lifecycle.md).
 Every Welcome delivery gives the joiner the group's ratchet tree from exactly one source:
 
 - **inline**: the GroupInfo encrypted in the Welcome includes the `ratchet_tree` extension, and the delivery carries no
-  ratchet tree reference; or
-- **by reference**: the GroupInfo omits the `ratchet_tree` extension, and the delivery carries exactly one ratchet
-  tree reference ([../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md)).
+  out-of-band ratchet tree reference; or
+- **by reference**: the GroupInfo omits the `ratchet_tree` extension, and the delivery carries exactly one
+  out-of-band ratchet tree reference conforming to the registered `marmot.feature.ratchet_tree_reference.v1` (`0xf2e1`)
+  capability ([../foundation/registries.md](../foundation/registries.md#marmot-custom-mls-extension-types)).
 
 The inviter MUST use the inline source unless every KeyPackage the Commit adds advertises
 `marmot.feature.ratchet_tree_reference.v1`. Marmot defines no other out-of-band tree distribution. A joiner MUST
@@ -53,15 +54,15 @@ GroupContext `tree_hash`.
 
 The active transport binding owns the Welcome delivery envelope, recipient addressing, and transport-specific metadata
 for a Welcome that consumes a published KeyPackage or an unpublished in-group `ReInit` KeyPackage offer
-([../features/group-reinit.md](../features/group-reinit.md)). A private sibling KeyPackage handed over inside a device
-group has no transport envelope, so its feature owns its delivery: the device group's sibling Welcome
-([../features/sibling-welcomes.md](../features/sibling-welcomes.md), "Sibling Welcomes") or, for an authorized leaf
-replacement, a sibling recovery Welcome ([../features/sibling-recovery.md](../features/sibling-recovery.md)). Protocol core requires that the
-receiver can recover the serialized MLSMessage whose wire format is `mls_welcome`, can identify which local
+([reinit.md](./reinit.md)). For any other private or pre-committed KeyPackage whose owning optional feature defines its
+own Welcome delivery mechanism outside the transport's Welcome envelope (for example, within an encrypted group or for
+an authorized leaf replacement), that feature owns the delivery carrier. Across both paths, protocol core requires that
+the receiver can recover the serialized MLSMessage whose wire format is `mls_welcome`, can identify which local
 KeyPackage was consumed, and can recover the delivery's ratchet tree reference when it carries one.
 
-Each delivery names exactly one consumed KeyPackage: a published KeyPackage by the binding's reference to its
-publication, and an unpublished in-group `ReInit` offer, sibling Welcome, or sibling recovery Welcome by the KeyPackage's `KeyPackageRef`. An inviter whose Commit added several
+Each delivery names exactly one consumed KeyPackage: a published KeyPackage by the active transport binding's reference
+to its publication, and an unpublished KeyPackage (including a `ReInit` offer or a feature-delivered private
+KeyPackage) by the KeyPackage's `KeyPackageRef`. An inviter whose Commit added several
 KeyPackages, including several of one account's
 ([../foundation/key-packages.md](../foundation/key-packages.md), "Selection and lifecycle"), MUST make one delivery for
 each of them, so that every added device receives a delivery naming its own KeyPackage.
@@ -88,8 +89,8 @@ After unwrapping a Welcome, the receiver:
 2. verifies that the referenced KeyPackage belongs to this account/device;
 3. decodes the transport-carried content as an MLSMessage with `mls_welcome` wire format;
 4. processes the MLS Welcome, taking the group's ratchet tree from its one source ("Ratchet tree source" above): the
-   GroupInfo `ratchet_tree` extension, or the tree obtained and checked under the reference's fetch rules
-   ([../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md), "Fetching and verification"); for a
+   GroupInfo `ratchet_tree` extension, or the tree fetched and verified under the
+   `marmot.feature.ratchet_tree_reference.v1` specification; for a
    `ReInit` Welcome carrying a `resumption` `PreSharedKey` (`usage = reinit`), follows the tentative RFC 9420 §12.4.3.1
    order in [reinit.md](./reinit.md): decrypts `GroupSecrets` tentatively using the referenced `KeyPackage`'s `init_key`
    to read `(old_group_id, old_group_epoch)`, holds the Welcome `deferred` under the bounded rules in
@@ -107,9 +108,9 @@ After unwrapping a Welcome, the receiver:
    ([../app-components/admin-policy-v1.md](../app-components/admin-policy-v1.md)), or the author's account identity
    equals the receiver's own account identity and the resulting state requires `marmot.group.account-devices.v1`
    ([../app-components/account-devices-v1.md](../app-components/account-devices-v1.md));
-9. checks whether the client already retains the resulting MLS group id; outside a separately verified repair or rejoin
-   path (such as [sibling chat recovery](../features/sibling-recovery.md)), it rejects a match without modifying the
-   existing state or the referenced KeyPackage material.
+9. checks whether the client already retains the resulting MLS group id; outside a separately verified repair path
+   authorizing atomic leaf replacement under an active, locally authenticated authorization (below), it rejects a match
+   without modifying the existing state or the referenced KeyPackage material.
    For an external Welcome, a v3-capable receiver then applies the
    [v3 pin checks](../app-components/account-identity-proof-v3.md#pre-compromise-peer-pinning-outside-mls-validation)
    to the whole tree before proceeding to step 10;
@@ -119,10 +120,10 @@ After unwrapping a Welcome, the receiver:
 13. catches up on outstanding Commits as best it can;
 14. performs a self-update as soon as practical.
 
-Steps 4 through 9 are one tentative validation operation, which also runs any check a feature requires before a
-Welcome is joined, such as a new device's check of the Welcome's group and sender under a confirmed device link
-([../features/device-pairing.md](../features/device-pairing.md), "New device", step 5) or `ReInit` predecessor,
-membership, and non-`ReInit` successor-id guards ([reinit.md](./reinit.md)). The operation MUST NOT durably
+Steps 4 through 9 are one tentative validation operation, which also executes the `ReInit` predecessor, membership, and
+non-`ReInit` successor-id guards ([reinit.md](./reinit.md)) and any additional pre-join checks required by an active
+feature profile or pre-committed KeyPackage binding (for example, checking the expected group id, sender leaf signature
+key, setup profile, or active leaf-replacement authorization before accepting the Welcome). The operation MUST NOT durably
 create or replace group state, consume or rotate the referenced KeyPackage, delete its `init_key` material, or erase
 `resumption_psk_secret` unless every one of its checks succeeds. If the MLS Welcome-processing operation consumes KeyPackage material before exposing
 the resulting group id and state, the receiver MUST stage that mutation or provide equivalent rollback so rejection
@@ -132,8 +133,8 @@ KeyPackage rotation / `init_key` deletion, immediate erasure of `resumption_psk_
 retained `ReInit` offer private keys for `G_old` begin only at steps 10 through 12.
 
 Obtaining a referenced tree is part of that tentative operation. A tree that no locator serves is not a rejection: the
-receiver keeps the delivery, leaves its KeyPackage state unchanged, and retries under the reference's failure rules
-([../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md), "Failures"). A delivery's sender
+receiver keeps the delivery, leaves its KeyPackage state unchanged, and retries under the
+`marmot.feature.ratchet_tree_reference.v1` failure rules. A delivery's sender
 authenticates the reference it carries, not the Welcome inside it, so every failure of the reference depends on the
 delivery and rejects that delivery only ("Failure behavior").
 
@@ -144,13 +145,15 @@ group. The concrete recommended completion window is operational, not interop-vi
 [../implementation-model.md](../implementation-model.md) rather than here.
 
 The group-id check in step 9 makes this receiving flow a first join for a locally unknown MLS group id. If the resulting
-MLS group id matches a group copy the client already retains, an ordinary Welcome (including an ordinary sibling
-Welcome) MUST NOT silently replace or merge into that group's canonical state. The receiver rejects it through this flow
-without rotating or deleting the referenced KeyPackage. Outside a separately verified repair path — such as
-[sibling chat recovery](../features/sibling-recovery.md), which performs an atomic leaf replacement under an active
-self-signed grant — Marmot defines no in-place repair-by-Welcome procedure. To rejoin outside such a path, the client
-first explicitly discards the retained active cryptographic state, then processes a fresh valid Welcome through this
-first-join flow. It MAY preserve local history and a removal tombstone outside the replaced active state.
+MLS group id matches a group copy the client already retains, an ordinary Welcome (whether transport-delivered or
+feature-delivered) MUST NOT silently replace or merge into that group's canonical state. The receiver rejects it through
+this flow without rotating or deleting the referenced KeyPackage. An optional feature specification MAY define a
+verified repair path that authorizes atomic replacement of an existing local leaf in place, ONLY under an active,
+locally authenticated authorization (grant) bound to that group and KeyPackage, without weakening replay protection or
+terminal-removal invariants. Outside such a verified repair path, Marmot defines no in-place repair-by-Welcome
+procedure: to rejoin, the client first explicitly discards the retained active cryptographic state, then processes a
+fresh valid Welcome through this first-join flow. It MAY preserve local history and a removal tombstone outside the
+replaced active state.
 
 ## Welcome-bootstrap trust
 
@@ -205,9 +208,8 @@ A receiver rejects the Welcome if:
 - the referenced KeyPackage is not local to this account/device;
 - the delivery offers both ratchet tree sources or neither ("Ratchet tree source" above), or carries a reference with
   a Welcome of more than one `EncryptedGroupSecrets` entry;
-- bytes that match a ratchet tree reference's hash fail its decryption, padding or decoding checks, or MLS does not
-  accept the tree they carry ([../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md),
-  "Failures");
+- bytes that match an out-of-band ratchet tree reference's hash fail its decryption, padding, or decoding checks under
+  `marmot.feature.ratchet_tree_reference.v1`, or MLS does not accept the tree they carry;
 - a member leaf fails the account proof checks in step 5;
 - the Welcome author cannot be identified as a member leaf in the resulting group;
 - the resulting group state lacks required Marmot state;

@@ -24,6 +24,11 @@ convergence, retained history, and restart behavior. It says *when* MLS-valid by
   choose the canonical branch (see [`README.md`](README.md), "Core rule").
 - NO local implementation names: no module, queue, database, or API names. Those belong in
   [`../implementation-model.md`](../implementation-model.md).
+- Keep `protocol-core/` feature-agnostic and implementable for Core Marmot without reading `features/`. Optional
+  features plug into generic protocol-core hooks (such as feature-defined setup profiles, out-of-band ratchet tree
+  references, feature-owned private-KeyPackage Welcome carriers, tentative pre-join validation checks, authorized
+  leaf-replacement repair paths, and separately authenticated successor hand-offs) rather than adding feature-named
+  carve-outs or `../features/` dependencies here. Each feature surface should point inward to the core hook it uses.
 - Describe every state change completely: name the prior state, input bytes, validation, authorization, the
   deterministic update, output bytes, and the rejection result (see [`../principles.md`](../principles.md), "Describe
   state changes completely").
@@ -37,6 +42,7 @@ convergence, retained history, and restart behavior. It says *when* MLS-valid by
   [`README.md`](README.md) in the same change.
 - Run the leak grep from [`../AGENTS.md`](../AGENTS.md) ("Verification") scoped to this directory; confirm no
   transport address shapes or darkmatter code names leaked in.
+- Confirm `git grep -n "features/" protocol-core/` introduces no feature-named carve-outs in normative core rules.
 - Confirm any disposition or outcome name you introduce maps to a category in
   [`../foundation/errors.md`](../foundation/errors.md).
 

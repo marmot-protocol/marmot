@@ -41,7 +41,7 @@ protocol without changing its result:
   `0x8010.primary_creator_signature_key`, `old_leaf_keys`, `accepted_reinit_welcomes` digests, and lineage), durable
   `(leaf_index, incarnation_start_epoch)` slot bounds for `G_old` (initialized to `E_join` on Welcome join),
   `primary_creator`'s staged `C_new` leaf signature and HPKE encryption keypair alongside canonically delivered in-group
-  `ReInit` `KeyPackage` offers ([../features/group-reinit.md](../features/group-reinit.md)), staged `G_new` Epoch-1
+  `ReInit` `KeyPackage` offers, staged `G_new` Epoch-1
   state and pending `Welcome` publish obligations, and any deferred Epoch-1 or Epoch `>= 2` `Welcome`s awaiting
   predecessor `G_old` settlement ([reinit.md](./reinit.md)); and
 - application-visible delivery, state-notification, withdrawal, and invalidation effects that have not yet been made
@@ -137,8 +137,9 @@ The following multi-part changes MUST be atomic from the protocol observer's per
   `old_group_id -> new_group_id` lineage, persists independent pending `Welcome` delivery obligations, clears unused
   `G_old` offers, and erases `resumption_psk_secret`;
   and
-- installing `G_new` on a joining recipient via an authenticated Epoch-1 `ReInit` `Welcome` (or a trusted own-account
-  sibling hand-off matching active `ReInitInfo`) atomically commits `G_new` canonical state (transferring the consumed
+- installing `G_new` on a joining recipient via an authenticated Epoch-1 `ReInit` `Welcome` (or a feature-defined
+  separately authenticated own-account hand-off matching active `ReInitInfo`, per
+  [reinit.md](./reinit.md#non-reinit-welcomes-and-successor-id-guards)) atomically commits `G_new` canonical state (transferring the consumed
   `KeyPackage`'s `LeafNode` private keys into active `G_new` leaf state), records `(new_group_id, welcome_digest)` in
   `accepted_reinit_welcomes`, deletes the consumed `init_key` and staging entry (or rotates per
   [joining.md](./joining.md)), deletes all unused retained `ReInit` offer private keys (`init_key` and leaf keys) for
