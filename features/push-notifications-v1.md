@@ -8,9 +8,10 @@ Security context: [protocol threat model](../security-considerations.md#t10-noti
 This document freezes the legacy `marmot-push-v1` wire format, classical `secp256k1` token encryption, local-only kind
 `451` owner proofs, 4-tuple record key, and `1,084`-byte trigger chunk rules. Shared push behavior, notification server
 discovery/relay rules, the 1,024-byte `TokenPlaintext` layout, per-`(group_id, member_id)` token fingerprints, record
-ordering/tombstone/race semantics, token distribution (snapshot, announce, repair, timing, mixed versions), trigger
+ordering/tombstone/race semantics, token distribution (snapshot, announce, repair, mixed versions), trigger
 replay/retention/padding hygiene, advisory validation boundaries, and v1/v2 coexistence and anti-downgrade rules are
-owned by [push-notifications.md](./push-notifications.md).
+owned by [push-notifications.md](./push-notifications.md); local timing guidance lives in
+[../implementation-model.md#push-token-distribution](../implementation-model.md#push-token-distribution).
 
 ## Surfaces
 
@@ -401,8 +402,9 @@ rules live in [push-notifications.md](./push-notifications.md#record-state).
 ## Token distribution and reinitialization
 
 Snapshot on add, announce, repair, event size (65,536-byte default budget; 32-entry array cap; 4,096-element `have`
-cap), timing values, and mixed-version client behavior follow
-[push-notifications.md](./push-notifications.md#token-distribution) within the `marmot-push-v1` namespace.
+cap), and mixed-version client behavior follow [push-notifications.md](./push-notifications.md#token-distribution)
+within the `marmot-push-v1` namespace; local timing guidance lives in
+[../implementation-model.md#push-token-distribution](../implementation-model.md#push-token-distribution).
 
 Across a `ReInit` upgrade from `G_old` to `G_new` ([../protocol-core/reinit.md](../protocol-core/reinit.md)),
 `marmot-push-v1` kind `451` bindings to `(old_group_id, old_leaf_index)` are invalidated. When `G_new` is not a strict
