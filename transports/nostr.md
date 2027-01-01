@@ -810,16 +810,23 @@ address, `30443:<author>:<d>`, where `<author>` is the lowercase hex account ide
 The `a` tag carries no relay hint. The `k` value is `30443`. A device deleting multiple slots sends one request per
 slot. Each request is published to the same write-capable relay set as the account's KeyPackages.
 
-When a device not in a device group retires user-selected lost slots under
+When a device not in a device group retires user-selected lost logical devices or standalone unpaired slots under
 [../foundation/key-packages.md#stopping-publication](../foundation/key-packages.md#stopping-publication), it emits one
-request in that exact `a`-tag form per selected slot (including a separate request for each observed paired derived
-secondary slot of a selected primary slot, and never for its own slots), setting each request's `created_at` to the
-`created_at` of the publication the user observed in that slot (it MUST NOT date the request later than that observed
-`created_at`). That bound ensures
-the request covers the observed publication without covering any strictly later publication in that slot that the user
-did not see (even one that reached another relay first). Receiver and wire rules are unchanged: an inviter still
-applies the `a`-tag coverage rules below, a publication in that slot with a strictly later `created_at` remains
-selectable, and an inviter that never saw the deletion request still selects the KeyPackage until its `Lifetime` ends.
+request in that exact `a`-tag form per affected slot — for a selected logical device, its primary slot `d_p` and each
+observed paired derived secondary slot `d_s`, or for a selected standalone unpaired slot, that slot alone (and never
+any of its own slots) — setting each request's `created_at` to the `created_at` of the publication the user observed in
+that slot (it MUST NOT date a request later than that observed `created_at`). Because the existing receiver rule below
+applies a deletion of `d_p` (at `T_p`) to every derived secondary slot `d_s = derive_suite_slot(d_p, cs)` of that
+logical device for events dated at or before `T_p`, deleting `d_p` covers unobserved derived secondary slots up to
+`T_p` as well as any unseen secondary publication dated at or before `T_p` (even if an observed secondary publication
+was earlier than `T_p`). User confirmation for retiring `d_p` therefore MUST cover that logical device's derived
+secondary slots up to `T_p` (and each observed paired `d_s` up to its own observed `T_s`); if the user does not
+confirm retiring those affected derived secondary slots, the device MUST NOT emit the `d_p` deletion. No publication in
+a standalone slot dated strictly after its observed `created_at`, no publication in `d_p` dated strictly after `T_p`,
+and no publication in a derived secondary slot dated strictly after `max(T_p, T_s)` (or `T_p` when `d_s` was
+unobserved) is covered, and no unrelated slot is ever covered. Receiver and wire rules are unchanged: an inviter still
+applies the `a`-tag coverage rules below, a later publication outside the covered range remains selectable, and an
+inviter that never saw the deletion request still selects the KeyPackage until its `Lifetime` ends.
 
 That shape binds senders. A receiver accepts deletion requests the way NIP-09 does, because relays delete events on the
 same terms whatever shape the request has. A deletion request applies directly to a slot `d` when it is a valid signed

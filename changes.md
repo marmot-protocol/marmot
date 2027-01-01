@@ -28,20 +28,25 @@ and [implementation model](./implementation-model.md#tier-3-single-device-recove
 Do:
 
 - Require explicit user confirmation bound to each exact candidate KeyPackage (`KeyPackageRef` and active transport
-  publication identifier — on Nostr, the verified `kind 30443` event `id`) before an active admin adds a newly
-  discovered KeyPackage of another existing member account to an existing group (`MUST NOT` add automatically or add an
-  unapproved candidate/subset), and encourage out-of-band confirmation (`SHOULD`). Combine with Removes of that
-  account's existing leaves only when each removal target is explicitly confirmed, and respect `max_leaves_per_account`
-  when `0x800d` is required (`MUST NOT` attempt an add-only Commit at the cap).
-- For confirmed leaf-scoped removal (by an active admin or by a restored device removing unattributable other leaves of
-  its own account after explicit user confirmation that every other installation in the group will be removed), bind
-  each target to its observed `(account identity, leaf signature public key, leaf index)` and reject stale targets if
-  that index is now blank or holds a different leaf (`MUST`); never treat an unattributable leaf as lost by default.
-- Permit a restored device outside a device group (`MAY`) to emit existing `kind 5` `a`-tag slot deletion requests for
-  other slots of its account explicitly selected as lost (never its own slots, `MUST NOT` delete automatically, and
-  `MUST NOT` use this exception when in a device group), setting each request's `created_at` to — and never later than
-  — the observed publication's `created_at` in that slot so later unseen publications remain selectable. Zero wire
-  formats, event kinds, or receiver checks change.
+  publication identifier — on Nostr, the verified `kind 30443` event `id`) before an active admin adds any newly
+  discovered KeyPackage of another existing member account to an existing group — whether fresh or selected under stale
+  fallback (`MUST NOT` add automatically or add an unapproved candidate/subset) — noting the full account standing
+  granted to the added leaf and the possibility that a candidate came from a rotated KeyPackage of a device already in
+  the group, and encourage out-of-band confirmation (`SHOULD`). Combine with Removes of that account's existing leaves
+  only when each removal target is explicitly confirmed, and respect `max_leaves_per_account` when `0x800d` is required
+  (`MUST NOT` attempt an add-only Commit at the cap).
+- For user-initiated confirmed leaf-scoped removal (by an active admin or by a restored device removing unattributable
+  other leaves of its own account after explicit user confirmation that every other installation in the group will be
+  removed), bind each target to its observed `(account identity, leaf signature public key, leaf index)` and reject
+  stale targets if that index is now blank or holds a different leaf (`MUST`); never treat an unattributable leaf as
+  lost by default. Automated positive-attribution cleanup and verified leaf-replacement repair paths keep their own
+  target-binding rules.
+- Permit a restored device outside a device group (`MAY`) to retire other logical devices (a primary slot together with
+  its derived secondary suite slots) or standalone unpaired slots of its account explicitly selected as lost using
+  existing `kind 5` `a`-tag slot deletion requests (never its own slots, `MUST NOT` retire automatically, and `MUST NOT`
+  use this exception when in a device group), with confirmation of a primary slot explicitly covering its derived
+  secondary slots up to the primary's observed `created_at` and each emitted request dated at — and never later than —
+  the observed publication's `created_at` in that slot. Zero wire formats, event kinds, or receiver checks change.
 
 ## 2027-01-01: Identity-separated relay sessions for Nostr group transport
 

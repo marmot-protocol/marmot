@@ -223,16 +223,25 @@ device group unlinked publishes nothing more and does not delete them: the devic
 device decides to sign out, before it deletes its slots. It ends when the sign-out finishes, after which the device is
 signed out, or when the device abandons it, after which it is neither signing out nor signed out.
 
-A device that is not in a device group MAY delete other primary or secondary slots of its own account that its user
-has explicitly selected as lost, using the active transport binding's slot-deletion mechanism (and never its own
-primary or derived secondary slots). It MUST NOT delete another slot automatically or without explicit per-slot user
-selection, and MUST date each slot's deletion request at — and MUST NOT date it later than — the publication timestamp
-the user observed in that slot, so the request cannot cover a strictly later unseen publication in that slot. A device
-that is in a device group MUST NOT use this exception and uses device-group removal instead
-([../features/device-group.md](../features/device-group.md), "The removed device's slot"). Because anyone holding the
-account signing key can already emit such deletion requests, this exception adds no new protocol capability; a
-still-running lost device can publish again into its slot until the user moves off the account key, and slot deletion
-does not remove that device's leaves from existing groups
+A device that is not in a device group MAY retire other logical devices (a primary slot `d_primary` together with its
+derived secondary suite slots) or standalone unpaired slots of its own account that its user has explicitly selected as
+lost, using the active transport binding's slot-deletion mechanism (and never its own primary or derived secondary
+slots). It MUST NOT retire another slot automatically or without explicit user selection per logical device or
+standalone slot, and choosing one logical device or standalone slot MUST NOT delete any other unrelated slot. Because
+deleting a primary slot `d_primary` also covers its derived secondary slots `derive_suite_slot(d_primary, cs)` up to
+the primary deletion's timestamp under the active transport binding, selecting a primary slot MUST confirm retiring
+that logical device as a unit (including its derived secondary slots, whether observed or not); if the user does not
+confirm retiring those affected derived secondary slots, the device MUST NOT delete `d_primary`. Each emitted slot
+deletion MUST be dated at — and MUST NOT be dated later than — the publication timestamp the user observed in that
+slot, so no publication in a standalone slot dated strictly after its observed timestamp, no publication in `d_primary`
+dated strictly after its observed timestamp, and no publication in a derived secondary slot dated strictly after the
+later of its own observed timestamp and `d_primary`'s observed timestamp is covered. A device that is in a device group
+MUST NOT use this exception and uses device-group removal for roster slots instead
+([../features/device-group.md](../features/device-group.md), "The removed device's slot"); any pre-existing lost slot
+never listed in that device group's roster cannot be retired via device-group removal and remains selectable until its
+`Lifetime` ends. Because anyone holding the account signing key can already emit such deletion requests, this exception
+adds no new protocol capability; a still-running lost device can publish again into its slot until the user moves off
+the account key, and slot deletion does not remove that device's leaves from existing groups
 ([../protocol-core/member-departure.md#confirmed-leaf-scoped-removal](../protocol-core/member-departure.md#confirmed-leaf-scoped-removal)).
 
 Deletion asks the transport to stop serving the KeyPackages. It does not revoke them: a copy that a transport keeps

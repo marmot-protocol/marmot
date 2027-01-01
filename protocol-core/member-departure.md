@@ -47,11 +47,14 @@ means removing all of its leaves:
 
 ### Confirmed leaf-scoped removal
 
-A sender that removes a specific lost or replaced leaf of a multi-device account — whether an active admin removing
-another account's leaf (alone or combined with an Add under
+A sender that performs a user-initiated leaf-scoped removal of a lost or replaced leaf of a multi-device account —
+whether an active admin removing another account's leaf (alone or combined with an Add under
 [joining.md#adding-a-new-device-of-an-existing-member](./joining.md#adding-a-new-device-of-an-existing-member)) or a
-member device removing another leaf of its own account — follows these sender-safety rules. Receivers still apply only
-ordinary authorization and MLS rules; no new receiver check is added.
+member device removing another leaf of its own account on an explicit user decision — follows these sender-safety
+rules. Automated leaf removals authorized by positive device attribution or by an active, locally authenticated
+leaf-replacement authorization under a verified repair path follow their own target-binding rules rather than the
+user-selected leaf-index binding below. Receivers still apply only ordinary authorization and MLS rules; no new
+receiver check is added.
 
 - **Exact leaf binding:** The user's explicit confirmation MUST identify the target leaf by its account identity, its
   leaf signature public key, and its leaf index in the epoch the user observed. Before staging or publishing the

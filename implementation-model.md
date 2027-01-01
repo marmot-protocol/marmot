@@ -339,8 +339,11 @@ timestamp contracts. The surrounding prompting scope, picker UX, and confirmatio
   in two-member direct chats (where both accounts are admins and a contact's single-device loss stalls the chat) while
   deferring automatic prompts in larger groups until user demand warrants them; the underlying Commit rules remain the
   same for every group. When presenting a newly discovered candidate KeyPackage, explain that publication under the
-  contact's account key does not prove which physical device generated it, encourage out-of-band confirmation with the
-  contact, and bind the confirmation action to the exact candidate(s) displayed.
+  contact's account key proves only key control rather than physical device identity (and that adding it grants the
+  account's full group standing, including admin authority if the account is an admin), warn that the candidate may
+  belong to a device already in the chat whose KeyPackage rotated (especially before offering a combined Remove),
+  encourage out-of-band confirmation with the contact, and bind the confirmation action to the exact candidate(s)
+  displayed.
 - **Leaf-picker and leaf-limit UX:** When offering to remove a replaced leaf alongside or after an Add, show whatever
   safe local context helps the user distinguish leaves (such as observed epoch/leaf metadata) without claiming
   cryptographic device attribution for opaque device tags. If the target account is already at `max_leaves_per_account`
@@ -348,11 +351,14 @@ timestamp contracts. The surrounding prompting scope, picker UX, and confirmatio
   report the limit cleanly. For a newly re-added device offering "remove my other devices from this chat", explain
   plainly that this removes every other installation of the account from that chat before executing.
 - **Restored-device slot-picker choreography:** When a restored device outside a device group lets its user retire lost
-  KeyPackage slots, list the account's other current slots (grouping paired derived secondary slots with their primary
-  slot where visible) with each slot's publication timestamp and clear copy explaining that the client cannot verify
-  which physical device created each slot. Never preselect any slot, never include the device's own slot(s) in the
-  picker, keep selection strictly per-slot (choosing one slot does not select others), and warn the user explicitly
-  when relay discovery was incomplete.
+  KeyPackage slots (ideally offered before linking a second device into a new device group, since pre-existing slots
+  outside the new roster cannot be retired via device-group removal), list the account's other current logical devices
+  (grouping each primary slot with its observed paired derived secondary slots as one selectable unit) and any
+  standalone unpaired secondary slots, showing each observed publication timestamp and clear copy explaining that the
+  client cannot verify which physical device created each entry and that retiring a primary slot also covers its
+  derived secondary slots up to the primary's observed timestamp. Never preselect any entry, never include the device's
+  own slot(s) in the picker, keep selection strictly per logical device or standalone slot (choosing one entry never
+  selects unrelated entries), and warn the user explicitly when relay discovery was incomplete.
 
 ## Diagnostics
 

@@ -697,10 +697,12 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   discovered KeyPackage of another existing member account requires explicit user confirmation bound to the exact
   candidate, and confirmed leaf-scoped removal requires binding the target to its observed account, leaf signature
   public key, and leaf index.
-- **Residual risk:** Other receivers cannot verify private device approval or admin-side user confirmation; founding
-  creation and peer-admin device re-adds accept that an account-authored KeyPackage publication does not authenticate
-  the physical device (anyone holding the account key can publish a valid candidate and, once added, read messages from
-  the adding epoch onward, though not earlier epochs). Removing one leaf does not remove every leaf of the account. A retained maximum-version decline is
+- **Residual risk:** Other receivers cannot verify private device approval or admin-side user confirmation. Like
+  founding creation, an account-authored KeyPackage publication proves only control of the account signing key rather
+  than physical device identity; in an existing group, a peer-admin re-add immediately grants the added leaf the
+  account's full standing (reading from the adding epoch onward — not earlier epochs — sending as that account,
+  exercising active-admin authority if the account is an admin, and committing same-account operations when `0x800d`
+  is required). Removing one leaf does not remove every leaf of the account. A retained maximum-version decline is
   permanent for its generation; removing the originating device does not undo it. Decline follows ordinary native
   departure rules and does not directly remove unrelated generations. Fabricated generations have no expiry or count
   limit and enlarge retained state and rebroadcast work, requiring at least one update per generation of the same chat;
@@ -711,7 +713,10 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   departure](protocol-core/member-departure.md#accounts-with-several-devices), [Invitation
   decisions](features/account-small-state.md#invitation-decisions).
 - **Verification status:** Unverified — candidate check: exercise sibling persistence, same-account shape
-  restrictions, cap boundaries, founding exceptions and loss of activation on another branch.
+  restrictions, cap boundaries (including add-only refusal at `max_leaves_per_account`), founding exceptions, loss of
+  activation on another branch, peer-admin re-add confirmation bound to exact candidate (`KeyPackageRef` / publication
+  id) with changed-publication refusal, stale/reused leaf-index rejection on confirmed Remove, and non-removal of
+  unattributable leaves without explicit confirmation.
 
 <a id="sc-014"></a>
 
@@ -1013,7 +1018,9 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   transport](transports/nostr.md#keypackage-publication), [Nostr slot
   deletion](transports/nostr.md#slot-deletion).
 - **Verification status:** Unverified — candidate check: replay older publications and deletions across
-  inconsistent relays; check candidate ranking and invite refusal without mutation of existing groups.
+  inconsistent relays; check candidate ranking, restored-device slot deletion at observed `created_at` versus
+  `created_at + 1`, primary-to-secondary inherited coverage (`derive_suite_slot`) with unrelated healthy slots kept
+  selectable, and invite refusal without mutation of existing groups.
 
 <a id="sc-028"></a>
 
