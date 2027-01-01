@@ -527,8 +527,8 @@ These pieces sit behind the scenes above. They are settled in direction; their e
 settings, status, current public KeyPackage, tag signature key and history key, plus the account's rejected slots, the
 key that seals device tags, and its backup details: the backup writer and the recovery key's public half
 ([account-sync.md](./account-sync.md)).
-Every member of the device group is the same account, and admin rights belong to the account, so any device can change
-the roster and no new permission rule is needed.
+Every member of the device group is the same account, and admin rights belong to the account, so any device can commit
+roster changes, subject to the component's key-binding, field-authorship, and rejected-slot rules.
 
 **Device group messages** are app event kinds for things only needed in the moment: heartbeats, gap-fill claims,
 private KeyPackage requests and hand-offs, and Welcomes for sibling adds. Invite decisions travel as small state

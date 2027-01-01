@@ -264,22 +264,51 @@ A receiver MUST compare MACs in constant time.
    that KeyPackage or cannot resolve its primary slot under
    [Before answering](./device-group.md#before-answering) does not answer. It sends Cancel `cannot_link`
    where the device group requires it, and MAY send it otherwise.
-3. It sends an Answer with a fresh key and its own primary slot id, subject to "Competing requests" and "Rate limit".
-4. A Reveal whose `answer_slot` differs from its primary slot means the new device took another answer. The device
-   ends the session without sending anything. On a Reveal naming its primary slot for a session it answered:
-   - if the commitment computed from the revealed key and the request does not equal the request's `commitment`, it
-     sends Cancel `mismatched_commitment` and ends the session;
-   - if the shared secret is invalid, it sends Cancel `unexpected_message` and ends the session;
-   - otherwise it derives the code and shows it.
-5. Its user decides once. If the codes match, the device sends its Confirm with the id of the group it will add the new
+3. Before sending an Answer (and before spending its rate-limit budget), the existing device SHOULD wait for its user
+   to explicitly choose to continue the link request on this device within the request's expiry window, leaving the
+   request available on other existing devices until one is accepted. Once ready to answer, it sends an Answer with a
+   fresh key and its own primary slot id, subject to "Competing requests" and "Rate limit".
+4. For a live session it holds, before it has accepted a valid Reveal naming its own Answer, when an existing device
+   receives an Answer, it checks `slot` (once it has accepted a valid Reveal naming its own Answer, it ignores later
+   Answers):
+   - if `slot` equals its own primary slot and `key` equals the Answer it sent for this session, it ignores its own
+     echoed Answer;
+   - if `slot` equals its own primary slot when it has not answered this session or with a `key` differing from the
+     Answer it sent, OR if `slot` is a rejected slot (in its trusted device group's roster or its locally retained
+     rejections), OR if this device is [caught up](./device-group.md#marking-and-removing-inactive-devices) with its
+     trusted device group and `slot` is not listed as a device `slot` in that roster, it SHOULD end the session, send
+     Cancel `unexpected_message` for that session, and warn its user locally that an unknown or unexpected device
+     answered the link request;
+   - otherwise — when `slot` is another device `slot` listed in its trusted device group's roster, or when this device
+     trusts no device group or is not caught up with the one it trusts, and `slot` is neither its own primary slot nor
+     rejected as above — it MUST NOT automatically send Cancel on that Answer alone (it ignores the Answer until a
+     Reveal arrives).
+5. On a Reveal for a live session it holds:
+   - if `answer_slot` equals its own primary slot and it answered this session:
+     - if the commitment computed from the revealed key and the request does not equal the request's `commitment`, it
+       sends Cancel `mismatched_commitment` and ends the session;
+     - if the shared secret is invalid, it sends Cancel `unexpected_message` and ends the session;
+     - otherwise it derives the code and shows it;
+   - if `answer_slot` equals its own primary slot when it has not answered this session, OR if `answer_slot` is a
+     rejected slot (in its trusted device group's roster or its locally retained rejections), OR if this device is
+     caught up with its trusted device group and `answer_slot` is not listed as a device `slot` in that roster, it
+     SHOULD end the session, send Cancel `unexpected_message` for that session, and warn its user locally that an
+     unknown or unexpected device answered the link request;
+   - otherwise — when `answer_slot` is another device `slot` listed in its trusted device group's roster, or when this
+     device trusts no device group or is not caught up with the one it trusts, and `answer_slot` is neither its own
+     primary slot nor rejected as above — it ends the session without sending Cancel, then or later. When its roster
+     lists `answer_slot` as a device, it MAY show a local notice naming that sibling; when it trusts no device group or
+     is not caught up and its roster does not list `answer_slot`, it SHOULD show a local notice that an unrecognized
+     device answered so the user can verify whether their own device actually shows the code.
+6. Its user decides once. If the codes match, the device sends its Confirm with the id of the group it will add the new
    device to and the signature key of its own leaf in it. Which group that is, the device group's rules decide
    ([device-group.md](./device-group.md), "Approving"). For a group it has not created yet, that is the key it will
    create the group with. It keeps that key on its leaf there through the Commit that adds the new device, so that key
    signs the Welcome's `GroupInfo`. If the codes differ, it sends Cancel `mismatched_code` and ends the session.
-6. It ignores a new device's Confirm that arrives before it has sent its own. When the new device's Confirm arrives
+7. It ignores a new device's Confirm that arrives before it has sent its own. When the new device's Confirm arrives
    after that, it checks the MAC over the request's `key_package_ref`. If the check fails, it sends Cancel
    `mismatched_confirm` and ends the session.
-7. When the new device's Confirm has been verified, the link is confirmed. The device MAY then add the KeyPackage with
+8. When the new device's Confirm has been verified, the link is confirmed. The device MAY then add the KeyPackage with
    exactly the confirmed `KeyPackageRef`, and no other, to the group its Confirm named, from the leaf whose signature
    key its Confirm named, so that leaf signs the Welcome's `GroupInfo`. It MUST NOT add it before then.
 
@@ -330,17 +359,21 @@ or a Request.
 ### Every session
 
 - A device makes one decision per session. It never shows a session's code again after a decision, a cancel or expiry.
-- A device ignores a message only its own role sends, a message for a step the session has passed, such as a second
-  Reveal or a replayed Request, and a message for a session it does not hold, other than a Cancel for the session of a
-  link it keeps. A Confirm whose `from` is the receiver's own role is one only its own role sends: its own Confirm,
-  returned by its inbox relays ([../transports/nostr.md](../transports/nostr.md), "Pairing delivery").
+- A device ignores a message only its own role sends (except an existing device inspecting another Answer for a live
+  session it holds under [Existing device](#existing-device)), a message for a step the session has passed, such as a
+  second Reveal or a replayed Request, and a message for a session it does not hold, other than a Cancel for the
+  session of a link it keeps. A Confirm whose `from` is the receiver's own role is one only its own role sends: its own
+  Confirm, returned by its inbox relays ([../transports/nostr.md](../transports/nostr.md), "Pairing delivery").
 - A Cancel ends the session at its receiver, whatever its reason, and the receiver sends nothing back. At a new device
   it also ends the session's confirmed link, even after a restart, unless the device has already joined through the
   link's Welcome; a Cancel after that join changes nothing. An existing device that has confirmed the link ignores it.
 - A device keeps its private key, the shared secret, the code and the MAC keys in memory only, for the life of the
   session, and erases them when it ends. It MUST NOT write any of them to persistent storage or logs. The confirmed link
   is not one of these secrets: a new device keeps it across restarts until the link ends
-  ([device-group.md](./device-group.md), "Joining").
+  ([device-group.md](./device-group.md), "Joining"). An existing device SHOULD likewise retain the `session` ids (and
+  optionally the public X25519 `key`s) of sessions it answered across restarts until their expiry window elapses, so
+  replayed copies of its own Answer or Reveal after a restart are ignored rather than misclassified as own-slot
+  spoofing.
 
 ## Security considerations
 
@@ -351,7 +384,28 @@ or a Request.
 - **Careless approval.** Nothing catches a user who confirms without comparing. Clients SHOULD make the comparison the
   main thing on screen, and MUST NOT ask the user to type the code or read it to anyone.
 - **A code on one screen only.** An attacker that answers first, posing as an existing device, gets a code onto the new
-  device's screen. The user's real devices then show none, because the Reveal names another slot.
+  device's screen while the user's real devices show none. An honest existing device holding the live session SHOULD
+  cancel the session (`unexpected_message`) and warn its user when it sees an Answer or Reveal spoofing its own slot,
+  naming a rejected slot, or — when it trusts a device group and is caught up — naming a slot not listed in its roster
+  ([Existing device](#existing-device)). Residual risk remains if:
+  - no honest device that trusts a device group is online and caught up with it when the Answer or Reveal arrives. A
+    device that trusts none (including before the account has a device group) cannot distinguish an attacker from
+    another legitimate unlinked device, and one that is behind cannot distinguish an attacker from a sibling linked
+    since, so neither auto-cancels for an unlisted slot or repeats the check later. Because waiting for explicit user
+    acceptance before sending an Answer gives an automated attacker a head start to answer first, an ungrouped or
+    behind device relies on the user noticing that no honest device shows the same code (aided by the local notice on
+    Reveal);
+  - the attacker copies an offline listed sibling's public primary slot id into its Answer (because `Answer.slot` is
+    unauthenticated, online siblings cannot distinguish that Answer from a legitimate sibling Answer and do not
+    auto-cancel; detection relies on the user noticing that the named sibling is not showing the code, or on the
+    spoofed sibling cancelling if it sees the session); or
+  - the attacker suppresses the Cancel before the user confirms without comparing.
+
+  (Note also that while a member of a trusted device group is online and caught up, an unlisted legitimate device —
+  including a device belonging to a separate split device group — answering a link request will be treated as unknown
+  and cancelled by the first group's members; unifying split device groups via
+  [explicit local reset](./device-group.md#explicit-local-reset) therefore requires other members of the abandoned
+  group to be reset or offline while the fresh link runs.)
 - **Competing requests** cost an attacker nothing to send. They block linking but never cause a link.
 - **A Welcome from another leaf.** Anyone holding the account key can read the group id in the existing device's
   Confirm and found a group under it, adding the new device's published KeyPackage. The new device refuses that
@@ -362,7 +416,9 @@ or a Request.
   is denial of service only: the added leaf is the new device's own KeyPackage, so the attacker adds no member of its
   own, and the user can remove the leaf.
 - **The rate limit** bounds how often an attacker can put a prompt in front of the user. It does not bound guesses,
-  because each session already allows only one.
+  because each session already allows only one. Waiting for explicit user acceptance before sending an Answer
+  ([Existing device](#existing-device)) also prevents unsolicited Requests from spending the Answer budget or putting
+  an unprompted code on screen.
 - **Metadata.** Relays see gift wraps addressed to the account, as for Welcomes. A burst of five or more within
   minutes suggests a pairing session. Relays also see each gift wrap's size: NIP-44 padding rounds it up, but the sizes
   may still reveal which kind of message each one carries.

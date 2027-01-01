@@ -13,6 +13,56 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2027-01-01: Enforce device-group single-Add shape, roster field authorship, `not_me` immutability, and pairing answer safeguards
+
+Fixes [marmot#519](https://github.com/marmot-protocol/marmot/issues/519) (folding in
+[marmot#474](https://github.com/marmot-protocol/marmot/issues/474)). Changes
+[device roster v1](./app-components/device-roster-v1.md#key-binding),
+[device group](./features/device-group.md),
+[device pairing](./features/device-pairing.md#existing-device),
+[history delivery](./features/history-delivery.md#history-keys),
+[implementation model](./implementation-model.md#device-group-lifecycle-policy), and
+[T5](./security-considerations.md#t5-malicious-members-administrators-and-same-account-devices) /
+[SC-013](./security-considerations.md#sc-013).
+
+Do:
+
+- Enforce the single inline Add shape at device-group receivers
+  ([app-components/device-roster-v1.md](./app-components/device-roster-v1.md#key-binding)): reject standalone `Add`
+  proposals and Commits carrying more than one `Add` proposal; require the single inline `Add` to pair inline with
+  exactly one new-slot `set_device` carrying `tag_signature_key` equal to the added leaf's signature key,
+  `announced_key_package` equal to `MakeKeyPackageRef(added_key_package)` under the group's ciphersuite, `status =
+  active`, `linked_by` equal to the committer's slot in the candidate parent's `devices`, and `history_key` absent.
+- Enforce deterministic, clockless per-field authorship and rejected-slot rules at receivers on standalone `0x800e`
+  proposals (against source epoch) and Commits (against candidate parent)
+  ([app-components/device-roster-v1.md](./app-components/device-roster-v1.md#field-authorship-and-rejected-slots)):
+  keep `tag_signature_key`, `linked_at`, and `linked_by` immutable on existing entries; forbid transitions into
+  reserved `moved(3)`; allow only slot `S`'s own leaf (matched by `tag_signature_key`) to change `client`, `platform`,
+  `announced_key_package`, `history_key`, or transition `status` (`inactive|moved -> active`,
+  `active|inactive|moved -> leaving`), while siblings may only change `label`, `settings`, `rename_id`, or `status`
+  from `active` to `inactive`; forbid `remove_rejected_slot` or `set_rejected_slot` on an existing `not_me` record,
+  forbid pairing `remove_rejected_slot` with `set_device` for the same slot, and require `set_rejected_slot(not_me)` to
+  target only an unlisted slot. All binary wire schemas and test vectors are unchanged; see
+  [device roster v1 migration](./app-components/device-roster-v1.md#migration) for historical draft Commit replay
+  boundaries.
+- In [features/history-delivery.md](./features/history-delivery.md#history-deliveries), require the target sibling's
+  current roster entry to still carry the same `tag_signature_key` it held when the adding (or recovery) Commit was
+  built before sealing owed `kind 473` history, preventing remove-and-readd slot takeover from collecting already-owed
+  history.
+- In [features/device-group.md](./features/device-group.md#joining), a linking device SHOULD name a KeyPackage it has
+  not already used to join any group (including a discarded copy after a failed link).
+- In [features/device-pairing.md](./features/device-pairing.md#existing-device), an existing device SHOULD wait for
+  explicit user acceptance before sending an Answer, and SHOULD end a live session, send Cancel `unexpected_message`,
+  and warn its user locally on an Answer or Reveal spoofing its own slot, naming a rejected slot (in the roster or
+  retained locally), or, when it is caught up with its trusted device group, naming a slot that roster does not list as
+  a device. A device that trusts no device group, or is not caught up with the one it trusts, MUST NOT auto-cancel
+  merely because another unrejected slot answered. A device that has accepted a valid Reveal naming its own Answer
+  ignores later Answers.
+- Treat newly linked device abuse mitigation (removal/edit attribution visibility and optional local `kind 473` history
+  delay) as local client policy in
+  [implementation-model.md](./implementation-model.md#device-group-lifecycle-policy) rather than adding clock-based
+  receiver probation.
+
 ## 2027-01-01: Anchor rollback horizon and retained history to monotone high-water tip epoch
 
 Pull request: [marmot#593](https://github.com/marmot-protocol/marmot/pull/593) (fixes

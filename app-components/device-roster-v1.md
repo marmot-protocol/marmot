@@ -113,10 +113,12 @@ Each device the account has linked has one `DeviceEntryV1`:
   or transition an entry to `moved(3)` in a `DeviceRosterUpdateV1`, and SHOULD NOT issue non-removal updates targeting
   a legacy `moved(3)` entry (authenticated `DeviceRosterV1` state serialized in GroupContext or a Welcome carries
   unchanged legacy entries as-is, and a device whose own live entry was set to `moved(3)` MAY commit it back to
-  `active` per [../features/device-group.md](../features/device-group.md#devices-the-roster-no-longer-lists)).
-  Receivers MUST still decode `moved(3)` canonically for wire backward compatibility and MUST treat any entry with
+  `active` per [../features/device-group.md](../features/device-group.md#devices-the-roster-no-longer-lists) or to
+  `leaving` when signing out through its siblings).
+  Receivers MUST still decode `moved(3)` canonically for wire backward compatibility, MUST treat any entry with
   status `moved(3)` as non-active and non-eligible (not active for sibling Welcomes, recovery, gap-fill claims,
-  heartbeats, inactivity marking, or sibling-assisted sign-out).
+  heartbeats, inactivity marking, or sibling-assisted sign-out), and enforce the status-transition rules in
+  [Field authorship and rejected slots](#field-authorship-and-rejected-slots).
 - `announced_key_package` is the `KeyPackageRef` ([RFC 9420](https://www.rfc-editor.org/rfc/rfc9420), section 5.2) of
   the confirmed package when the device is added, then of the primary package it announces, if any.
   The creator starts with its last published primary package, if any. A `KeyPackageRefV1` holds the raw output of
@@ -132,7 +134,8 @@ Each device the account has linked has one `DeviceEntryV1`:
   ([../features/history-delivery.md](../features/history-delivery.md), "History keys"). It is a public key of the HPKE KEM of
   the device group's ciphersuite, as that KEM serializes it (`32` bytes for X25519 under ciphersuite `0x0001`; `1,216`
   bytes for `MLKEM768-X25519` under hybrid post-quantum suites; up to `8,192` bytes in `ReservedKeyV1<1..8192>`). It is
-  absent until the device sets it, and only the device itself sets it; receivers do not check who set it.
+  absent when a device is added and until the device sets it; receivers enforce that only the device itself may change
+  it ([Field authorship and rejected slots](#field-authorship-and-rejected-slots)).
 
 `RejectedSlotV1` records a slot whose sign-in the user rejected (`not_me`) or whose device was removed (`removed`).
 `rejected_at` is when the rejection was recorded, as the recording device wrote it; for a `removed` record, when the
@@ -255,10 +258,22 @@ adds a device to the device group binds the key to the leaf it adds, and no late
 decided from the Commit and its candidate parent state alone, so every member reaches the same answer. A Commit, or a
 standalone proposal, that breaks one is invalid.
 
-- **Every added leaf has a new entry with its key.** A Commit that adds leaves to the device group carries, inline, one
-  `set_device` per added leaf, each for a slot the candidate parent's roster does not list as a device and carrying
-  that leaf's signature key as its `tag_signature_key`. A `set_device` for a slot the candidate parent's roster does not
-  list as a device is valid only as one of these.
+- **Single inline Add with a matching new entry.** A standalone `Add` proposal in a device group is invalid, and a
+  Commit in a device group MUST contain at most one `Add` proposal. A Commit that carries an inline `Add` proposal MUST
+  also carry, inline, an `AppDataUpdate` for `0x800e` containing exactly one `set_device` for a slot that the candidate
+  parent's `devices` does not list, and that new entry MUST have:
+  - `tag_signature_key` present and equal to the added KeyPackage's LeafNode signature key;
+  - `announced_key_package` present and equal to the added KeyPackage's `KeyPackageRef` (`MakeKeyPackageRef` under the
+    device group's ciphersuite);
+  - `status` equal to `active`;
+  - `linked_by` present and equal to the committer's slot in the candidate parent's `devices` (the unique entry whose
+    `tag_signature_key` equals the committer leaf's signature key; a committer whose leaf signature key matches no entry
+    in the candidate parent's `devices` cannot add a leaf);
+  - `history_key` absent.
+
+  A `set_device` for a slot the candidate parent's `devices` does not list is valid ONLY inline, in a Commit that
+  carries an inline `Add` proposal, and ONLY as that `Add`'s matching new-slot entry. A Commit with no `Add` proposal
+  MUST NOT contain a `set_device` for an unlisted slot, and a standalone `0x800e` proposal MUST NOT contain one.
 - **A key never changes.** A `set_device` for a slot S that the candidate parent's roster lists as a device carries the
   `tag_signature_key` S's entry has there.
 - **A keyed entry goes with its leaf.** A `remove_device` for S whose entry in the candidate parent's roster has a key K
@@ -271,6 +286,44 @@ standalone proposal, that breaks one is invalid.
 
 Under these rules a device's leaf in the device group signs with the key its entry has, from the Commit that adds that
 leaf until a Commit removes it.
+
+## Field authorship and rejected slots
+
+In addition to [Key binding](#key-binding), receivers enforce deterministic, clockless authorship and rejected-slot
+rules on every `0x800e` `AppDataUpdate` in a device group. Each rule is evaluated against the authenticated source
+epoch state for a standalone proposal and against the candidate parent state for a Commit (using the proposal's sender
+leaf — the committer for an inline update, or the referenced proposal's sender for a standalone proposal). A standalone
+proposal or Commit that violates any rule is invalid.
+
+A sender leaf **identifies slot `S`** in that parent or source state if and only if the roster's `devices` lists an
+entry for `S` whose `tag_signature_key` is present and equals that sender leaf's signature key. Because present
+`tag_signature_key` values are unique in `devices` ([Validation](#validation)), a leaf identifies at most one slot.
+
+For a `set_device` targeting a slot `S` already listed in the parent or source roster's `devices`:
+
+- **Immutable link metadata:** `tag_signature_key` ([Key binding](#key-binding)), `linked_at`, and `linked_by` MUST
+  equal the parent or source entry's values, regardless of author.
+- **Reserved `moved(3)` status:** `status` MUST NOT be `moved(3)` unless the parent or source entry's `status` is
+  already `moved(3)`.
+- **Self-authored update (proposal sender identifies `S`):** The update MAY change `client`, `platform`,
+  `announced_key_package`, `history_key`, `label`, `settings`, and `rename_id`, and MAY leave `status` unchanged or
+  change `status` from `inactive` or `moved` to `active`, or from `active`, `inactive`, or `moved` to `leaving`. Every
+  other `status` change (including setting `inactive`, setting `moved(3)`, or leaving `leaving`) is invalid.
+- **Sibling-authored update (proposal sender does not identify `S`):** The update MUST preserve `client`, `platform`,
+  `announced_key_package`, and `history_key` equal to the parent or source entry's values, and MUST either preserve
+  `status` unchanged or change `status` from `active` to `inactive`. Every other `status` change (including setting
+  `leaving`, clearing `inactive`, or changing `moved`) is invalid. It MAY change `label`, `settings`, and `rename_id`.
+
+For rejected-slot operations in a `DeviceRosterUpdateV1`:
+
+- **No atomic un-reject into a device:** A `DeviceRosterUpdateV1` MUST NOT contain both `remove_rejected_slot` and
+  `set_device` for the same slot `S`.
+- **`not_me` records are immutable and cannot be removed:** If the parent or source roster's `rejected_slots` contains
+  a `not_me` record for slot `S`, both `remove_rejected_slot` for `S` and `set_rejected_slot` for `S` are invalid.
+  (`remove_rejected_slot` is valid only for a `removed` record.)
+- **`not_me` targets only unlisted slots:** A `set_rejected_slot` with reason `not_me` for slot `S` is valid only when
+  `S` appears in neither `devices` nor `rejected_slots` in the parent or source roster, and the same update contains no
+  device operation for `S`.
 
 ## Requirement
 
@@ -301,7 +354,8 @@ This component keeps the default: only an active admin MAY propose or commit a r
 ([README.md](./README.md), "Default GroupContext Authorization"). In a device group every leaf belongs to the account
 that created it, and that account is the group's only admin
 ([../features/device-group.md](../features/device-group.md), "Creating the device group"), so every device of the
-account may edit any entry. No device outranks another.
+account is an active admin and no device outranks another, subject to the per-Commit and per-field rules in
+[Key binding](#key-binding) and [Field authorship and rejected slots](#field-authorship-and-rejected-slots).
 
 A user edit of a device's label or settings MUST be an inline roster update in a Commit made by the editing device;
 it MUST NOT be a standalone proposal ([../features/device-group.md](../features/device-group.md), "Labels, clients
@@ -316,11 +370,22 @@ invalid ([README.md](./README.md), "GroupContext Removal").
 
 ## Security considerations
 
-- Any device of the account can rewrite any entry, including another device's settings and status, and the
-  rejections. A stolen linked device can do the same until it is removed. The roster records decisions; it does not
-  protect them from a linked device. The exception is `tag_signature_key` ("Key binding"): it is fixed to the leaf the
-  device was added with, and no device can change or clear it, drop an entry while its leaf stays, or make a `removed`
-  record keep a key its slot's entry did not have.
+- Every device of the account is an active admin, so a stolen linked device can still add one leaf per Commit (with a
+  visible active roster entry), remove siblings, edit any device's `label` and `settings`, mark an `active` sibling
+  `inactive`, edit `AccountEntryV1`, write `not_me` records for unlisted slots, and write or remove `removed` records
+  until it is removed. Receivers enforce [Key binding](#key-binding) and
+  [Field authorship and rejected slots](#field-authorship-and-rejected-slots), so a stolen linked device cannot plant
+  hidden or multi-leaf Adds, change or clear `tag_signature_key`, `linked_at`, or `linked_by`, drop a keyed entry while
+  its leaf stays, make a `removed` record keep an unrelated key, set another device's `status` to `leaving` (or clear
+  `inactive`/`moved`), mutate another device's `client`, `platform`, `announced_key_package`, or `history_key`, remove
+  or overwrite a recorded `not_me` rejection, or pair `remove_rejected_slot` with `set_device` for the same slot.
+  Field authorship protects an entry only while it remains listed: a stolen linked device can still remove a sibling
+  (with or without a `removed` record, and later delete a `removed` record) and re-add that slot under a new leaf key
+  of its own (`tag_signature_key` then changes). Because `not_me` records are immutable and `rejected_slots` has no
+  count bound (and travels in every Welcome), bogus `not_me` entries written by a stolen device — or an accidental user
+  rejection — remain for the lifetime of the device group; a stolen device can also pre-empt an unlisted slot by
+  writing a keyless `removed` record (which blocks a later `not_me` for that slot) and later removing that `removed`
+  record.
 - The founding state's keys are taken as the creating device wrote them. "Key binding" protects every key from the
   devices that come after; it does not protect against a creating device that was already compromised when it made the
   group, which also chose `leaf_tag_key` and holds the account's keys.
@@ -422,10 +487,11 @@ every `<= 255`-byte encoding (including all `0x0001` roster entries and `Account
 identical. Mixed-revision interoperability with `> 255`-byte values against older `255`-byte draft decoders is not
 supported, per the draft revision rule above.
 
-"Key binding" was added under this draft id, and a device group made under an earlier revision does not work with it: a
-member replaying that group's earlier Commits would refuse them, since an earlier revision added a device with no key,
-let it set its own, and kept a key in a lone or carried `removed` record. This revision does not carry such a device
-group over; how its devices move to a new one is outside this specification.
+"Key binding" and "Field authorship and rejected slots" were added under this draft id. A device group whose history
+contains pre-key-binding Commits (adding a device with no key, setting its key later, or keeping a key in a lone or
+carried `removed` record) or earlier draft Commits that transitioned an entry to `moved(3)` (or otherwise violated the
+single-Add, field-authorship, or rejected-slot rules) will fail Commit replay under this revision. This revision does
+not carry such a device group over; how its devices move to a new one is outside this specification.
 
 `DeviceStatusV1.moved(3)` is reserved and deprecated after the experimental move flow was removed in favor of
 [explicit local reset](../features/device-group.md#explicit-local-reset) and fresh pairing. Enum values are not

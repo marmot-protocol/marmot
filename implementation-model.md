@@ -236,11 +236,23 @@ surrounding UX flows, notices, retry scheduling, and local bookkeeping are clien
   or rejected slot), do not offer Link and explain why (identifying which device needs an update when known). During
   confirmation, let the user name the new device and adjust initial settings (`"add to all my chats"` and
   `"bring chat history"` defaulting on; `"keep while inactive"` off). Once the roster lists a newly linked device,
-  other devices stop offering Link for that request and can show the labels of the new and approving devices.
+  other devices stop offering Link for that request and can show the labels of the new and approving devices. When the
+  app opens to approve a link, catch up with the device group before handling waiting pairing messages, so the
+  unlisted-slot check in [features/device-pairing.md](./features/device-pairing.md#existing-device) reads a current
+  roster.
 - **Removal, failed-link, and sign-out notices:** Tell the user when a failed-link undo removes a newly joined device,
   when a device is unlinked (persisted across restarts), when a `leaving` Commit fails to confirm within the ~30-second
   fallback window, when a chat cannot be left on sign-out (for example, last active admin), and when a gone device's
   leaf remains in a chat that does not require `0x800d` so an admin can remove it.
+- **Post-link visibility, removal attribution, and optional history delay:** Because receiver validation is clockless
+  and deterministic, no receiver-enforced probation period restricts a newly linked device from removing siblings.
+  Clients can mitigate abuse through local visibility and pacing: resolve the committing leaf of each removal Commit
+  (and, for roster edits, the authenticated proposal sender — the committer for inline updates or the referenced
+  proposal's sender for standalone updates) against the prior roster so remaining devices can display who removed whom
+  and when and an unlinked device can tell its user which device removed it and when, surface which approving device
+  linked each new device and when, and optionally hold owed `kind 473` chat history for a newly linked device for a
+  short local delay (for example, one hour after linking, bounded by the local owed-history forget window) so siblings
+  have a window to notice and remove an unintended link before history is sealed and transmitted.
 - **Slot-deletion retries and Devices-screen edits:** Retry failed transport slot deletions with local backoff until
   accepted. Render the Devices screen from canonical roster state; if an earlier label/settings edit's recovery Commit
   is still unresolved, defer new edits for that device and ask the user to retry once settled.

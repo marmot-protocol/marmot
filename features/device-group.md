@@ -112,8 +112,9 @@ roster update inline in the same Commit, making it `privileged` in branch select
 ([../protocol-core/convergence.md](../protocol-core/convergence.md), "Candidate branches").
 
 Publication choice and pairing evidence are sender checks, not Commit receiver rules. The joiner checks its own
-[confirmed link](#joining), and receivers enforce key binding
-([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md), "Key binding").
+[confirmed link](#joining), and receivers enforce
+[key binding and single-Add shape](../app-components/device-roster-v1.md#key-binding) together with
+[field authorship and rejected-slot rules](../app-components/device-roster-v1.md#field-authorship-and-rejected-slots).
 
 ## Trust
 
@@ -187,8 +188,10 @@ Add included) MUST:
 - be an admin Commit carrying an inline roster update (never a same-account Commit, which cannot carry a roster update);
 - write a new roster entry for a primary slot not yet listed in the roster, with status `active`, `linked_at`,
   `linked_by` = the approver's slot, `announced_key_package` = the confirmed `KeyPackageRef`, `tag_signature_key` = the
-  confirmed KeyPackage's LeafNode signature key, and a fresh 16-byte `rename_id`
-  ([Labels, clients and platforms](#labels-clients-and-platforms)).
+  confirmed KeyPackage's LeafNode signature key, `history_key` absent, and a fresh 16-byte `rename_id`
+  ([Labels, clients and platforms](#labels-clients-and-platforms)). Receivers deterministically enforce this single
+  inline Add and new-entry shape
+  ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md#key-binding)).
 
 Initial settings for the new entry SHOULD default to `"add to all my chats"` on, `"bring chat history"` on (both
 overridable by the user at confirmation), and `"keep while inactive"` off.
@@ -220,9 +223,10 @@ requiring `0x800e`) and the confirmed KeyPackage (MUST NOT join any other Welcom
 Welcome MUST consume neither.
 
 A new device MUST keep at most one pending link at a time and MUST start each pairing session with an untagged
-KeyPackage that no earlier link of its own confirmed. A device that already trusts a device group MUST NOT run a
-pairing session as a new device unless it first discards its local copy under
-[Explicit local reset](#explicit-local-reset).
+KeyPackage that no earlier link of its own confirmed; it SHOULD also name a KeyPackage it has not already used to join
+any group (including a discarded copy after a failed link), so an earlier Welcome cannot match the new link. A device
+that already trusts a device group MUST NOT run a pairing session as a new device unless it first discards its local
+copy under [Explicit local reset](#explicit-local-reset).
 
 The pending link ends — and the device MUST NOT accept a Welcome under it — once any of the following occurs:
 
@@ -263,7 +267,10 @@ deletes that slot's published KeyPackages. When switching to another device grou
 SHOULD finish retagging its chat leaves under the new device group (or wait for retagging before the user removes the
 old entry), keep its existing primary publication slot, and republish fresh KeyPackages into its primary and active
 derived secondary slots after any old-group slot deletion
-([../foundation/key-packages.md](../foundation/key-packages.md#a-publication-the-device-did-not-make)).
+([../foundation/key-packages.md](../foundation/key-packages.md#a-publication-the-device-did-not-make)). When unifying
+split device groups, other members of the abandoned group should be reset or offline while the fresh pairing runs,
+because an online caught-up member of the abandoned group treats the target group's answering slot as unknown and
+cancels the pairing session ([device-pairing.md](./device-pairing.md#existing-device)).
 
 ### A link that is not taken up
 
@@ -474,7 +481,8 @@ leave (for example, where its account is the last active admin) keep its leaf.
 
 ### Through its siblings
 
-A device MUST NOT set another device's entry to `leaving`.
+A device MUST NOT set another device's entry to `leaving`; receivers reject any update that violates this
+([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md#field-authorship-and-rejected-slots)).
 
 A device MAY sign out through its siblings only when it trusts a device group ([Trust](#trust)) AND the roster lists
 another device with status `active` or `inactive` (never reserved `moved`); otherwise it MUST use
@@ -564,7 +572,9 @@ A device entry's `label`, `client`, and `platform`
   [../transports/nostr.md](../transports/nostr.md), "KeyPackage publication") and `platform` (empty when absent)
   current, SHOULD bundle updates into its next KeyPackage announcement
   ([Slot announcements](./sign-in-detection.md#slot-announcements)) rather than separate Commits, and MUST NOT write
-  another device's `client` or `platform` or carry them in a user edit.
+  another device's `client` or `platform` or carry them in a user edit (receivers reject updates that mutate another
+  device's `client` or `platform` per
+  [../app-components/device-roster-v1.md](../app-components/device-roster-v1.md#field-authorship-and-rejected-slots)).
 - A device SHOULD build roster updates from the target parent state and SHOULD NOT send one while an earlier own Commit
   in the device group is unresolved.
 
@@ -700,14 +710,69 @@ says otherwise.
   via legacy `moved(3)` removal, write no `removed` record, delete no publication slots, retain exchanged private
   KeyPackages, and leave its chat leaves untouched. Also verify that a live device whose own entry was set to
   `moved(3)` can commit its own entry back to `active` with all other fields unchanged.
+- In an existing device group, verify receivers accept a valid single inline `Add` paired with an inline `0x800e`
+  `AppDataUpdate` carrying exactly one matching new-slot `set_device` (`tag_signature_key`, `announced_key_package`,
+  `status = active`, `linked_by = committer_slot`, `history_key` absent), and reject: a standalone `Add` proposal; a
+  Commit carrying two inline `Add` proposals (even with two new-slot `set_device` entries); a Commit carrying one
+  inline `Add` with two new-slot `set_device` entries; an inline `Add` whose `0x800e` `AppDataUpdate` is carried by
+  reference (standalone) rather than inline; an inline `set_device` for an unlisted slot in a Commit with no `Add`
+  proposal (and any standalone `set_device` for an unlisted slot); an inline `Add` whose new-slot `set_device` omits or
+  mismatches `tag_signature_key` or `announced_key_package`, sets `status != active`, sets `linked_by` to another slot
+  or omits it, sets `history_key`, or is committed by a leaf matching no entry in parent `devices`; a
+  sibling Commit or standalone `0x800e` proposal changing another device's `status` to `leaving` (or clearing
+  `inactive`/`moved`), or mutating another device's `client`, `platform`, `announced_key_package`, `history_key`,
+  `linked_at`, or `linked_by` (including when `S` itself commits sibling `T`'s standalone proposal targeting `S`'s
+  device-owned fields); a self-authored update changing `S`'s own `linked_at` or `linked_by`, setting `status` to
+  `inactive`, or moving out of `leaving`; any
+  update transitioning to `moved(3)`; `remove_rejected_slot` or `set_rejected_slot` targeting an existing `not_me`
+  record; `remove_rejected_slot` paired with `set_device` for the same slot; and `set_rejected_slot(not_me)` for a slot
+  already listed in `devices` or `rejected_slots`. Verify receivers still accept a sibling marking an `active` entry
+  `inactive`, a sibling editing `label`/`settings`/`rename_id`, a device updating its own
+  `client`/`platform`/`announced_key_package`/`history_key` or transitioning its own status `inactive|moved -> active`
+  or `active|inactive|moved -> leaving` (including when `S` sends a standalone `0x800e` proposal for its own
+  `history_key` or `leaving` transition and sibling `T` commits it), and a sibling removing a `removed` rejected slot
+  on its own.
+- With a sibling owing `kind 473` chat history to slot `S` (added under `tag_signature_key` `K1`), have a third sibling
+  remove `S` and re-add slot `S` under a different leaf key `K2` and set a new `history_key`. Verify the owing sibling
+  refuses to seal the pending history delivery to the re-added entry because its `tag_signature_key` (`K2`) does not
+  match `K1` ([history-delivery.md](./history-delivery.md#history-deliveries)).
+- Verify pairing answer handling across three devices:
+  - With existing devices A and B neither trusting a device group, C sends a Request and the user accepts on A (B does
+    not answer). Verify B does not send Cancel on A's Answer or C's Reveal and A+C completes. Repeat with A trusting a
+    device group and B an unlinked device without a trusted device group; verify B does not cancel A+C.
+  - With A trusting a device group and caught up, an unlisted or rejected slot answers C's Request (or C's Reveal names
+    that slot). Verify A ends the session, sends Cancel `unexpected_message`, and warns locally. Verify that once A has
+    accepted a valid Reveal naming A's own Answer, a late Answer from another slot is ignored and does not cancel A+C.
+  - With A trusting a device group it is not caught up with, deliver an Answer and then a Reveal naming a slot that is
+    neither in A's roster nor locally rejected, once where A has not answered and once where it has. Verify A sends no
+    Cancel on the Answer, ends the session on the Reveal, and sends no Cancel for it afterwards, neither on catching up
+    nor as `timeout`. Repeat with a slot named only by A's locally retained rejections; verify A ends the session on
+    the Answer, sends Cancel `unexpected_message`, and warns.
+  - With A trusting a device group listing offline sibling B, an attacker answers C's Request naming B's slot. Verify A
+    does not auto-cancel on the Answer or Reveal (and may show a local notice naming B), while B cancels and warns if B
+    sees that Answer or Reveal for a live session it did not answer.
+  - On any existing device A (grouped or ungrouped), deliver an Answer claiming A's own primary slot when A did not
+    answer or with a `key` differing from A's sent Answer, and separately a Reveal naming A's primary slot when A did not
+    answer. Verify A ends the session, sends Cancel `unexpected_message`, and warns locally; verify A ignores its own
+    echoed Answer with matching `(slot, key)`.
 
 ## Security considerations
 
 - **Account-wide admin power:** Every device in the device group belongs to the same account, which is the group's only
-  admin, so a stolen linked device can add or remove siblings and edit any roster entry other than `tag_signature_key`
-  ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md), "Key binding") until removed. It
-  cannot evade its own removal Commit, which matches its leaf by the entry's bound `tag_signature_key`. Setting an
-  entry to `leaving` gives a stolen device no additional power beyond direct removal.
+  admin, so a stolen linked device can still add one leaf per Commit (with a visible active roster entry), remove
+  siblings, edit labels/settings/`AccountEntryV1`, and mark an `active` sibling `inactive` until removed. Receivers
+  enforce [Key binding](../app-components/device-roster-v1.md#key-binding) and
+  [Field authorship and rejected slots](../app-components/device-roster-v1.md#field-authorship-and-rejected-slots),
+  so a stolen device cannot plant hidden or multi-leaf Adds, evade its own removal Commit (which matches its leaf by
+  the entry's bound `tag_signature_key`), trick honest siblings into removing a victim via a forged `leaving` status,
+  mutate a listed sibling's `client`, `platform`, `announced_key_package`, or `history_key`, or erase or overwrite a
+  recorded `not_me` rejection or atomically turn a rejected slot into a device entry. Field authorship protects an
+  entry only while it remains listed: a stolen device can still remove a sibling and re-add that slot under a new leaf
+  key (`tag_signature_key` changes; owed history deliveries bound to the prior `tag_signature_key` refuse to seal to
+  the replacement entry per [history-delivery.md](./history-delivery.md#history-deliveries)). Because Commit validation
+  is clockless and deterministic, no receiver-enforced probation period restricts a newly linked device from removing
+  siblings; local visibility (showing who removed whom and when) and optional local history delay live in
+  [../implementation-model.md](../implementation-model.md#device-group-lifecycle-policy).
 - **Limits of unlinking:** Unlinking is performed by the removed device itself
   ([On the removed device](#on-the-removed-device)). Because it may still hold the account's signing key or a remote
   signer session, siblings cannot stop what it publishes; they remove its leaves where `0x800d` permits and delete its
@@ -730,7 +795,8 @@ says otherwise.
   `0x800e` Welcomes remain refused without consuming either.
 - **Split device groups:** A device trusting no device group cannot see one another device already founded and creates a
   separate device group on approving a link. Unifying requires [Explicit local reset](#explicit-local-reset) and fresh
-  pairing; nothing merges device groups automatically.
+  pairing (with other members of the abandoned group reset or offline so an online caught-up member does not cancel
+  the pairing session as an unknown slot); nothing merges device groups automatically.
 - **Tag visibility:** Only the account's devices (including removed ones holding `leaf_tag_key`) can read device tags;
   other members see opaque per-KeyPackage bytes. Tag presence reveals linked-device usage, which published KeyPackage
   slots already expose.
