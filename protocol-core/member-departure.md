@@ -115,8 +115,8 @@ these rules for the new state.
 
 If canonical state instead makes the account the last active admin, the leave is blocked: no admin-policy update can
 remove the account, and its SelfRemove would be invalid. The client keeps the durable leave request and stays in
-`Leaving`. It MUST NOT present the group as joined again on its own and MUST NOT reverse any feature- or
-application-recorded invitation decision on its own. While canonical state makes
+`Leaving`. It MUST NOT present the group as joined again on its own and MUST NOT reverse any feature-defined invitation
+decision on its own. While canonical state makes
 the account the last active admin, the leave stays blocked and the client MUST NOT generate any new message in that
 group: no SelfRemove, admin-policy update, other proposal, Commit or application message. Transport-level retries of a
 SelfRemove it already generated for another source epoch MAY continue. The leave unblocks in only two ways. If

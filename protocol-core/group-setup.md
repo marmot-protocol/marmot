@@ -80,12 +80,13 @@ When creating a group, the creator chooses the group's MLS ciphersuite from the 
 [../foundation/registries.md](../foundation/registries.md#ciphersuites) according to Marmot's default preference order
 ([../foundation/mls-protocol.md](../foundation/mls-protocol.md#ciphersuite-profile)):
 
-- if a feature-defined group-setup profile pins the ciphersuite, required GroupContext components, or an exact
-  pre-confirmed KeyPackage, the creator MUST use those profile-pinned parameters and the fallback below does not apply;
-- for a one-member creation with no initial invitees that no feature-defined setup profile pins, the creator MUST select `0x0001`
-  while KeyPackages are published and exchanged only for `0x0001` (otherwise neither other accounts nor the account's
-  own devices could be added later);
-- for a founding creation with initial invitees that no feature-defined setup profile pins, the creator SHOULD select the
+- if a feature-defined group-setup profile pins the ciphersuite, the creator MUST use that suite, and the default
+  selection and fallback rules below do not apply;
+- for a one-member creation with no initial invitees whose ciphersuite is not pinned by a feature-defined setup
+  profile, the creator MUST select `0x0001` while KeyPackages are published and exchanged only for `0x0001` (otherwise
+  neither other accounts nor the account's own devices could be added later);
+- for a founding creation with initial invitees whose ciphersuite is not pinned by a feature-defined setup profile,
+  the creator SHOULD select the
   highest-preference registered ciphersuite that the creator supports and for which every intended initial invitee
   (including every selected device when an account has multiple devices) has a valid, compatible KeyPackage using that
   ciphersuite, falling back to `0x0001` when no higher-preference suite covers all of them. (Until multi-suite
@@ -93,8 +94,10 @@ When creating a group, the creator chooses the group's MLS ciphersuite from the 
   has valid compatible KeyPackages across all intended invitees, the creator MUST NOT mix ciphersuites; invitees lacking
   a compatible KeyPackage in the chosen suite are excluded or rejected per invite policy.
 
-Every KeyPackage in the founding Add Commit MUST use the group's selected ciphersuite. Adding a new member to an
-existing group always requires a valid, compatible KeyPackage using that group's ciphersuite.
+Independently of ciphersuite selection, if an active feature-defined group-setup profile requires specific GroupContext
+components or an exact pre-confirmed KeyPackage, the creator MUST satisfy those profile requirements. Every KeyPackage
+in the founding Add Commit MUST use the group's selected ciphersuite. Adding a new member to an existing group always
+requires a valid, compatible KeyPackage using that group's ciphersuite.
 
 If the selected transport requires signed group routing state, creation MUST include that transport's routing component.
 

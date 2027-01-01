@@ -53,12 +53,12 @@ GroupContext `tree_hash`.
 ## Delivery
 
 The active transport binding owns the Welcome delivery envelope, recipient addressing, and transport-specific metadata
-for a Welcome that consumes a published KeyPackage or a transport-delivered unpublished KeyPackage offer (such as a
-`ReInit` KeyPackage offer under [reinit.md](./reinit.md)). An optional feature that issues private or pre-committed
-KeyPackages outside the transport's publication channel (for example, within an encrypted group or for an authorized
-leaf replacement) owns the delivery carrier for Welcomes consuming those KeyPackages. Across both paths, protocol core
-requires that the receiver can recover the serialized MLSMessage whose wire format is `mls_welcome`, can identify which
-local KeyPackage was consumed, and can recover the delivery's ratchet tree reference when it carries one.
+for a Welcome that consumes a published KeyPackage or an unpublished in-group `ReInit` KeyPackage offer
+([reinit.md](./reinit.md)). For any other private or pre-committed KeyPackage whose owning optional feature defines its
+own Welcome delivery mechanism outside the transport's Welcome envelope (for example, within an encrypted group or for
+an authorized leaf replacement), that feature owns the delivery carrier. Across both paths, protocol core requires that
+the receiver can recover the serialized MLSMessage whose wire format is `mls_welcome`, can identify which local
+KeyPackage was consumed, and can recover the delivery's ratchet tree reference when it carries one.
 
 Each delivery names exactly one consumed KeyPackage: a published KeyPackage by the active transport binding's reference
 to its publication, and an unpublished KeyPackage (including a `ReInit` offer or a feature-delivered private

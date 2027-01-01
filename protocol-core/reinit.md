@@ -15,8 +15,8 @@ kinds).
 
 Groups carrying component `0x800e` (`marmot.account.device-roster.v1`,
 [../app-components/device-roster-v1.md](../app-components/device-roster-v1.md)) MUST NOT use `ReInit`. Any `ReInit`
-proposal or Commit targeting a `0x800e` group MUST be rejected (`authorization_failed`). Any upgrade or replacement
-procedure for a `0x800e` group is owned by the feature that defines that group type rather than by `ReInit`.
+proposal or Commit targeting a `0x800e` group MUST be rejected (`authorization_failed`). Whether and how a `0x800e`
+group can be replaced is owned by the feature that defines that group type rather than by `ReInit`.
 
 ## Allowed ciphersuite transitions
 
@@ -221,8 +221,11 @@ or delete unused `G_old` `ReInit` offers:
      (`authorization_failed`), leaving the consumed `KeyPackage`, `ReInitInfo.resumption_psk_secret`, and unused `G_old`
      offers intact. An optional feature that defines a separately authenticated own-account Epoch `>= 2` hand-off
      channel MAY allow such a hand-off to install `G_new` only after verifying `group_id`, `version`, `cipher_suite`,
-     and `GroupContext[0x8010]` against `ReInitInfo` and atomically erasing `resumption_psk_secret` and unused `G_old`
-     offers.
+     and `GroupContext[0x8010]` against `ReInitInfo`; any mismatch MUST reject as **`ReInitPredecessorMismatch`**
+     (`authorization_failed`), leaving the consumed `KeyPackage`, `ReInitInfo.resumption_psk_secret`, and unused `G_old`
+     offers intact. Upon acceptance, installing `G_new`, recording lineage, erasing `resumption_psk_secret`, and
+     deleting unused `G_old` offers occur as one observer-atomic transition
+     ([durability.md](./durability.md#observer-atomic-transitions)).
 3. **Ordinary join (`Stable`, `Unrecoverable`, post-abandonment/dismissed, or unknown `G_old`):**
    - When `G_old` is settled `Stable` (with no unsettled `ReInit` candidate), `Unrecoverable`, unknown locally, or
      `Reinitialized` after `resumption_psk_secret` & unused offers were already erased (by Epoch-1 join,
