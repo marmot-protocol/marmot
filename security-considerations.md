@@ -201,7 +201,9 @@ Compromise exposes what the attacker obtains, with different consequences for an
 one KeyPackage `init_key`. Reusable last-resort packages trade join availability for a wider exposure window: obtaining
 their private `init_key` before deletion exposes recorded Welcomes encrypted to that package and the join secrets
 inside them. The package's deletion bounds and replacement grace period limit this intended retention; a published
-deletion does not revoke a copy held elsewhere. An `init_key` alone does not imply indefinite access after the other
+deletion (including a restored device retiring a user-selected lost slot outside a device group) is cleanup rather than
+revocation, adds no new capability beyond the account signing key, does not prevent a still-running lost device from
+republishing into its slot, and does not remove leaves from existing groups. An `init_key` alone does not imply indefinite access after the other
 leaf state changes or is erased.
 
 Owners: [KeyPackage lifecycle](foundation/key-packages.md#selection-and-lifecycle),
@@ -691,19 +693,30 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 - **Affected property and assumptions:** G3 limits shape and account scope, but A3 is needed for sender-side
   approval; account authority is shared across its leaves.
 - **Mitigations:** Apply account-devices activation, support, leaf-cap and sender rules. Existing-group
-  same-account Adds require authenticated user-approved device material at the sender.
-- **Residual risk:** Other receivers cannot verify private device approval; founding creation has its stated
-  exception. Removing one leaf does not remove every leaf of the account. A retained maximum-version decline is
+  same-account Adds require authenticated user-approved device material at the sender; an active admin adding a newly
+  discovered KeyPackage of another existing member account requires explicit user confirmation bound to the exact
+  candidate, and confirmed leaf-scoped removal requires binding the target to its observed account, leaf signature
+  public key, and leaf index.
+- **Residual risk:** Other receivers cannot verify private device approval or admin-side user confirmation. Like
+  founding creation, an account-authored KeyPackage publication proves only control of the account signing key rather
+  than physical device identity; in an existing group, a peer-admin re-add immediately grants the added leaf the
+  account's full standing (reading from the adding epoch onward — not earlier epochs — sending as that account,
+  exercising active-admin authority if the account is an admin, and committing same-account operations when `0x800d`
+  is required). Removing one leaf does not remove every leaf of the account. A retained maximum-version decline is
   permanent for its generation; removing the originating device does not undo it. Decline follows ordinary native
   departure rules and does not directly remove unrelated generations. Fabricated generations have no expiry or count
   limit and enlarge retained state and rebroadcast work, requiring at least one update per generation of the same chat;
   those values also survive removal of their sender.
 - **Normative owners:** [Account devices](app-components/account-devices-v1.md#sender-rules), [Account
-  devices](app-components/account-devices-v1.md#security-considerations), [Member
+  devices](app-components/account-devices-v1.md#security-considerations), [Adding a new device of an existing
+  member](protocol-core/joining.md#adding-a-new-device-of-an-existing-member), [Member
   departure](protocol-core/member-departure.md#accounts-with-several-devices), [Invitation
   decisions](features/account-small-state.md#invitation-decisions).
 - **Verification status:** Unverified — candidate check: exercise sibling persistence, same-account shape
-  restrictions, cap boundaries, founding exceptions and loss of activation on another branch.
+  restrictions, cap boundaries (including add-only refusal at `max_leaves_per_account`), founding exceptions, loss of
+  activation on another branch, peer-admin re-add confirmation bound to exact candidate (`KeyPackageRef` / publication
+  id) with changed-publication refusal, stale/reused leaf-index rejection on confirmed Remove, and non-removal of
+  unattributable leaves without explicit confirmation.
 
 <a id="sc-014"></a>
 
@@ -996,13 +1009,18 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   discovery; A4–A5 do not guarantee complete relay acquisition.
 - **Mitigations:** Validate before ranking and apply the slot replacement, freshness, Lifetime and
   private-material grace rules. A deletion request is not cryptographic revocation.
-- **Residual risk:** A missed replacement can produce an undecryptable invite. Existing joined groups are not
-  automatically replaced by stale discovery.
+- **Residual risk:** A missed replacement or unseen slot deletion (including a restored device's lost-slot deletion)
+  can still leave an old KeyPackage selectable until `Lifetime` ends, and a still-running lost device can publish again
+  after the deletion timestamp until the user moves off the account key. Slot deletion does not remove leaves from
+  existing groups, and existing joined groups are not automatically replaced by stale discovery.
 - **Normative owners:** [KeyPackages](foundation/key-packages.md#stopping-publication),
   [KeyPackages](foundation/key-packages.md#selection-and-lifecycle), [Nostr
-  transport](transports/nostr.md#keypackage-publication).
+  transport](transports/nostr.md#keypackage-publication), [Nostr slot
+  deletion](transports/nostr.md#slot-deletion).
 - **Verification status:** Unverified — candidate check: replay older publications and deletions across
-  inconsistent relays; check candidate ranking and invite refusal without mutation of existing groups.
+  inconsistent relays; check candidate ranking, restored-device slot deletion at observed `created_at` versus
+  `created_at + 1`, primary-to-secondary inherited coverage (`derive_suite_slot`) with unrelated healthy slots kept
+  selectable, and invite refusal without mutation of existing groups.
 
 <a id="sc-028"></a>
 

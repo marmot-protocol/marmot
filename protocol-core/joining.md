@@ -185,6 +185,49 @@ the received branch. It does not prove that the branch is the intended continuat
 KeyPackages to a fork, and a genuine re-added member can later speak on it. Any unverified-group presentation is
 application-defined; this signal is an activity heuristic, not a group-authenticity proof.
 
+## Adding a new device of an existing member
+
+When an existing member account loses its only device and restores its account key on a new device, every existing
+group still holds only the lost device's leaf for that account. An active admin of another account MAY add that
+member's newly discovered KeyPackage to the existing group through an ordinary admin Add Commit under the sender
+rules below. Receivers apply ordinary admin and component validation; this flow adds no wire format, delivery shape,
+or receiver check.
+
+- **Candidate:** For another account that already holds at least one current leaf in the group, a candidate is any
+  valid, group-compatible KeyPackage ([../foundation/key-packages.md](../foundation/key-packages.md)) whose embedded
+  LeafNode signature public key matches none of that account's current leaves in the group — whether fresh or selected
+  under stale fallback. Observing a candidate is not evidence of device loss and creates no group state: a candidate
+  may belong to a device the account intentionally kept out of the group, or to a device that already holds a current
+  leaf in the group under a different signature key (for example after routine KeyPackage rotation). Adding a package
+  that belongs to a device already in the group produces a Welcome that device rejects under step 9 of "Receiving flow"
+  above (leaving an unusable leaf), and combining that Add with a Remove of the device's working leaf evicts it so it
+  must discard local state to rejoin.
+- **Bound user confirmation:** A client MUST NOT automatically add any newly discovered candidate KeyPackage of an
+  existing peer account to an existing group (whether fresh or stale), and MUST NOT commit such an Add without its
+  user's explicit decision. That decision MUST be bound to each exact candidate KeyPackage presented — its
+  `KeyPackageRef` and, for a published KeyPackage, the active transport binding's publication identifier — and the
+  committer MUST NOT add any unapproved candidate or unapproved subset.
+- **Trust assumption:** A KeyPackage published under an account's signing key proves only control of the account
+  signing key, not physical device identity. Unlike founding a new group, adding a leaf to an existing group with
+  established members and governance immediately grants that leaf the account's full standing in the group: it can read
+  messages from the adding epoch onward (not earlier epochs), send authenticated messages as that account, exercise
+  full active-admin authority when the account is an admin, and commit same-account Adds and Removes when the group
+  requires `marmot.group.account-devices.v1`. A client SHOULD encourage its user to confirm the new device with the
+  contact through another channel before committing, and SHOULD warn that an unrecognized candidate may belong to a
+  device already in the group (especially before confirming a combined Remove).
+- **Commit shape and leaf limit:** The Commit is an ordinary admin Add. It MAY include one or more Removes of that
+  account's existing leaves in the same Commit only when the user explicitly confirmed each removal target under
+  [member-departure.md#confirmed-leaf-scoped-removal](./member-departure.md#confirmed-leaf-scoped-removal). Where the
+  group requires `marmot.group.account-devices.v1` and that account is already at `max_leaves_per_account`
+  ([../app-components/account-devices-v1.md#leaf-limit](../app-components/account-devices-v1.md#leaf-limit)), an
+  add-only Commit is invalid; the client MUST NOT attempt one and either combines the Add with a confirmed Remove of an
+  existing leaf of that account (or commits after an earlier confirmed Remove) or reports the limit without adding.
+- **Joiner handling:** The added device joins at the adding epoch with no earlier history and processes the Welcome
+  under "Receiving flow" and "Welcome-bootstrap trust" above; the Welcome does not distinguish this Add from any other
+  admin Add. If the joiner still retains an old local copy of the same MLS group id outside a verified repair path, it
+  follows step 9 of "Receiving flow" above and MUST explicitly discard the retained active cryptographic state before
+  processing the fresh Welcome.
+
 ## Failure behavior
 
 If Welcome processing or any tentative validation through step 9 fails or is held for pin confirmation, the receiver
