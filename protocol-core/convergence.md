@@ -175,9 +175,9 @@ starting on canonical chain `1` (tip epoch `6`, `high_water_tip_epoch = 6`, reta
   resolves `{A, B}` together with `B`'s witnesses in one pass, `B` wins on effective depth (`6 + 1 = 7` vs. `6`), and
   `A`'s `fork_epoch` is recomputed to `1`, making `A` permanently ineligible (`7 - 1 = 6 > 5`); `c2` stays on `B`.
 
-In both cases, both clients become quiescent with identical retained inputs and retained anchor `1`, yet remain
-permanently split; bounded-horizon convergence does not heal such a split (recovery requires out-of-band rejoin or
-repair).
+In both cases, both clients become quiescent with identical retained inputs from the same starting retained anchor `1`,
+yet remain permanently split; bounded-horizon convergence does not heal such a split (recovery requires out-of-band
+rejoin or repair).
 
 After a bounded pass settles in `Stable`, the client MUST give one already-queued local group-state intent one
 preparation attempt against the selected canonical state before it begins another convergence pass solely because more

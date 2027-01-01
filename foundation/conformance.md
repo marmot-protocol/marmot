@@ -103,17 +103,25 @@ quiescence additionally requires that neither client has an unresolved convergen
 **Regrouped-pass equivalence.** Two clients, or a restarted client and its reference, can resolve the same closed input
 through different pass partitions. Under the closure assumptions in
 [../protocol-core/convergence.md#guarantees-and-assumptions](../protocol-core/convergence.md#guarantees-and-assumptions),
-they are regrouped-pass equivalent when every applicable field above except the last is equal and the effective
-application view is equal: the payloads still delivered and the state notifications still in effect after every
-withdrawal and invalidation. Only these may differ:
+they are regrouped-pass equivalent when every applicable shared snapshot field above (excluding local protocol gates and
+unresolved required publications unless the compared executions share equivalent local starting conditions and local
+actions, as in restart tests) except the last is equal and the effective application view is equal: the payloads still
+delivered and the state notifications still in effect after every withdrawal and invalidation. Only these may differ:
 
+- local protocol gates and unresolved required publications when comparing distinct members with different local actions
+  (for example, one member holding a durable `Leaving` gate blocked because it became the last active admin while other
+  members hold no local gate; restart comparisons with equivalent local actions still require these fields to match);
 - branch-recovery notifications, and withdrawn outputs with their withdrawals and invalidations, because they depend
-  on which intermediate branches an execution applied; and
+  on which intermediate branches an execution applied;
 - the disposition and delivery of an MLS application message outside the retained app-payload window at the final
   `high_water_tip_epoch` (`high_water_tip_epoch - message_epoch > app_payload_past_epoch_limit`; see
   [../protocol-core/retained-history.md#app-payload-retention](../protocol-core/retained-history.md#app-payload-retention)).
   From tip 1, one pass over `C(1->2) .. C(7->8)` expires an epoch-2 message as `stale` (`8 - 2 = 6 > 5`), while
-  settling at tip 7 first delivers it (`7 - 2 = 5`).
+  settling at tip 7 first delivers it (`7 - 2 = 5`); and
+- the outcome of a Commit that is invalid against its candidate parent, which may be a terminal rejection (such as
+  `authorization_failed` or `invalid_signature`) if evaluated while its source epoch and branch `fork_epoch` are inside
+  the rollback horizon, or `stale` (`stale_epoch`) if an earlier pass moved it outside the rollback horizon before
+  evaluation.
 
 Each execution still meets the withdrawal and duplicate-effect rules in
 [../protocol-core/durability.md#application-effects-after-restart](../protocol-core/durability.md#application-effects-after-restart)
@@ -182,11 +190,14 @@ Conformance tests for this contract MUST cover at least these boundaries:
 10. **Witness-boosted tip fall, pruning, and restart:** settle competing branches where a witness-boosted branch lowers
     the canonical tip (for example, canonical tip falls from `8` to `7'` while `high_water_tip_epoch` stays `8`),
     restart the client, and compare an eager pruner against a lazy pruner when late Commits arrive from pruned or
-    outside-horizon epochs and from a still-eligible losing branch
+    outside-horizon epochs, from a permanently ineligible losing branch whose own source epoch is still in-horizon but
+    whose `fork_epoch` is outside the rollback horizon (including an unauthorized Commit on that branch), and from a
+    still-eligible losing branch
     ([../protocol-core/convergence.md#eligibility](../protocol-core/convergence.md#eligibility)). `high_water_tip_epoch`
-    MUST NOT decrease across the tip fall or restart, outside-horizon late Commits MUST produce `stale` (`BeyondAnchor`
-    / `stale_epoch`, never `deferred` or `MissingRetainedAnchor`) without replay, and both pruners MUST reach identical
-    canonical snapshots and dispositions.
+    MUST NOT decrease across the tip fall or restart, outside-horizon late Commits — including the unauthorized Commit
+    on the outside-horizon-`fork_epoch` branch — MUST produce `stale` (`BeyondAnchor` / `stale_epoch`, never `deferred`,
+    `authorization_failed`, or `MissingRetainedAnchor`) without replay, and both pruners MUST reach identical canonical
+    snapshots and dispositions.
 11. **Upgrade without recorded `high_water_tip_epoch` and unresolved backlog:** start a client without a persisted
     `high_water_tip_epoch` while holding a queued unresolved linear Commit backlog (and optional already-resolved losing
     branches). Verify that upgrading initializes `high_water_tip_epoch` only from the current canonical branch and
