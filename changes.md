@@ -24,12 +24,21 @@ Fixes [marmot#579](https://github.com/marmot-protocol/marmot/issues/579). Change
 Do:
 
 - Track a per-group monotone `high_water_tip_epoch` initialized at group creation, Welcome join, or verified repair,
-  updated atomically to `max(high_water_tip_epoch, new_canonical_tip_epoch)` when a selected branch or confirmed local
-  Commit is applied, and retained or reconstructed across restarts; never decrease it on a witness-boosted tip fall or
-  advance it during candidate replay or unapplied staging.
+  updated atomically to `max(high_water_tip_epoch, max_eligible_tip_epoch)` across all valid eligible candidate branches
+  in the frozen batch whenever a convergence pass settles (including when the existing canonical branch wins recovery)
+  and to `max(high_water_tip_epoch, new_canonical_tip_epoch)` when a confirmed local Commit is applied, and retained or
+  reconstructed across restarts; never decrease it on a witness-boosted tip fall or advance it during candidate replay,
+  unapplied staging, or from invalid/outside-horizon input.
+- On upgrade from an implementation that did not persist `high_water_tip_epoch`, initialize it to the maximum
+  `tip_epoch` across the current canonical branch and all currently retained valid eligible candidate branches (without
+  opening a convergence pass).
 - Snapshot `pass_base_epoch` from `high_water_tip_epoch` and measure the rollback horizon, losing-branch eligibility,
   deferred Commit expiry, minimum retained history, conformant pruning, delivery app-payload retention, and `ReInit`
   Welcome deferral horizon from `high_water_tip_epoch` instead of the current canonical tip.
+- Prune retained states only when their own epoch leaves the rollback horizon
+  (`high_water_tip_epoch - epoch > max_rewind_commits`), keeping in-horizon non-canonical candidate states (with their
+  branch's `fork_epoch`, without pruned ancestor secrets) until their own epoch ages out so eager and lazy pruners
+  assign identical branch selections and convergence dispositions.
 - Classify late Commits unambiguously by `(commit_source_epoch, retained_anchor, high_water_tip_epoch)`: advance
   `retained_anchor` only through conformant pruning (never storage loss), report `stale` (`BeyondAnchor` /
   `stale_epoch`) for commits older than `retained_anchor` (including conformantly pruned epochs) and `stale`

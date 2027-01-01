@@ -175,8 +175,9 @@ Measuring the rollback horizon, deferred Commit expiry, and retained-history flo
 correction, not a new policy component. Earlier version-1 text measured both from the current canonical tip, which let a
 witness-boosted tip fall expose a conformantly pruned epoch inside the rollback horizon and split clients that differed
 only in pruning eagerness. Clients MUST use `high_water_tip_epoch` in every group. Updating a client initializes
-`high_water_tip_epoch` to at least its current canonical tip epoch (and any higher retained canonical or eligible
-candidate tip it holds) and does not by itself open a convergence pass.
+`high_water_tip_epoch` to the maximum `tip_epoch` across its current canonical branch and all currently retained valid
+eligible candidate branches (the same rule used when a convergence pass settles), and does not by itself open a
+convergence pass.
 
 ## Fork detection
 
@@ -283,12 +284,18 @@ part, as defined in "Splits".
 
 ## Eligibility
 
-Each group maintains a monotone `high_water_tip_epoch`: the highest canonical tip epoch the client has applied for the
-group. It is initialized to the epoch at which the client created, joined, or established canonical state via a verified
-repair, updates atomically to `max(high_water_tip_epoch, new_canonical_tip_epoch)` whenever a selected branch or
-confirmed local Commit is applied, and MUST NOT decrease when a witness-boosted branch lowers the canonical tip or
-across a restart ([durability.md](./durability.md)). Candidate replay during an open pass and unapplied staged Commits
-MUST NOT advance `high_water_tip_epoch`.
+Each group maintains a monotone `high_water_tip_epoch`: the highest `tip_epoch` reached by a valid eligible branch in
+any settled convergence pass (or confirmed local Commit application) for the group. It is initialized to the epoch at
+which the client created, joined, or established canonical state via a verified repair. Whenever a convergence pass
+settles and applies its selected branch (including when the existing canonical branch wins recovery),
+`high_water_tip_epoch` updates atomically to `max(high_water_tip_epoch, max_eligible_tip_epoch)`, where
+`max_eligible_tip_epoch` is the highest `tip_epoch` among all valid eligible candidate branches in that frozen batch
+(including valid eligible losing branches; by the depth bound in "Branch selection", `max_eligible_tip_epoch` is at most
+`max_witness_override_depth` above the selected tip). Whenever a confirmed local Commit is applied (`Merging -> Stable`),
+`high_water_tip_epoch` updates atomically to `max(high_water_tip_epoch, new_canonical_tip_epoch)`.
+`high_water_tip_epoch` MUST NOT decrease when a witness-boosted branch lowers the canonical tip or across a restart
+([durability.md](./durability.md)). Candidate replay during an open pass, unapplied staged Commits, invalid branches,
+deferred Commits without a parent, and outside-horizon branches MUST NOT advance `high_water_tip_epoch`.
 
 A convergence pass snapshots `pass_base_epoch` from `high_water_tip_epoch` when that pass starts. It stays fixed until
 the pass selects and applies one branch; candidate replay during the pass does not advance it.
@@ -305,21 +312,33 @@ A branch that needs a retained state older than the retained anchor MUST NOT be 
 
 Because `high_water_tip_epoch` never decreases, the rollback horizon never moves backwards:
 
-- while `high_water_tip_epoch` does not advance, the branch that reached `high_water_tip_epoch` shares every canonical
-  ancestor at or below `high_water_tip_epoch - max_rewind_commits` with every later eligible branch and therefore stays
-  eligible; consequently, even across consecutive passes and for any policy with
-  `max_witness_override_depth <= max_rewind_commits`, the selected canonical tip never falls more than
-  `max_witness_override_depth` epochs below `high_water_tip_epoch`;
-- any state released by conformant pruning under [retained-history.md](./retained-history.md#pruning) is already outside
-  the rollback horizon (`high_water_tip_epoch - epoch > max_rewind_commits`) and cannot re-enter it, so two clients
-  starting from the same `high_water_tip_epoch` and retained anchor that differ only in pruning eagerness always have
-  the same eligible branches.
+- after every settled pass, `canonical_tip_epoch >= high_water_tip_epoch - max_rewind_commits` unconditionally (for any
+  policy with `max_witness_override_depth <= max_rewind_commits`), because every eligible branch satisfies
+  `tip_epoch >= fork_epoch >= pass_base_epoch - max_rewind_commits` and any newly raised `high_water_tip_epoch` is at
+  most `max_witness_override_depth` above the selected tip;
+- updating `high_water_tip_epoch` from all valid eligible branches in the frozen batch makes `high_water_tip_epoch`
+  independent of pass partitioning and arrival order among branches acquired while inside the horizon (if a third branch
+  from an older epoch is acquired and resolved on one client before a longer branch arrives, finite-horizon acquisition
+  still governs per "Guarantees and assumptions");
+- conformant pruning under [retained-history.md](./retained-history.md#pruning) releases only states whose own epoch
+  satisfies `high_water_tip_epoch - epoch > max_rewind_commits`, so no conformantly pruned state can ever re-enter the
+  rollback horizon, and two clients starting from the same `high_water_tip_epoch` and retained anchor that differ only
+  in pruning eagerness always have the same eligible branches and assign the same convergence dispositions.
 
 A losing branch remains eligible for a later pass while its `fork_epoch` is inside the rollback horizon measured from
 the live `high_water_tip_epoch` and all state needed to replay it remains at or after the retained anchor. It becomes
 permanently ineligible, and its retained-only inputs become stale, when the live `high_water_tip_epoch` moves it outside
 that horizon, its required state is older than the retained anchor, or it has a terminal validity failure. Losing one
 pass is not by itself permanent ineligibility.
+
+Conformance case: under convergence policy v1 (`max_rewind_commits = 5`, `max_witness_override_depth = 1`), clients
+start at canonical tip 6 (`0..6`, `high_water_tip_epoch = 6`), with `Y = C(6->7), C(7->8)` (no witnesses) and
+`X = C(6->7')` (witness quorum at `7'`). Whether a client resolves `Y` then `X` (canonical tip falls `8 -> 7'`), `X`
+then `Y`, or `{X, Y}` in one pass, every client settles at tip `7'` with `high_water_tip_epoch = 8`, and retains
+`high_water_tip_epoch = 8` across a restart. An eager client prunes epoch 2 (`8 - 2 = 6 > 5`, retained anchor 3) while a
+lazy client keeps epoch 2 (retained anchor 2). When late branch `Z = C(2->3'') .. C(8''->9'')` arrives, every client
+classifies `C(2->3'')` as `stale` (`BeyondAnchor` / `stale_epoch` on the eager client; `stale_epoch` on the lazy
+client), never `deferred` and never `MissingRetainedAnchor`, and stays at tip `7'`.
 
 ## Splits
 

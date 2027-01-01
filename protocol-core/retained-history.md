@@ -24,7 +24,10 @@ At minimum, a client needs retained state for:
   horizon (`high_water_tip_epoch - e <= max_rewind_commits`, where `high_water_tip_epoch` is the monotone high-water
   canonical tip epoch defined in [convergence.md](./convergence.md#eligibility));
 - any staged local commit waiting for publish confirmation;
-- any candidate parent state still needed by eligible candidate branches or deferred input inside the rollback horizon.
+- any candidate parent state whose epoch is inside the rollback horizon
+  (`high_water_tip_epoch - epoch <= max_rewind_commits`) — including non-canonical states of losing branches together
+  with their branch's `fork_epoch` (not the cryptographic material of pruned ancestors) — and any candidate parent state
+  still needed by deferred input inside the rollback horizon.
 
 Because `high_water_tip_epoch` never decreases when a witness-boosted branch lowers the canonical tip, the rollback
 horizon never moves backwards over an epoch released by conformant pruning, so a client that retains and prunes
@@ -41,7 +44,7 @@ The material retained for each function is:
 
 | Function | Material that remains available | Release condition |
 | --- | --- | --- |
-| Candidate authentication and advancement | The MLS member state needed to verify the retained epoch's member `PublicMessage` membership tags and to process a valid Commit path from that candidate parent, including private ratchet-tree or path material required by the active ciphersuite | The candidate parent is outside the rollback horizon (measured from `high_water_tip_epoch`) — or belongs only to a permanently ineligible branch — and is not needed by staged, deferred, or recovery work |
+| Candidate authentication and advancement | The MLS member state needed to verify the retained epoch's member `PublicMessage` membership tags and to process a valid Commit path from that candidate parent, including private ratchet-tree or path material required by the active ciphersuite | The candidate parent's epoch is outside the rollback horizon (`high_water_tip_epoch - epoch > max_rewind_commits`) and is not needed by staged, deferred, or recovery work |
 | App-payload decryption and witness counting | The MLS application secret-tree state needed to decrypt messages for an eligible candidate epoch | The epoch is outside the retained app-payload window (both for delivery under `high_water_tip_epoch` and for any still-eligible candidate branch's witness counting) and is not needed by active convergence work |
 | Transport or feature exporters | A derived exporter value only while its owning transport or feature still has an in-window protocol use for it; clients MAY instead derive it from retained MLS state when needed | The owning use expires, or the MLS state from which it can be derived is released |
 
@@ -86,11 +89,12 @@ Late commits are judged by their authenticated MLS source epoch `commit_source_e
      convergence MUST report `MissingRetainedAnchor` (`deferred` / `missing_history`), leave canonical group state
      unchanged, and move the local group to `Unrecoverable`.
 
-State released by conformant pruning is outside the monotone rollback horizon
+State released by conformant pruning always has an epoch outside the monotone rollback horizon
 (`high_water_tip_epoch - epoch > max_rewind_commits`) and cannot re-enter it after a witness-boosted tip fall. A commit
-whose parent state was released by conformant pruning therefore always falls into case 1 (`BeyondAnchor` -> `stale` /
-`stale_epoch`) and is never `deferred` and never `MissingRetainedAnchor`. `MissingRetainedAnchor` and the move to
-`Unrecoverable` apply only to storage loss or corruption of required retained state inside the rollback horizon (see
+whose parent state was released by conformant pruning therefore always receives a `stale` disposition — case 1
+(`BeyondAnchor` -> `stale_epoch`) when `commit_source_epoch < retained_anchor`, or case 2 (`stale_epoch`) otherwise —
+and is never `deferred` and never `MissingRetainedAnchor`. `MissingRetainedAnchor` and the move to `Unrecoverable` apply
+only to storage loss or corruption of required retained state inside the rollback horizon (see
 [convergence.md](./convergence.md#applying-the-selected-branch) and
 [durability.md](./durability.md#missing-or-corrupt-material)).
 
@@ -122,13 +126,15 @@ separate protocol mechanism; transport retention alone does not extend the MLS d
 
 ## Pruning
 
-After convergence reaches a settled selected branch, a client SHOULD prune retained states older than the group's
-rollback horizon (`high_water_tip_epoch - epoch > max_rewind_commits`) and non-canonical states belonging only to
-permanently ineligible branches.
+After convergence reaches a settled selected branch, a client SHOULD prune retained states whose epoch is outside the
+group's rollback horizon (`high_water_tip_epoch - epoch > max_rewind_commits`).
 
-Because the rollback horizon is measured from the monotone `high_water_tip_epoch`, conformant pruning never releases a
-state that can belong to an eligible branch in any later pass; whether or when a client runs conformant pruning does not
-change branch selection.
+Non-canonical candidate states whose own epoch is still inside `high_water_tip_epoch - epoch <= max_rewind_commits`
+remain retained (with their branch's `fork_epoch`, without retaining cryptographic material from pruned ancestors) until
+their own epoch leaves the rollback horizon, so late children extending a permanently ineligible branch receive the same
+`stale` (`stale_epoch`) disposition on both eager and lazy pruners. Because the rollback horizon is measured from the
+monotone `high_water_tip_epoch`, conformant pruning never releases a state inside the rollback horizon and whether or
+when a client runs conformant pruning does not change branch selection or convergence dispositions.
 
 Pruning MUST NOT remove retained state that is still needed to resolve an active `PendingPublish`, `Merging`,
 `Recovering`, or `Unrecoverable` state.

@@ -123,9 +123,11 @@ The following multi-part changes MUST be atomic from the protocol observer's per
 
 - preparing a local Commit makes both the pending state and its complete publish obligation available while leaving
   canonical state unchanged;
-- selected-branch application (and confirmed local Commit application) changes canonical state, updates
-  `high_water_tip_epoch` to `max(high_water_tip_epoch, new_canonical_tip_epoch)`, and updates current dispositions,
-  protocol gates or terminal conditions, and the effective application output to one self-consistent projection;
+- selected-branch application (including when the existing canonical branch wins recovery) changes canonical state,
+  updates `high_water_tip_epoch` to `max(high_water_tip_epoch, max_eligible_tip_epoch)` across all valid eligible
+  branches in the frozen batch (or `max(high_water_tip_epoch, new_canonical_tip_epoch)` for confirmed local Commit
+  application), and updates current dispositions, protocol gates or terminal conditions, and the effective application
+  output to one self-consistent projection;
 - realizing local-leaf removal changes the local condition and its application effect together;
 - terminal disbanding establishes `Disbanded`, its authenticated tombstone, its single effective presentation effect,
   and the prohibition on further group processing together;
