@@ -149,7 +149,8 @@ state transition because required material is permanently missing or corrupt and
 
 Examples include:
 
-- a retained state inside the rollback horizon is permanently missing;
+- a required retained state at or after the retained anchor and inside the rollback horizon (not released by conformant
+  pruning) is permanently missing;
 - required material is missing or corrupt, so the client cannot validate any candidate branch from the retained anchor;
 - local group state is corrupt and cannot validate the retained commit path;
 - a possibly published local transition is permanently unavailable and cannot be reconstructed; or

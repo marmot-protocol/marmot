@@ -13,6 +13,31 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2027-01-01: Anchor rollback horizon and retained history to monotone high-water tip epoch
+
+Fixes [marmot#579](https://github.com/marmot-protocol/marmot/issues/579). Changes
+[convergence](./protocol-core/convergence.md), [retained history](./protocol-core/retained-history.md),
+[durability](./protocol-core/durability.md), [ReInit](./protocol-core/reinit.md),
+[inbound processing](./protocol-core/inbound-processing.md), [group state](./protocol-core/group-state.md), and
+[security considerations](./security-considerations.md#assumptions).
+
+Do:
+
+- Track a per-group monotone `high_water_tip_epoch` initialized at group creation, Welcome join, or verified repair,
+  updated atomically to `max(high_water_tip_epoch, new_canonical_tip_epoch)` when a selected branch or confirmed local
+  Commit is applied, and retained or reconstructed across restarts; never decrease it on a witness-boosted tip fall or
+  advance it during candidate replay or unapplied staging.
+- Snapshot `pass_base_epoch` from `high_water_tip_epoch` and measure the rollback horizon, losing-branch eligibility,
+  deferred Commit expiry, minimum retained history, conformant pruning, delivery app-payload retention, and `ReInit`
+  Welcome deferral horizon from `high_water_tip_epoch` instead of the current canonical tip.
+- Classify late Commits unambiguously by `(commit_source_epoch, retained_anchor, high_water_tip_epoch)`: advance
+  `retained_anchor` only through conformant pruning (never storage loss), report `stale` (`BeyondAnchor` /
+  `stale_epoch`) for commits older than `retained_anchor` (including conformantly pruned epochs) and `stale`
+  (`stale_epoch`) for epochs outside `high_water_tip_epoch - max_rewind_commits`, defer only intact in-horizon/future
+  epochs at or after `retained_anchor` whose parent has not arrived, and reserve `MissingRetainedAnchor` /
+  `Unrecoverable` strictly for permanent storage loss or corruption of required retained state inside the rollback
+  horizon.
+
 ## 2027-01-01: Tier-3 admin device re-add, confirmed leaf removal, and restored-device slot retirement
 
 Fixes [marmot#531](https://github.com/marmot-protocol/marmot/issues/531) and

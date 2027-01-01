@@ -23,7 +23,8 @@ physical representation of those facts.
 For each retained group, a client MUST retain or be able to reconstruct every fact still needed to continue the
 protocol without changing its result:
 
-- the last complete canonical group state, lifecycle state, and convergence status;
+- the last complete canonical group state, `high_water_tip_epoch` ([convergence.md](./convergence.md#eligibility)),
+  lifecycle state, and convergence status;
 - retained candidate-parent states and the cryptographic material required by
   [retained-history.md](./retained-history.md);
 - each admitted protocol input's exact bytes, stable message identity, authenticated dependencies, and current
@@ -122,8 +123,9 @@ The following multi-part changes MUST be atomic from the protocol observer's per
 
 - preparing a local Commit makes both the pending state and its complete publish obligation available while leaving
   canonical state unchanged;
-- selected-branch application changes canonical state, current dispositions, protocol gates or terminal conditions,
-  and the effective application output to one self-consistent projection;
+- selected-branch application (and confirmed local Commit application) changes canonical state, updates
+  `high_water_tip_epoch` to `max(high_water_tip_epoch, new_canonical_tip_epoch)`, and updates current dispositions,
+  protocol gates or terminal conditions, and the effective application output to one self-consistent projection;
 - realizing local-leaf removal changes the local condition and its application effect together;
 - terminal disbanding establishes `Disbanded`, its authenticated tombstone, its single effective presentation effect,
   and the prohibition on further group processing together;
@@ -163,12 +165,15 @@ follows these outcomes:
   fact.
 - If the unavailable fact is temporary and no partial transition is exposed, the affected operation remains blocked;
   convergence work has the `Blocked` status.
-- If material is outside its owning retention horizon and no unresolved work depends on it, ordinary pruning and stale
-  rules apply; its absence is not `Unrecoverable`.
-- If canonical state, a possibly published transition, or selection-relevant material inside the rollback horizon is
-  permanently missing or corrupt and no verified repair path is available, the group enters `Unrecoverable`.
-  Associated admitted input remains deferred with `missing_history` as specified in
-  [../foundation/errors.md](../foundation/errors.md).
+- If material is outside its owning retention horizon — measured from the monotone `high_water_tip_epoch`
+  ([convergence.md](./convergence.md#eligibility), [retained-history.md](./retained-history.md)), including state
+  released by conformant pruning or older than the client's creation, join, or verified-repair epoch — and no unresolved
+  work depends on it, it cannot re-enter the rollback horizon; ordinary pruning and `stale` / `BeyondAnchor` rules
+  apply, and its absence is never `MissingRetainedAnchor` or `Unrecoverable`.
+- If canonical state, a possibly published transition, or required selection-relevant material (at or after the retained
+  anchor and inside the rollback horizon, not released by conformant pruning) is permanently missing or corrupt and no
+  verified repair path is available, the group enters `Unrecoverable`. Associated admitted input remains deferred with
+  `missing_history` as specified in [../foundation/errors.md](../foundation/errors.md).
 
 Partial recovery is not evidence for branch selection. A client in the last case MUST NOT select the only locally
 available branch, shorten the rollback horizon, discard an uncertain published branch, or convert affected input to a
