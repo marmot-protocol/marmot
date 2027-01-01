@@ -72,6 +72,28 @@ The owning document MUST say:
 If two human-readable values can look equivalent, the owning document MUST say whether they are the same protocol value.
 The default is byte equality.
 
+## Distinguish wire contracts from local client policy
+
+Every rule in a normative specification document belongs in one of three buckets (Bucket 1 takes precedence whenever a
+rule touches both local recovery and observable protocol outcomes):
+
+1. **Wire, consensus, durability, or security invariant (`MUST` / `MUST NOT`).** Reserve `MUST` and `MUST NOT` for
+   rules where two clients that disagree would fork canonical group state, fail to decode or verify wire bytes, break
+   capability or authorization checks, lose or duplicate accepted messages or observer-atomic effects across restart
+   ([protocol-core/durability.md](./protocol-core/durability.md)), or weaken a security boundary in
+   [security-considerations.md](./security-considerations.md).
+2. **Interop-helpful convention (`SHOULD` / `MAY`).** Use `SHOULD` or `MAY` when clients benefit from matching behavior
+   (for example, advisory coordination messages, resend cadences, stock targets, or tie-breaking preferences), while two
+   clients that make different choices still interoperate without forking or losing safety.
+3. **Local client policy and UX choreography (non-normative).** Move rules that do not fall in Bucket 1 or Bucket 2 —
+   such as UI warning copy, prompt suppression, screen layout, local stall detection, retry-budget sizing, cooldown
+   tuning, or local cleanup clocks — to [implementation-model.md](./implementation-model.md) or
+   implementation-repository docs rather than normative spec files.
+
+Do not disguise local policy as a requirement by writing it in unqualified imperative present-tense prose ("the device
+waits 30 days, then marks the sibling inactive"). If a behavior is normative, mark it explicitly with `MUST`, `SHOULD`,
+or `MAY` according to the three buckets above; if it is local policy, move it out of the normative document.
+
 ## Keep implementation details out of protocol documents
 
 Protocol docs describe bytes, validation, authorization, state changes, and interop-visible results.
@@ -136,6 +158,11 @@ A transport doc can say how to find and deliver bytes. It SHOULD NOT define whic
 
 Feature state SHOULD live in small versioned app components unless the feature changes a shared foundation or
 protocol-core surface.
+
+Keep [protocol-core/](./protocol-core/README.md) minimal and feature-agnostic. Feature documents SHOULD hook into
+existing protocol-core boundaries (such as tentative Welcome validation, verified repair paths, or publish-before-apply)
+rather than adding feature-specific lifecycle pseudo-states or enumerating cross-feature interaction matrices inside
+protocol-core.
 
 Each component document MUST satisfy the authoritative checklist in
 [app-components/README.md](./app-components/README.md) ("Common Rules"). The component-id breaking-change rule is in

@@ -40,18 +40,24 @@ The document summarizes the owning rules and is non-normative.
 When reviewing changes to the spec, focus on these questions:
 
 - Are rules in the right surface?
+- Does every `MUST` protect wire interoperability, consensus, durability, or a threat-model security boundary, or is it
+  local client policy that belongs as `SHOULD`/`MAY` or in [implementation-model.md](./implementation-model.md)?
 - Are byte encodings exact enough?
 - Are authorization and validation rules clear?
-- Are transport-specific rules kept out of foundation and protocol-core docs?
+- Are transport-specific rules and feature-specific states kept out of foundation and protocol-core docs?
 - Could another implementation build the behavior and write conformance tests from the text?
 
 ## Spec Map
 
 The canonical directory tree and per-surface ownership rules live in [layout.md](./layout.md). Start there when deciding
-where new protocol text belongs. The writing rules behind that split live in [principles.md](./principles.md). Use
-[mip-coverage.md](./mip-coverage.md) only as a historical map from the deprecated MIPs to this spec's surfaces, and
-[implementation-model.md](./implementation-model.md) for the non-normative mapping to this repository's code.
-[changes.md](./changes.md) lists the changes implementers need to know about, newest first.
+where new protocol text belongs. The writing rules behind that split live in [principles.md](./principles.md).
+[foundation/conformance.md](./foundation/conformance.md#conformance-profiles) defines the layered conformance profiles
+(**Core Marmot**, **Multi-Device**, and **Optional Features**) so a clean-room implementer can build Core Marmot without
+implementing optional feature flows in [features/](./features/README.md) (while still enforcing the consensus component
+validation rules in [app-components/README.md](./app-components/README.md#which-rules-apply)). Use [mip-coverage.md](./mip-coverage.md) only as a historical map from the
+deprecated MIPs to this spec's surfaces, and [implementation-model.md](./implementation-model.md) for non-normative
+client policy and code mapping. [changes.md](./changes.md) lists the changes implementers need to know about, newest
+first.
 
 The surfaces, each with its own section README (human orientation) and `AGENTS.md` (agent operating rules):
 
@@ -66,9 +72,11 @@ feedback. Nothing there is part of the protocol.
 
 ## Working Rules
 
-- Keep implementation architecture out of normative protocol documents.
+- Keep implementation architecture and local client UX/heuristics out of normative protocol documents (see
+  [principles.md](./principles.md#distinguish-wire-contracts-from-local-client-policy)).
 - Prefer short normative rules over long explanation.
-- Use `MUST`, `SHOULD`, and `MAY` only when the sentence is meant to become normative.
+- Use `MUST`, `SHOULD`, and `MAY` only when the sentence is meant to become normative; do not write local policy in
+  unqualified imperative present-tense prose.
 - Put transport-specific fields in transport-specific components or transport docs.
 - Put group flow semantics in protocol-core docs or group app components.
 - A feature SHOULD usually point to one app component or add one component version.

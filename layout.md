@@ -109,7 +109,7 @@ Foundation documents define shared surfaces:
 - app payload shape
 - wire envelopes
 - MLS protocol choices
-- canonical protocol-state equivalence, including crash/restart conformance testing
+- layered conformance profiles, canonical protocol-state equivalence, and crash/restart conformance testing
 - error and stale-result taxonomy
 - registries for component ids, proposal ids, and extension ids
 
