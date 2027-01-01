@@ -77,6 +77,7 @@ A conformance snapshot for one group contains:
 
 - the raw MLS group id;
 - the MLS epoch;
+- the monotone `high_water_tip_epoch` ([../protocol-core/convergence.md#eligibility](../protocol-core/convergence.md#eligibility));
 - `SHA256` of the TLS-serialized MLS `GroupContext`;
 - the exporter commitment defined below;
 - every nonblank leaf in leaf-index order, including its leaf index, Marmot account identity, MLS signature public key,
@@ -128,8 +129,10 @@ equal the reference snapshot. Conformance tests for this contract MUST cover at 
    one effective output per identity, and completes every required inverse effect. Repeat after an acknowledgement or
    equivalent projection has established observation and verify that restart does not create a second effective output.
 5. **Collecting:** interrupt with eligible admitted input collected and more input retained near each timer boundary.
-   Resetting local timers or changing pass partitioning may delay settlement but, after relevant input closes, produces
-   the same canonical snapshot and dispositions as uninterrupted execution.
+   Resetting local timers or changing pass partitioning may delay settlement but, after relevant input closes while
+   competing branches remain at or after the retained anchor and inside the rollback horizon across settled passes
+   ([../protocol-core/convergence.md#guarantees-and-assumptions](../protocol-core/convergence.md#guarantees-and-assumptions)),
+   produces the same canonical snapshot and dispositions as uninterrupted execution.
 6. **Frozen resolving batch:** interrupt while fixed-point work is incomplete. Recovery either resolves the identical
    batch or wholly recollects its still-eligible input; it never selects from an accidental subset or admits later
    input into the old frozen batch.
@@ -149,6 +152,20 @@ equal the reference snapshot. Conformance tests for this contract MUST cover at 
    `resumption_psk_secret` erasure. Recovery preserves the outbound gate, never mints a second divergent `G_new`,
    preserves rejected `KeyPackage` / `resumption_psk_secret` state across restarts, and reconstructs the required
    effective notification or tombstone without a duplicate effect.
+10. **Witness-boosted tip fall, pruning, and restart:** settle competing branches where a witness-boosted branch lowers
+    the canonical tip (for example, canonical tip falls from `8` to `7'` while `high_water_tip_epoch` stays `8`),
+    restart the client, and compare an eager pruner against a lazy pruner when late Commits arrive from pruned or
+    outside-horizon epochs and from a still-eligible losing branch
+    ([../protocol-core/convergence.md#eligibility](../protocol-core/convergence.md#eligibility)). `high_water_tip_epoch`
+    MUST NOT decrease across the tip fall or restart, outside-horizon late Commits MUST produce `stale` (`BeyondAnchor`
+    / `stale_epoch`, never `deferred` or `MissingRetainedAnchor`) without replay, and both pruners MUST reach identical
+    canonical snapshots and dispositions.
+11. **Upgrade without recorded `high_water_tip_epoch` and unresolved backlog:** start a client without a persisted
+    `high_water_tip_epoch` while holding a queued unresolved linear Commit backlog (and optional already-resolved losing
+    branches). Verify that upgrading initializes `high_water_tip_epoch` only from the current canonical branch and
+    already-resolved eligible losing branches — never from the unresolved backlog or an interrupted pass — does not open
+    a convergence pass solely from upgrading, and processes the queued in-horizon backlog cleanly on the next pass
+    ([../protocol-core/convergence.md#eligibility](../protocol-core/convergence.md#eligibility)).
 
 These tests compare behavior and the projection above. They MUST NOT require a database schema, transaction API,
 snapshot encoding, process scheduler, or one snapshot per epoch. The owning normative rules are in

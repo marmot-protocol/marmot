@@ -83,7 +83,10 @@ Marmot-owned canonical bytes are valid only in canonical form.
 
 A decoder of signed, hashed, replay-stored, equality-compared, or state-selecting Marmot bytes MUST reject input whose
 bytes differ from the canonical re-encoding of the decoded value. A decoder MUST NOT trim, case-fold, normalize,
-deduplicate, reorder, or otherwise rewrite a value while decoding it.
+deduplicate, reorder, or otherwise rewrite a value while decoding it. (The outer JSON object of an unsigned Nostr-shaped
+Marmot app payload inside MLS is explicitly outside this byte-re-encoding requirement — only its NIP-01 `id` hash
+preimage requires canonical serialization; see [Nostr-shaped values](#nostr-shaped-values) and
+[application-messages.md](./application-messages.md#encoding).)
 
 When an owning document defines a normalized form for a field, normalization is a producer-side encoding rule. The
 producer MUST emit the field already normalized, and a decoder MUST reject bytes that are not in that form. A decoder
@@ -182,5 +185,10 @@ are emitted verbatim), with `created_at` and `kind` as JSON integers and `pubkey
 lowercase-hex `SHA-256` of those bytes. Marmot pins this serialization by reference so that an inner app-event id is
 byte-identical across implementations.
 
-Unsigned Nostr-shaped app payloads inside MLS are still encoded by the document that owns that message type. They are
-not relay-publishable Nostr events.
+Unsigned Nostr-shaped app payloads inside MLS are encoded per
+[application-messages.md](./application-messages.md#encoding) (and any owning message-kind document). Only the NIP-01
+`id` hash preimage above requires canonical whitespace-free JSON serialization; the outer
+`{id, pubkey, created_at, kind, tags, content}` JSON object is outside the [Canonical decoding](#canonical-decoding)
+byte-re-encoding requirement — decoders accept any valid UTF-8 JSON object with those exact six members passing the
+explicit rejection checks in [application-messages.md](./application-messages.md#encoding), regardless of member order
+or insignificant whitespace. They are not relay-publishable Nostr events.

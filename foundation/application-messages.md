@@ -35,8 +35,8 @@ of `[0, pubkey, created_at, kind, tags, content]` as defined by
 [canonical-encoding.md](./canonical-encoding.md) ("Nostr-shaped values"): the lowercase-hex `SHA-256` of that
 whitespace-free UTF-8 JSON serialization. This is the same hash preimage Nostr uses before signing, even though Marmot
 does not produce a Nostr signature for the inner Marmot app event. Because decoders MUST reject a payload whose `id`
-does not match (see "Encoding"), every implementation MUST produce byte-identical serialization; the exact rules are
-NIP-01's, not implementation-defined.
+does not match (see "Encoding"), every implementation MUST produce byte-identical serialization of that NIP-01 `id` hash
+preimage; the exact rules are NIP-01's, not implementation-defined.
 
 The payload is not signed as a Nostr relay event and is not a valid standalone Nostr event for relay publication. MLS
 authenticates the sender as a group member, and the `pubkey` field identifies the Marmot account that authored the
@@ -59,6 +59,16 @@ Decoders MUST reject a payload that:
 - contains an unknown top-level member;
 - contains duplicate object keys;
 - has an `id` that does not match the canonical Nostr event id computed from the other members ("Shape" above).
+
+Only the NIP-01 `id` hash preimage (`[0, pubkey, created_at, kind, tags, content]`) requires canonical whitespace-free
+JSON serialization ([canonical-encoding.md](./canonical-encoding.md#nostr-shaped-values)). The outer JSON object
+`{id, pubkey, created_at, kind, tags, content}` carried inside MLS is outside the canonical byte-re-encoding requirement
+in [canonical-encoding.md](./canonical-encoding.md#canonical-decoding): decoders MUST accept any valid UTF-8 JSON object
+with those exact six members (and valid Nostr event member types) that passes the four rejection checks above and
+[Receiver authentication](#receiver-authentication), regardless of top-level member order or insignificant JSON
+whitespace, and MUST NOT reject an otherwise-valid payload solely because its outer JSON bytes differ from a canonical
+re-encoding. The outer JSON object is neither hashed nor signed directly — event-id verification hashes only the
+canonical NIP-01 preimage array, while MLS authenticates the plaintext bytes as opaque application data.
 
 Decoders do not police inner tag names. Tags carry application content; the active transport binding builds the outer envelope's routing tags from group state, never from the inner event, so an inner tag never affects delivery (see [../protocol-core/group-messaging.md](../protocol-core/group-messaging.md), "App payloads").
 
