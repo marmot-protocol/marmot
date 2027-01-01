@@ -56,8 +56,8 @@ cleanly if convergence advances `G_old` on a competing non-`ReInit` branch.
 
 A member whose own removal has been realized holds the group as a removed, inactive copy per
 [member-departure.md](./member-departure.md) ("Realizing removal"). Like `Leaving`, this is not a canonical lifecycle
-state. It is locally inactive and does not resume without an explicit rejoin or an authorized
-[sibling chat recovery](../features/sibling-recovery.md) replacement.
+state. It is locally inactive and does not resume without an explicit rejoin or an authorized leaf replacement under a
+verified repair path ([joining.md](./joining.md#receiving-flow)).
 
 The optional "unverified" presentation described in [joining.md](./joining.md) ("Welcome-bootstrap trust") is neither
 a lifecycle state nor a protocol condition. It is an application-defined activity heuristic and does not change the
@@ -164,8 +164,9 @@ Temporary unavailability keeps the current lifecycle and blocks the affected wor
 instead be abandoned and recollected only under the all-input restart exception in that document. Permanent loss or
 corruption changes the lifecycle to `Unrecoverable` only when no verified repair path is available.
 
-A repair path MAY restore retained state, rejoin through MLS, or use another verified recovery method defined by this
-specification (such as [sibling chat recovery](../features/sibling-recovery.md)).
+A verified repair path MAY restore retained state, rejoin through MLS, or perform an authorized leaf replacement
+defined by an optional feature specification under an active, locally authenticated authorization
+([joining.md](./joining.md#receiving-flow)).
 
 ## Convergence status
 

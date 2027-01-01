@@ -82,6 +82,17 @@ Marmot clients choose group state from MLS-valid protocol bytes and the pinned c
 They MUST NOT choose group state from transport arrival order, transport envelope timestamps, outer event ids, local
 receive order, or which transport source delivered a message first.
 
+## Extension hooks
+
+Protocol core defines the complete group lifecycle for Core Marmot without depending on optional feature documents.
+Optional features plug into generic protocol-core hooks — feature-defined group-setup profiles
+([group-setup.md](./group-setup.md)), out-of-band ratchet tree references, feature-owned private-KeyPackage Welcome
+carriers, tentative pre-join validation checks, and authorized leaf-replacement repair paths
+([joining.md](./joining.md), [group-state.md](./group-state.md), [member-departure.md](./member-departure.md)), plus
+`ReInit` offer-exchange bindings and separately authenticated own-account successor hand-offs
+([reinit.md](./reinit.md), [durability.md](./durability.md)) — while each feature document owns its own wire formats
+and policy rules and links inward to the core hook it uses.
+
 ## Security context
 
 See the [protocol threat model](../security-considerations.md#surface-coverage) for this surface's trust boundaries,
