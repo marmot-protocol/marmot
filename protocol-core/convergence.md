@@ -23,13 +23,15 @@ For liveness across more than one pass, the relevant input must eventually close
 input is closed for a group when there is a finite set of valid selection-relevant input and authenticated dependencies,
 no later valid input can extend or change that set, every compared client starts from the same `high_water_tip_epoch`
 and retained anchor (modulo conformant pruning outside the rollback horizon) and acquires the same set, no settled pass
-applies a terminal `Disbanded` or `Reinitialized` transition, and every competing branch in that closed set remains at
-or after the retained anchor and inside the rollback horizon (`pass_base_epoch - fork_epoch <= max_rewind_commits`, with
-`fork_epoch` recomputed after any branch switch) across every settled pass until every selection-relevant input that can
-affect its comparison (including late witnesses, branch extensions, and rival branches) has been resolved in a settled
-pass. Given that closure, clients using the same convergence policy that continue executing, retain the required state,
-revisit deferred work, and have sufficient local resources MUST eventually reach equivalent canonical protocol state as
-defined in [../foundation/conformance.md](../foundation/conformance.md).
+applies a terminal `Disbanded` or `Reinitialized` transition or removes a compared client's own leaf (terminal for that
+client, [member-departure.md](./member-departure.md#realizing-removal)), and every competing branch in that closed set
+remains at or after the retained anchor and inside the rollback horizon (`pass_base_epoch - fork_epoch <=
+max_rewind_commits`, with `fork_epoch` recomputed after any branch switch) across every settled pass until every
+selection-relevant input that can affect its comparison (including late witnesses, branch extensions, and rival
+branches) has been resolved in a settled pass. Given that closure, clients using the same convergence policy that
+continue executing, retain the required state, revisit deferred work, and have sufficient local resources MUST
+eventually reach regrouped-pass equivalent state as defined in
+[../foundation/conformance.md#canonical-snapshot](../foundation/conformance.md#canonical-snapshot).
 
 This liveness guarantee does not apply during permanent delivery suppression, an unbounded stream of valid
 selection-relevant input, loss beyond the retained-history limits, mismatched starting `high_water_tip_epoch` values,
@@ -146,16 +148,11 @@ unavailability instead leaves the immutable work unapplied and `Blocked`. Input 
 discarded; it belongs to a later pass. The local cutoff controls scheduling and batch membership only. Input arrival
 time, cutoff time, and pass membership MUST NOT enter candidate validity or the branch score.
 
-After relevant input closes under the assumptions above — specifically, starting from the same `high_water_tip_epoch`
-and retained anchor (modulo conformant pruning outside the rollback horizon), with no settled pass applying a terminal
-`Disbanded` or `Reinitialized` transition, and while every competing branch in that closed set remains at or after the
-retained anchor and inside the rollback horizon (`pass_base_epoch - fork_epoch <= max_rewind_commits`, with `fork_epoch`
-recomputed after any branch switch) across every settled pass until every selection-relevant input that can affect its
-comparison (including late witnesses, branch extensions, and rival branches) has been resolved in a settled pass —
-dividing that same retained input across different bounded passes MUST NOT change the eventual canonical result. Input
-excluded by one cutoff remains eligible for a later pass while it stays inside the rollback horizon and at or after the
-retained anchor, until the protocol assigns it a terminal disposition. Implementations MUST NOT use timer tuning or pass
-partitioning to resolve a difference that the deterministic selection rules leave open.
+After relevant input closes under the assumptions in "Guarantees and assumptions", dividing that same retained input
+across different bounded passes MUST NOT change the eventual canonical result. Input excluded by one cutoff remains
+eligible for a later pass while it stays inside the rollback horizon and at or after the retained anchor, until the
+protocol assigns it a terminal disposition. Implementations MUST NOT use timer tuning or pass partitioning to resolve a
+difference that the deterministic selection rules leave open.
 
 **Finite-horizon non-guarantee (near-horizon pass-order sensitivity):** Partition-invariance is NOT guaranteed when
 competing forks sit near `max_rewind_commits` such that settling one pass pushes another branch — whether excluded from

@@ -100,6 +100,25 @@ A conformance snapshot for one group contains:
 Two clients have equivalent canonical protocol state when every applicable field above is equal. Full scenario
 quiescence additionally requires that neither client has an unresolved convergence pass or required publication.
 
+**Regrouped-pass equivalence.** Two clients, or a restarted client and its reference, can resolve the same closed input
+through different pass partitions. Under the closure assumptions in
+[../protocol-core/convergence.md#guarantees-and-assumptions](../protocol-core/convergence.md#guarantees-and-assumptions),
+they are regrouped-pass equivalent when every applicable field above except the last is equal and the effective
+application view is equal: the payloads still delivered and the state notifications still in effect after every
+withdrawal and invalidation. Only these may differ:
+
+- branch-recovery notifications, and withdrawn outputs with their withdrawals and invalidations, because they depend
+  on which intermediate branches an execution applied; and
+- the disposition and delivery of an MLS application message outside the retained app-payload window at the final
+  `high_water_tip_epoch` (`high_water_tip_epoch - message_epoch > app_payload_past_epoch_limit`; see
+  [../protocol-core/retained-history.md#app-payload-retention](../protocol-core/retained-history.md#app-payload-retention)).
+  From tip 1, one pass over `C(1->2) .. C(7->8)` expires an epoch-2 message as `stale` (`8 - 2 = 6 > 5`), while
+  settling at tip 7 first delivers it (`7 - 2 = 5`).
+
+Each execution still meets the withdrawal and duplicate-effect rules in
+[../protocol-core/durability.md#application-effects-after-restart](../protocol-core/durability.md#application-effects-after-restart)
+on its own.
+
 Local queue layout, transport cursors, retry counters, database row ids, storage encoding, pruned secrets, and private
 ratchet state are not part of canonical protocol-state equality. A test MAY compare those as separate availability,
 resource, or implementation assertions.
@@ -115,18 +134,10 @@ actions and transport outcomes, at complete observer boundaries. Observer atomic
 terminal effects, and duplicate-effect prevention hold unconditionally across restarts. The restarted client MAY expose
 a longer `PendingPublish`, `Merging`, `Recovering`, or `Blocked` interval; after required work completes:
 
-- whenever both executions resolve the same frozen batch (including terminal `Disbanded` or `Reinitialized`
-  transitions), the restarted client's complete snapshot MUST equal the reference snapshot;
-- whenever a restart legitimately changes pass partitioning (scenarios 5 and 6), under the convergence guarantees and
-  assumptions in
-  [../protocol-core/convergence.md#guarantees-and-assumptions](../protocol-core/convergence.md#guarantees-and-assumptions)
-  (no settled pass applies a terminal `Disbanded` or `Reinitialized` transition, and every competing branch remains at
-  or after the retained anchor and inside the rollback horizon across settled passes until every selection-relevant
-  input affecting its comparison — including late witnesses, branch extensions, and rival branches — has been resolved in
-  a settled pass), the restarted client MUST reach the same canonical group state, `high_water_tip_epoch`, dispositions,
-  and final effective application view as the reference (transient intermediate invalidations emitted only because one
-  pass partition temporarily applied and later superseded an intermediate branch may differ across partitions; required
-  withdrawals and duplicate-effect prevention are verified separately within each execution).
+- unless the restart changed pass partitioning, the restarted client's complete snapshot MUST equal the reference
+  snapshot, including after a terminal `Disbanded` or `Reinitialized` transition;
+- if the restart changed pass partitioning (scenarios 5 and 6), the restarted client MUST be regrouped-pass equivalent
+  to the reference ("Canonical snapshot" above) whenever the closure assumptions hold.
 
 Conformance tests for this contract MUST cover at least these boundaries:
 
@@ -145,17 +156,13 @@ Conformance tests for this contract MUST cover at least these boundaries:
    one effective output per identity, and completes every required inverse effect. Repeat after an acknowledgement or
    equivalent projection has established observation and verify that restart does not create a second effective output.
 5. **Collecting:** interrupt with eligible admitted input collected and more input retained near each timer boundary.
-   Resetting local timers or changing pass partitioning may delay settlement but, under the convergence closure and
-   horizon assumptions above, produces the same canonical group state, `high_water_tip_epoch`, dispositions, and final
-   effective application view as uninterrupted execution (with required withdrawals and duplicate prevention verified
-   within each execution).
+   Resetting local timers or changing pass partitioning may delay settlement but, under the closure assumptions, reaches
+   a regrouped-pass equivalent result.
 6. **Frozen resolving batch:** interrupt while fixed-point work is incomplete. Recovery either resolves the identical
    batch or wholly recollects its still-eligible input; it never selects from an accidental subset or admits later
-   input into the old frozen batch. Under the convergence closure and horizon assumptions above, either recovery choice
-   reaches the same canonical group state, `high_water_tip_epoch`, dispositions, and final effective application view as
-   uninterrupted execution, with required withdrawals and duplicate prevention verified within each execution (whereas
-   near-horizon pass regrouping is governed by the finite-horizon non-guarantee in
-   [../protocol-core/convergence.md#convergence-policy](../protocol-core/convergence.md#convergence-policy)).
+   input into the old frozen batch. Under the closure assumptions, recollection reaches a regrouped-pass equivalent
+   result; near-horizon regrouping falls under the finite-horizon non-guarantee in
+   [../protocol-core/convergence.md#convergence-policy](../protocol-core/convergence.md#convergence-policy).
 7. **Selected branch applying:** interrupt after selection at each multi-part apply boundary, including a branch that
    supersedes previously delivered payloads or state notifications, a branch that disbands the group, and a branch
    that reinitializes the group ([../protocol-core/reinit.md](../protocol-core/reinit.md)). Recovery

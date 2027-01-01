@@ -28,16 +28,20 @@ Fixes [marmot#594](https://github.com/marmot-protocol/marmot/issues/594),
 
 Do:
 
-- Treat multi-pass partition-invariance and liveness in [convergence.md](./protocol-core/convergence.md) (and restart
-  snapshot equivalence in [durability.md](./protocol-core/durability.md) and [conformance.md](./foundation/conformance.md))
-  as scoped to clients starting from the same `high_water_tip_epoch` and retained anchor (modulo conformant pruning
-  outside the rollback horizon), with no settled pass applying a terminal `Disbanded` or `Reinitialized` transition,
-  and with every competing branch remaining at or after the retained anchor and within `max_rewind_commits` across
-  settled passes until every selection-relevant input affecting its comparison (including late witnesses, branch
-  extensions, and rival branches) has been resolved in a settled pass; near-horizon pass-order sensitivity — where
+- Scope multi-pass partition-invariance and liveness in [convergence.md](./protocol-core/convergence.md) to the closure
+  assumptions in "Guarantees and assumptions" (same starting `high_water_tip_epoch` and retained anchor modulo
+  conformant pruning, no settled pass applying a terminal `Disbanded` or `Reinitialized` transition or removing a
+  compared client's own leaf, and every competing branch remaining at or after the retained anchor and within
+  `max_rewind_commits` until its selection-relevant evidence is resolved); near-horizon pass-order sensitivity — where
   settling one pass pushes an excluded or already-resolved losing branch past `max_rewind_commits` before all
-  selection-relevant evidence is resolved — is an explicit finite-horizon non-guarantee requiring out-of-band recovery
-  rather than an unconditional partition-invariance claim (observer atomicity across restarts remains unconditional).
+  selection-relevant evidence is resolved — is an explicit finite-horizon non-guarantee requiring out-of-band recovery.
+- Define regrouped-pass equivalence once in [conformance.md](./foundation/conformance.md#canonical-snapshot) and
+  reference it from [convergence.md](./protocol-core/convergence.md) and [durability.md](./protocol-core/durability.md)
+  when pass partitioning changes (including scenarios 5 and 6), permitting only (a) differences in branch-recovery
+  notifications and withdrawn outputs/withdrawals/invalidations from intermediate branches and (b) disposition and
+  delivery differences for MLS application messages outside `app_payload_past_epoch_limit` at the final
+  `high_water_tip_epoch`; every restart that does not change pass partitioning still requires full snapshot equality,
+  and observer atomicity remains unconditional.
 - For unsigned Nostr-shaped Marmot app payloads inside MLS
   ([application-messages.md](./foundation/application-messages.md#encoding),
   [canonical-encoding.md](./foundation/canonical-encoding.md#nostr-shaped-values), and witness validation in
