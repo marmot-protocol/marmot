@@ -714,19 +714,32 @@ says otherwise.
   another slot or omits it, sets `history_key`, or is committed by a leaf matching no entry in parent `devices`; a
   sibling Commit or standalone `0x800e` proposal changing another device's `status` to `leaving` (or clearing
   `inactive`/`moved`), or mutating another device's `client`, `platform`, `announced_key_package`, `history_key`,
-  `linked_at`, or `linked_by`; a self-authored update setting `status` to `inactive` or moving out of `leaving`; any
+  `linked_at`, or `linked_by` (including when `S` itself commits sibling `T`'s standalone proposal targeting `S`'s
+  device-owned fields); a self-authored update changing `S`'s own `linked_at` or `linked_by`, setting `status` to
+  `inactive`, or moving out of `leaving`; any
   update transitioning to `moved(3)`; `remove_rejected_slot` or `set_rejected_slot` targeting an existing `not_me`
   record; `remove_rejected_slot` paired with `set_device` for the same slot; and `set_rejected_slot(not_me)` for a slot
   already listed in `devices` or `rejected_slots`. Verify receivers still accept a sibling marking an `active` entry
   `inactive`, a sibling editing `label`/`settings`/`rename_id`, a device updating its own
   `client`/`platform`/`announced_key_package`/`history_key` or transitioning its own status `inactive|moved -> active`
-  or `active|inactive|moved -> leaving`, and a sibling removing a `removed` rejected slot on its own.
+  or `active|inactive|moved -> leaving` (including when `S` sends a standalone `0x800e` proposal for its own
+  `history_key` or `leaving` transition and sibling `T` commits it), and a sibling removing a `removed` rejected slot
+  on its own.
 - Verify pairing answer handling across three devices:
   - With existing devices A and B neither trusting a device group, C sends a Request and the user accepts on A (B does
     not answer). Verify B does not send Cancel on A's Answer or C's Reveal and A+C completes. Repeat with A trusting a
     device group and B an unlinked device without a trusted device group; verify B does not cancel A+C.
-  - With A trusting a device group, an unlisted or rejected slot answers C's Request (or C's Reveal names that slot).
-    Verify A ends the session, sends Cancel `unexpected_message`, and warns locally.
+  - With A trusting a device group and caught up, an unlisted or rejected slot answers C's Request (or C's Reveal names
+    that slot). Verify A ends the session, sends Cancel `unexpected_message`, and warns locally. Verify that once A has
+    accepted a valid Reveal naming A's own Answer, a late Answer from another slot is ignored and does not cancel A+C.
+  - With A trusting a device group and holding unprocessed device-group input, deliver an Answer and then a Reveal
+    naming a slot not currently in A's roster, then let A catch up before session expiry. Verify A defers cancelling
+    while unprocessed input remains (stopping offers to answer/confirm), then once caught up sends Cancel
+    `unexpected_message` and warns if the slot is still unlisted, or ends without Cancel if the caught-up roster now
+    lists that slot.
+  - With A trusting a device group listing offline sibling B, an attacker answers C's Request naming B's slot. Verify A
+    does not auto-cancel on the Answer or Reveal (and may show a local notice naming B), while B cancels and warns if B
+    sees that Answer or Reveal for a live session it did not answer.
   - On any existing device A (grouped or ungrouped), deliver an Answer claiming A's own primary slot when A did not
     answer or with a `key` differing from A's sent Answer, and separately a Reveal naming A's primary slot when A did not
     answer. Verify A ends the session, sends Cancel `unexpected_message`, and warns locally; verify A ignores its own
