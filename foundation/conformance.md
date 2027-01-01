@@ -1,11 +1,51 @@
-# Conformance state equivalence
+# Conformance profiles and state equivalence
 
 Status: adopted.
 
 Security context: [protocol threat model](../security-considerations.md#formalization-and-review-boundary).
 
-This document defines the protocol-state projection used to compare Marmot clients in deterministic conformance tests.
-It defines equality over protocol meaning, not equality over implementation storage.
+This document defines the conformance profiles an independent Marmot implementation may target and the protocol-state
+projection used to compare Marmot clients in deterministic conformance tests. It defines equality over protocol
+meaning, not equality over implementation storage.
+
+## Conformance profiles
+
+An independent implementation does not need to implement every feature document in this repository to interoperate as a
+Marmot client. Conformance is layered into three profiles:
+
+1. **Core Marmot (minimum interoperable profile).** Everything required for a single-device client to create, join,
+   converge, message in, leave, and disband end-to-end encrypted Marmot groups:
+   - [foundation/](./README.md) (identity, authorization proofs, KeyPackages, canonical encoding, application messages,
+     wire envelopes, MLS profile, errors, registries, and this document);
+   - [protocol-core/](../protocol-core/README.md) (group setup, joining, messaging, departure, group state,
+     publish lifecycle, inbound processing, convergence, retained history, and durability; plus
+     [../protocol-core/reinit.md](../protocol-core/reinit.md), `marmot.group.reinit.v1` (`0x8010`), and
+     [../features/group-reinit.md](../features/group-reinit.md) when supporting existing-group ciphersuite upgrades);
+   - the required core app components: `marmot.group.admin-policy.v1` (`0x8003`), `marmot.group.lifecycle.v1`
+     (`0x800c`), `marmot.member.account-identity-proof.v2` (`0x8009`, plus `0x8011` v3 when advertising
+     post-quantum/hybrid proofs), and the active transport's signed routing component (`0x8004` on Nostr);
+   - at least one transport binding (currently [../transports/nostr.md](../transports/nostr.md)).
+
+   A Core Marmot client preserves unknown optional `app_data_dictionary` entries byte-for-byte per
+   [../app-components/README.md](../app-components/README.md#unknown-data) and ignores unrecognized optional app-event
+   kinds. It MAY also advertise and enforce the zero-data `marmot.group.account-devices.v1` (`0x800d`) component so it
+   can participate in groups created by multi-device clients without implementing the Multi-Device Profile below (and
+   MAY retain support for retired `0x8006` receive-role validation per its retirement rules when joining legacy groups).
+2. **Multi-Device Profile (optional layer over Core Marmot).** Adds linked-device rosters, sibling chat admission,
+   account state synchronization, and sibling recovery using `0x800d`, `0x800e`, `0x800f`, and the multi-device feature
+   documents ([../features/device-pairing.md](../features/device-pairing.md),
+   [../features/device-group.md](../features/device-group.md),
+   [../features/account-sync.md](../features/account-sync.md), and
+   [../features/sibling-recovery.md](../features/sibling-recovery.md)). A Core Marmot client does not need to read or
+   implement any of these documents.
+3. **Optional Feature Profiles.** Independently adoptable features scoped by their own app component ids, capability
+   markers, or app-event kinds: group metadata and retention (`0x8001`, `0x8002`, `0x8005`, `0x8007`), encrypted media
+   (`0x800b`, legacy `0x8008`, [../features/encrypted-media.md](../features/encrypted-media.md)), external ratchet-tree
+   references (`0xf2e1`, [../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md)), post-quantum
+   Welcome wraps (`0x8014`), push notifications (`0xf2e3`, `0x8013`,
+   [../features/push-notifications.md](../features/push-notifications.md)), content moderation
+   ([../features/content-moderation.md](../features/content-moderation.md)), and agents in chats
+   ([../features/agents-in-chats.md](../features/agents-in-chats.md)).
 
 ## Canonical snapshot
 

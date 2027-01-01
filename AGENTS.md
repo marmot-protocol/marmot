@@ -50,8 +50,15 @@ top-level file stays cross-surface only.
 - Treat Nostr relays in the Nostr routing component as canonical signed group state for Nostr-routed groups.
 - Keep app components in `app-components/`. Feature docs MAY require and reference them.
 - Transport docs own outer envelopes, delivery addressing, publish targets, fetch rules, and transport validation.
-- Protocol-core docs own required group flows and group-state transitions.
+- Protocol-core docs own required group flows and group-state transitions. Keep `protocol-core/` minimal and
+  feature-agnostic: use generic extension hooks rather than adding feature-specific lifecycle pseudo-states or
+  cross-feature interaction matrices there.
 - Feature docs own optional or user-visible flows and cross-reference the surfaces that implement them.
+- Apply the 3-bucket filter in [`principles.md`](principles.md#distinguish-wire-contracts-from-local-client-policy) to
+  every spec change: keep wire/consensus/security invariants as `MUST`, downgrade interop-helpful conventions to
+  `SHOULD`/`MAY`, and move local client heuristics, timers, and UI choreography to
+  [`implementation-model.md`](implementation-model.md) (never disguised as imperative present-tense prose in normative
+  docs).
 - AppDataUpdate proposal forms and their default request path are defined in
   [`app-components/README.md`](app-components/README.md) ("GroupContext Update Processing").
 - When a change alters what an implementation must, should, or may do, add an entry at the top of
