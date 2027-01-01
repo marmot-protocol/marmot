@@ -13,10 +13,11 @@ epochs and they do not replace MLS commit validation.
 
 Convergence has separate safety and liveness guarantees.
 
-For safety, clients that start from the same retained anchor, use the same convergence policy, and resolve the same
-frozen authenticated input batch with the same retained dependencies MUST select the same canonical branch and assign
-the same convergence dispositions. Transport arrival order, local scheduling, and device speed do not weaken this
-requirement.
+For safety, clients that start from the same `high_water_tip_epoch` and retained anchor (or differ only in conformant
+pruning of states outside the rollback horizon), use the same convergence policy, and resolve the same frozen
+authenticated input batch with the same retained dependencies MUST select the same canonical branch and assign the same
+convergence dispositions. Transport arrival order, local scheduling, conformant pruning timing, and device speed do not
+weaken this requirement.
 
 For liveness across more than one pass, the relevant input must eventually close. Relevant input is closed for a group
 when there is a finite set of valid selection-relevant input and authenticated dependencies, no later valid input can
@@ -48,7 +49,8 @@ every convergence pass, and every branch scored within it, uses the same values.
 
 The convergence policy contains:
 
-- `max_rewind_commits`: how far back from the current tip a branch MAY fork and still be eligible.
+- `max_rewind_commits`: how far back from the group's monotone `high_water_tip_epoch` a branch MAY fork and still be
+  eligible.
 - `app_payload_past_epoch_limit`: how many past MLS epochs MAY still produce delivered app payloads or app-payload
   witnesses (the exact window formula is in [retained-history.md](./retained-history.md), "App-payload retention").
 - `settlement_quiescence_ms`: the minimum time without new selection-relevant input before a client MAY treat a
@@ -168,6 +170,19 @@ open a convergence pass. In a later pass, that client can switch to another bran
 and the client has not applied a terminal transition. This correction is no precedent for changing a rule on which
 conforming clients already agree: that needs a new component as above.
 
+Measuring the rollback horizon, deferred Commit expiry, and retained-history floor from the monotone
+`high_water_tip_epoch` ("Eligibility" and [retained-history.md](./retained-history.md)) is likewise a version-1
+correction, not a new policy component. Earlier version-1 text measured both from the current canonical tip, which let a
+witness-boosted tip fall expose a conformantly pruned epoch inside the rollback horizon and split clients that differed
+only in pruning eagerness. Clients MUST use `high_water_tip_epoch` in every group. Until every member updates (and while updated clients that
+initialized to different values have not yet reached the same `high_water_tip_epoch`), clients can disagree after a
+witness-boosted tip fall if a late branch arrives from the newly exposed epoch. A client that updates
+without a recorded `high_water_tip_epoch` initializes it to the highest `tip_epoch` among its
+current canonical branch and the losing branches that an earlier settled pass resolved and that are still eligible
+from the current canonical tip. Input that no settled pass has resolved, including a queued backlog or the batch of an
+interrupted pass, MUST NOT raise it; that input counts when its own pass settles. If the client cannot tell whether a
+pass resolved a branch, it leaves that branch out. Updating does not by itself open a convergence pass.
+
 ## Fork detection
 
 While the lifecycle is `Stable`, a fork-shaped conflict is detected when retained input produces a valid, eligible
@@ -212,36 +227,43 @@ admitted through a bounded convergence pass, even when it would otherwise be a
 linear edge. This mandatory pass is a terminalization/reinitialization boundary,
 not a new branch-scoring rule.
 
-If no retained state passes the Commit's parent-dependent MLS authentication, the Commit remains deferred while its
-authenticated source epoch is inside or ahead of the rollback horizon. Once authentication identifies its candidate
-parent, a failed authorization check is terminal `authorization_failed`. An implementation MUST NOT infer terminal
-authorization failure merely from the current absence of that parent.
+If no retained state passes the Commit's parent-dependent MLS authentication, the Commit remains deferred only while its
+authenticated source epoch is at or after the retained anchor and inside or ahead of the rollback horizon. A Commit whose source epoch is older than the retained anchor
+(never held before creation, join, or verified repair, or already released by conformant pruning) is immediately `stale`
+(`BeyondAnchor`), never `deferred` and never `MissingRetainedAnchor` (see
+[retained-history.md](./retained-history.md#late-commits)). Once authentication identifies its candidate parent, a
+failed authorization check is terminal `authorization_failed`. An implementation MUST NOT infer terminal authorization
+failure merely from the current absence of that parent.
 
-A commit whose parent is not available remains deferred while its authenticated MLS source epoch is inside or ahead of
-the rollback horizon. Deferred Commit expiry is epoch-based, not a local wall-clock policy:
+A commit whose parent is not available remains deferred while its authenticated MLS source epoch is at or after the
+retained anchor and inside or ahead of the rollback horizon. Deferred Commit expiry is epoch-based, not a local
+wall-clock policy:
 
 ```text
-canonical_tip_epoch - commit_source_epoch > max_rewind_commits
+high_water_tip_epoch - commit_source_epoch > max_rewind_commits
 ```
 
-Here `canonical_tip_epoch` is the epoch of the client's current canonical group state when it performs the check, and
-`commit_source_epoch` is the epoch authenticated by the deferred MLS handshake message.
+Here `high_water_tip_epoch` is the group's live monotone high-water tip epoch defined in "Eligibility" below,
+and `commit_source_epoch` is the epoch authenticated by the deferred MLS handshake message.
 
-Deferred expiry deliberately uses the live canonical tip so obsolete input can age out as canonical state advances
-across completed passes. Branch eligibility uses the frozen `pass_base_epoch` instead so an open pass cannot change its
-rollback horizon while comparing candidates.
+Deferred expiry deliberately uses the live `high_water_tip_epoch` so obsolete input ages out monotonically as canonical
+state advances across completed passes and never re-enters the horizon after a witness-boosted tip fall. Branch
+eligibility uses the frozen `pass_base_epoch` instead so an open pass cannot change its rollback horizon while comparing
+candidates.
 
 When that condition becomes true, the client reclassifies the Commit as stale and MAY release its retained bytes. If
-the parent arrives first, the client replays the Commit and applies the normal candidate validity and `fork_epoch`
-eligibility checks; a newly discovered fork outside the horizon is stale even when the child Commit's own source epoch
-was more recent.
+the parent state becomes available first and passes parent-dependent MLS authentication, a branch whose `fork_epoch` is
+already outside the rollback horizon makes the Commit immediately `stale` (`stale_epoch`) without replay; otherwise the
+client replays the Commit and applies the normal candidate validity and `fork_epoch` eligibility checks (a newly
+discovered fork outside the horizon is stale even when the child Commit's own source epoch was more recent).
 
 A client MUST NOT trust transport-provided parent metadata when building a branch. Parentage is derived by replaying MLS
 bytes against retained candidate states.
 
 Each candidate branch has:
 
-- `fork_epoch`: the epoch where the branch diverged from retained canonical state;
+- `fork_epoch`: the epoch where the branch diverged from retained canonical state. A client MUST recompute it whenever
+  canonical state switches branches; a value already outside the rollback horizon stays outside and can be kept;
 - `tip_epoch`: the epoch reached after replaying the branch's valid commits;
 - `tip_priority`: the authenticated ordering class of the branch's tip Commit. A Commit is `ordinary` when one Marmot
   authorization rule that permits a committer without admin authority covers the whole Commit in its candidate parent
@@ -267,8 +289,22 @@ part, as defined in "Splits".
 
 ## Eligibility
 
-A convergence pass snapshots `pass_base_epoch`, the epoch of the canonical group state when that pass starts. It stays
-fixed until the pass selects and applies one branch; candidate replay during the pass does not advance it.
+Each group maintains a monotone `high_water_tip_epoch`: the highest `tip_epoch` reached by a valid eligible branch in
+any settled convergence pass (or confirmed local Commit application) for the group. It is initialized to the epoch at
+which the client created, joined, or replaced canonical state via a verified repair (an in-place restoration of retained
+state preserves the existing `high_water_tip_epoch`). Whenever a convergence pass
+settles and applies its selected branch (including when the existing canonical branch wins recovery),
+`high_water_tip_epoch` updates atomically to `max(high_water_tip_epoch, max_eligible_tip_epoch)`, where
+`max_eligible_tip_epoch` is the highest `tip_epoch` among all valid eligible candidate branches in that frozen batch
+(including valid eligible losing branches; by the depth bound in "Branch selection", `max_eligible_tip_epoch` is at most
+`max_witness_override_depth` above the selected tip). Whenever a confirmed local Commit is applied (`Merging -> Stable`),
+`high_water_tip_epoch` updates atomically to `max(high_water_tip_epoch, new_canonical_tip_epoch)`.
+`high_water_tip_epoch` MUST NOT decrease when a witness-boosted branch lowers the canonical tip or across a restart
+([durability.md](./durability.md)). Candidate replay during an open pass, unapplied staged Commits, invalid branches,
+deferred Commits without a parent, and outside-horizon branches MUST NOT advance `high_water_tip_epoch`.
+
+A convergence pass snapshots `pass_base_epoch` from `high_water_tip_epoch` when that pass starts. It stays fixed until
+the pass selects and applies one branch; candidate replay during the pass does not advance it.
 
 Only branches inside the rollback horizon relative to that fixed base are eligible:
 
@@ -280,11 +316,44 @@ Branches outside that horizon MUST NOT be selected.
 
 A branch that needs a retained state older than the retained anchor MUST NOT be selected.
 
+Because `high_water_tip_epoch` never decreases, the rollback horizon never moves backwards:
+
+- after every settled pass, `canonical_tip_epoch >= high_water_tip_epoch - max_rewind_commits` unconditionally (for any
+  policy with `max_witness_override_depth <= max_rewind_commits`), because every eligible branch satisfies
+  `tip_epoch >= fork_epoch >= pass_base_epoch - max_rewind_commits` and any newly raised `high_water_tip_epoch` is at
+  most `max_witness_override_depth` above the selected tip;
+- losing branches count, so clients that start from the same `high_water_tip_epoch` and resolve the same branches end at
+  the same `high_water_tip_epoch` however passes divide those branches, provided each branch is eligible in the pass that
+  first resolves it. A branch that a cutoff leaves out can still fall outside the horizon, and become `stale`, when that
+  pass settles (the acquisition limit in "Guarantees and assumptions");
+- conformant pruning under [retained-history.md](./retained-history.md#pruning) releases only states whose own epoch
+  satisfies `high_water_tip_epoch - epoch > max_rewind_commits`, so no conformantly pruned state can ever re-enter the
+  rollback horizon, and two clients starting from the same `high_water_tip_epoch` and retained anchor that differ only
+  in pruning eagerness always have the same eligible branches and assign the same convergence dispositions.
+
 A losing branch remains eligible for a later pass while its `fork_epoch` is inside the rollback horizon measured from
-the live canonical tip and all state needed to replay it remains at or after the retained anchor. It becomes permanently
-ineligible, and its retained-only inputs become stale, when the live canonical tip moves it outside that horizon, its
-required state is older than the retained anchor, or it has a terminal validity failure. Losing one pass is not by
-itself permanent ineligibility.
+the live `high_water_tip_epoch` and all state needed to replay it remains at or after the retained anchor. It becomes
+permanently ineligible, and its retained-only inputs become stale, when the live `high_water_tip_epoch` moves it outside
+that horizon, its required state is older than the retained anchor, or it has a terminal validity failure. Losing one
+pass is not by itself permanent ineligibility.
+
+Conformance case: under convergence policy v1 (`max_rewind_commits = 5`, `max_witness_override_depth = 1`), clients
+start at canonical tip 6 (`0..6`, `high_water_tip_epoch = 6`), with `Y = C(6->7), C(7->8)` (no witnesses) and
+`X = C(6->7')` (witness quorum at `7'`). Whether a client resolves `Y` then `X` (canonical tip falls `8 -> 7'`), `X`
+then `Y`, or `{X, Y}` in one pass, every client settles at tip `7'` with `high_water_tip_epoch = 8`, and retains
+`high_water_tip_epoch = 8` across a restart. An eager client prunes epoch 2 (`8 - 2 = 6 > 5`, retained anchor 3) while a
+lazy client keeps epoch 2 (retained anchor 2). When `Z = C(2->3'') .. C(8''->9'')` arrives after that, every client classifies `C(2->3'')` as `stale` (`BeyondAnchor` /
+`stale_epoch` on the eager client; `stale_epoch` on the lazy client, which does not replay it), never `deferred` and
+never `MissingRetainedAnchor`, and stays at tip `7'`. `C(3''->4'') .. C(8''->9'')` stay `deferred` on both clients. Each
+becomes `stale` once `high_water_tip_epoch` is more than 5 above its source epoch, at 9 for `C(3''->4'')`. By contrast,
+if a late Commit `C(8->9)` arrives extending the still-eligible losing branch `Y` (`fork_epoch = 6`, `8 - 6 = 2 <= 5`),
+both clients replay it against `Y`'s retained epoch-8 state under case 3 of
+[retained-history.md](./retained-history.md#late-commits), select tip 9 on effective depth (`3` vs. `1 + 1`), and
+advance `high_water_tip_epoch` to 9 (which then expires `C(3''->4'')` as `stale`).
+
+Update case: a client at canonical tip 6 has no recorded `high_water_tip_epoch` and holds the unresolved linear Commits
+`C(6->7) .. C(11->12)`. It initializes `high_water_tip_epoch = 6`. The pass that resolves them finds the branch eligible
+(`6 - 6 = 0`) and settles at tip 12 with `high_water_tip_epoch = 12`.
 
 ## Splits
 
@@ -482,10 +551,13 @@ requirement is the resulting view. Once convergence is settled, the state notifi
 those derivable from the accepted commits on the selected branch, and a group-state change that lost branch selection
 MUST NOT remain visible to the application as a completed change.
 
-If required retained state is unavailable, the client MUST report the missing retained anchor and MUST NOT mutate
-canonical group state. Temporary unavailability leaves convergence `Blocked`. If the state is inside the rollback
-horizon, is permanently missing or corrupt, and no verified repair path is available, the client enters
-`Unrecoverable`.
+If required retained state — state at or after the retained anchor and inside the rollback horizon that was not released
+by conformant pruning, or state required to replay the selected branch — is unavailable, the client MUST NOT mutate
+canonical group state. Temporary unavailability leaves convergence `Blocked`. If that required retained state is
+permanently missing or corrupt and no verified repair path is available, the client MUST report `MissingRetainedAnchor`
+and move the group to `Unrecoverable`. State older than the retained anchor (never held before creation, join, or
+verified repair, or released by conformant pruning outside the rollback horizon) is not missing retained state and
+follows [retained-history.md](./retained-history.md#late-commits).
 
 After applying the selected branch, retained-state release follows
 [retained-history.md](./retained-history.md) ("Pruning"); that document owns the pruning obligation and its exceptions.

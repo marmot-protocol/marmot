@@ -150,11 +150,11 @@ surviving members join at Epoch 1 and catch up on Epoch `>= 2` commits per step 
      - Enforce that the targeted unpublished `ReInit` `KeyPackage` was issued specifically for `psk_group_id` (mismatch
        -> `authorization_failed`, leaving `KeyPackage` intact).
      - Hold the `Welcome` **`deferred`** (Category `—`; leave `KeyPackage` and its private keys intact) ONLY while
-       `psk_group_id` (`G_old`) is in `PendingPublish`, `Merging`, or `Recovering`, OR is in `Stable` at
-       `canonical_tip_epoch` with `canonical_tip_epoch - (psk_epoch - 1) <= max_rewind_commits` ([convergence.md](./convergence.md#eligibility),
+       `psk_group_id` (`G_old`) is in `PendingPublish`, `Merging`, or `Recovering`, OR is in `Stable` with
+       `high_water_tip_epoch - (psk_epoch - 1) <= max_rewind_commits` ([convergence.md](./convergence.md#eligibility),
        permitting normal out-of-order `Welcome`-before-Commit arrival while bounded by `KeyPackage` `Lifetime.not_after`).
      - If `psk_group_id` is unknown locally, `Disbanded`, `Unrecoverable` (with no active bounded convergence pass),
-       `Stable` past the rollback horizon (`canonical_tip_epoch - (psk_epoch - 1) > max_rewind_commits`, including a
+       `Stable` past the rollback horizon (`high_water_tip_epoch - (psk_epoch - 1) > max_rewind_commits`, including a
        previously deferred Epoch-1 `Welcome` once `G_old` advances past horizon), OR `Reinitialized` with non-matching
        `(old_group_epoch, new_group_id)`, reject **`ReInitPredecessorMismatch`** (`authorization_failed`), releasing
        the `Welcome` and preserving the `KeyPackage` and any `resumption_psk_secret`.

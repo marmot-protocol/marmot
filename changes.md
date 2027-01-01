@@ -13,6 +13,50 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2027-01-01: Anchor rollback horizon and retained history to monotone high-water tip epoch
+
+Pull request: [marmot#593](https://github.com/marmot-protocol/marmot/pull/593) (fixes
+[marmot#579](https://github.com/marmot-protocol/marmot/issues/579)). Changes
+[convergence](./protocol-core/convergence.md), [retained history](./protocol-core/retained-history.md),
+[durability](./protocol-core/durability.md), [ReInit](./protocol-core/reinit.md),
+[inbound processing](./protocol-core/inbound-processing.md), [group state](./protocol-core/group-state.md), and
+[security considerations](./security-considerations.md#assumptions).
+
+Do:
+
+- Track a per-group monotone `high_water_tip_epoch` initialized at group creation, Welcome join, or a verified repair
+  that replaces canonical state (in-place restoration preserves it),
+  updated atomically to `max(high_water_tip_epoch, max_eligible_tip_epoch)` across all valid eligible candidate branches
+  in the frozen batch whenever a convergence pass settles (including when the existing canonical branch wins recovery)
+  and to `max(high_water_tip_epoch, new_canonical_tip_epoch)` when a confirmed local Commit is applied, and retained or
+  reconstructed across restarts; never decrease it on a witness-boosted tip fall or advance it during candidate replay,
+  unapplied staging, or from invalid/outside-horizon input.
+- On upgrade from an implementation that did not persist `high_water_tip_epoch`, initialize it to the highest
+  `tip_epoch` among the current canonical branch and the losing branches already resolved by an earlier settled pass
+  that remain eligible from the current canonical tip, excluding unresolved retained input (such as a queued backlog or
+  interrupted pass) and any branch whose prior resolution cannot be established, without opening a convergence pass.
+  Until all members update (and while updated clients that initialized to different values have not yet reached the same
+  `high_water_tip_epoch`), clients can disagree after a witness-boosted tip fall if a late branch arrives from the newly
+  exposed epoch.
+- Snapshot `pass_base_epoch` from `high_water_tip_epoch` and measure the rollback horizon, losing-branch eligibility,
+  deferred Commit expiry, minimum retained history, conformant pruning, delivery app-payload retention, and `ReInit`
+  Welcome deferral horizon from `high_water_tip_epoch` instead of the current canonical tip.
+- Prune retained states only when their own epoch leaves the rollback horizon
+  (`high_water_tip_epoch - epoch > max_rewind_commits`), releasing advancement-only MLS state (such as `init_secret` and
+  private path material) once a losing branch becomes permanently ineligible while keeping in-horizon authentication
+  material (with the branch's `fork_epoch`, without pruned ancestor secrets) until its own epoch ages out so eager and
+  lazy pruners assign identical branch selections and convergence dispositions.
+- Never replay a late or unreplayed Commit whose source epoch is outside the rollback horizon for any purpose (even
+  while its parent state is still retained, without restricting reconstruction of already-accepted or retained state
+  under `durability.md`), so unmaterialized descendants stay `deferred` until their own source epochs expire on eager
+  and lazy pruners alike; recompute `fork_epoch` for retained branches whenever canonical state switches branches.
+- Classify late Commits unambiguously by `(commit_source_epoch, retained_anchor, high_water_tip_epoch)`: advance
+  `retained_anchor` only through conformant pruning (never storage loss), report `stale` (`BeyondAnchor` /
+  `stale_epoch`) for commits older than `retained_anchor` (including conformantly pruned epochs) and `stale`
+  (`stale_epoch`) for epochs outside `high_water_tip_epoch - max_rewind_commits`, defer in-horizon/future epochs at or
+  after `retained_anchor` whose parent state is unavailable, and reserve `MissingRetainedAnchor` / `Unrecoverable`
+  strictly for permanent storage loss or corruption of required retained state inside the rollback horizon.
+
 ## 2027-01-01: Tier-3 admin device re-add, confirmed leaf removal, and restored-device slot retirement
 
 Fixes [marmot#531](https://github.com/marmot-protocol/marmot/issues/531) and

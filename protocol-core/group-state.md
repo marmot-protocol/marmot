@@ -114,8 +114,8 @@ until a branch is selected and applied (`-> Stable`, `-> Disbanded`, or `-> Rein
 permanently missing or corrupt and no verified repair path is available (`-> Unrecoverable`).
 
 The direct `Stable -> Unrecoverable` transition applies when normal linear processing discovers that required retained
-history or authenticated state inside the rollback horizon is permanently unavailable or corrupt and no defined
-authenticated repair path can restore it. A client does not enter `Recovering` merely to pass through to
+history or authenticated state at or after the retained anchor and inside the rollback horizon is permanently
+unavailable or corrupt and no defined authenticated repair path can restore it. A client does not enter `Recovering` merely to pass through to
 `Unrecoverable` when no fork recovery is possible.
 
 A client MUST reject a local group-state commit while the group is in `PendingPublish`, `Merging`, `Recovering`, or
@@ -149,7 +149,8 @@ state transition because required material is permanently missing or corrupt and
 
 Examples include:
 
-- a retained state inside the rollback horizon is permanently missing;
+- a required retained state at or after the retained anchor and inside the rollback horizon (not released by conformant
+  pruning) is permanently missing;
 - required material is missing or corrupt, so the client cannot validate any candidate branch from the retained anchor;
 - local group state is corrupt and cannot validate the retained commit path;
 - a possibly published local transition is permanently unavailable and cannot be reconstructed; or
