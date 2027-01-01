@@ -732,11 +732,11 @@ says otherwise.
   - With A trusting a device group and caught up, an unlisted or rejected slot answers C's Request (or C's Reveal names
     that slot). Verify A ends the session, sends Cancel `unexpected_message`, and warns locally. Verify that once A has
     accepted a valid Reveal naming A's own Answer, a late Answer from another slot is ignored and does not cancel A+C.
-  - With A trusting a device group and holding unprocessed device-group input, deliver an Answer and then a Reveal
-    naming a slot not currently in A's roster, then let A catch up before session expiry. Verify A defers cancelling
-    while unprocessed input remains (stopping offers to answer/confirm), then once caught up sends Cancel
-    `unexpected_message` and warns if the slot is still unlisted, or ends without Cancel if the caught-up roster now
-    lists that slot.
+  - With A trusting a device group it is not caught up with, deliver an Answer and then a Reveal naming a slot that is
+    neither in A's roster nor locally rejected, once where A has not answered and once where it has. Verify A sends no
+    Cancel on the Answer, ends the session on the Reveal, and sends no Cancel for it afterwards, neither on catching up
+    nor as `timeout`. Repeat with a slot named only by A's locally retained rejections; verify A ends the session on
+    the Answer, sends Cancel `unexpected_message`, and warns.
   - With A trusting a device group listing offline sibling B, an attacker answers C's Request naming B's slot. Verify A
     does not auto-cancel on the Answer or Reveal (and may show a local notice naming B), while B cancels and warns if B
     sees that Answer or Reveal for a live session it did not answer.

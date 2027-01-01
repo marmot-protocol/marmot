@@ -236,7 +236,10 @@ surrounding UX flows, notices, retry scheduling, and local bookkeeping are clien
   or rejected slot), do not offer Link and explain why (identifying which device needs an update when known). During
   confirmation, let the user name the new device and adjust initial settings (`"add to all my chats"` and
   `"bring chat history"` defaulting on; `"keep while inactive"` off). Once the roster lists a newly linked device,
-  other devices stop offering Link for that request and can show the labels of the new and approving devices.
+  other devices stop offering Link for that request and can show the labels of the new and approving devices. When the
+  app opens to approve a link, catch up with the device group before handling waiting pairing messages, so the
+  unlisted-slot check in [features/device-pairing.md](./features/device-pairing.md#existing-device) reads a current
+  roster.
 - **Removal, failed-link, and sign-out notices:** Tell the user when a failed-link undo removes a newly joined device,
   when a device is unlinked (persisted across restarts), when a `leaving` Commit fails to confirm within the ~30-second
   fallback window, when a chat cannot be left on sign-out (for example, last active admin), and when a gone device's

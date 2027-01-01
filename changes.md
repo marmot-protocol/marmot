@@ -49,9 +49,11 @@ Do:
   not already used to join any group (including a discarded copy after a failed link).
 - In [features/device-pairing.md](./features/device-pairing.md#existing-device), an existing device SHOULD wait for
   explicit user acceptance before sending an Answer, and SHOULD end a live session, send Cancel `unexpected_message`,
-  and warn its user locally on an Answer or Reveal spoofing its own slot, naming a rejected slot, or (when it trusts a
-  device group) naming a slot not listed in its roster; a device trusting no device group MUST NOT auto-cancel merely
-  because another unrejected slot answered.
+  and warn its user locally on an Answer or Reveal spoofing its own slot, naming a rejected slot (in the roster or
+  retained locally), or, when it is caught up with its trusted device group, naming a slot that roster does not list as
+  a device. A device that trusts no device group, or is not caught up with the one it trusts, MUST NOT auto-cancel
+  merely because another unrejected slot answered. A device that has accepted a valid Reveal naming its own Answer
+  ignores later Answers.
 - Treat newly linked device abuse mitigation (removal/edit attribution visibility and optional local `kind 473` history
   delay) as local client policy in
   [implementation-model.md](./implementation-model.md#device-group-lifecycle-policy) rather than adding clock-based

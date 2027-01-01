@@ -275,17 +275,14 @@ A receiver MUST compare MACs in constant time.
      echoed Answer;
    - if `slot` equals its own primary slot when it has not answered this session or with a `key` differing from the
      Answer it sent, OR if `slot` is a rejected slot (in its trusted device group's roster or its locally retained
-     rejections), OR if this device trusts a device group, has no unprocessed input for it, and `slot` is not listed as
-     a device `slot` in that roster, it SHOULD end the session, send Cancel `unexpected_message` for that session, and
-     warn its user locally that an unknown or unexpected device answered the link request;
-   - if this device trusts a device group with unprocessed input remaining and `slot` is neither its own primary slot
-     nor listed as a device or rejected slot in its current roster, it MUST NOT automatically send Cancel yet; it
-     records the observed `slot` and re-evaluates this check once caught up (before session expiry), ignoring the
-     Answer if `slot` is then listed in its roster and applying the unknown-slot cancel and warning above if `slot` is
-     still unlisted;
+     rejections), OR if this device is [caught up](./device-group.md#marking-and-removing-inactive-devices) with its
+     trusted device group and `slot` is not listed as a device `slot` in that roster, it SHOULD end the session, send
+     Cancel `unexpected_message` for that session, and warn its user locally that an unknown or unexpected device
+     answered the link request;
    - otherwise — when `slot` is another device `slot` listed in its trusted device group's roster, or when this device
-     trusts no device group and `slot` is neither its own primary slot nor locally rejected — it MUST NOT
-     automatically send Cancel on that Answer alone (it ignores the Answer until a Reveal arrives).
+     trusts no device group or is not caught up with the one it trusts, and `slot` is neither its own primary slot nor
+     rejected as above — it MUST NOT automatically send Cancel on that Answer alone (it ignores the Answer until a
+     Reveal arrives).
 5. On a Reveal for a live session it holds:
    - if `answer_slot` equals its own primary slot and it answered this session:
      - if the commitment computed from the revealed key and the request does not equal the request's `commitment`, it
@@ -293,20 +290,15 @@ A receiver MUST compare MACs in constant time.
      - if the shared secret is invalid, it sends Cancel `unexpected_message` and ends the session;
      - otherwise it derives the code and shows it;
    - if `answer_slot` equals its own primary slot when it has not answered this session, OR if `answer_slot` is a
-     rejected slot (in its trusted device group's roster or its locally retained rejections), OR if this device trusts
-     a device group, has no unprocessed input for it, and `answer_slot` is not listed as a device `slot` in that roster,
-     it SHOULD end the session, send Cancel `unexpected_message` for that session, and warn its user locally that an
+     rejected slot (in its trusted device group's roster or its locally retained rejections), OR if this device is
+     caught up with its trusted device group and `answer_slot` is not listed as a device `slot` in that roster, it
+     SHOULD end the session, send Cancel `unexpected_message` for that session, and warn its user locally that an
      unknown or unexpected device answered the link request;
-   - if this device trusts a device group with unprocessed input remaining and `answer_slot` is neither its own primary
-     slot nor listed as a device or rejected slot in its current roster, it stops offering to answer or confirm this
-     session but keeps the session and observed `answer_slot` pending until the device group catches up or the session
-     expires; once caught up before expiry, it ends the session without Cancel if `answer_slot` is now listed in its
-     roster (and MAY show a local notice naming that sibling), or applies the unknown-slot cancel (`unexpected_message`)
-     and local warning above if `answer_slot` is still unlisted;
    - otherwise — when `answer_slot` is another device `slot` listed in its trusted device group's roster, or when this
-     device trusts no device group and `answer_slot` is neither its own primary slot nor locally rejected — it ends the
-     session without sending Cancel, and MAY show a local notice that that sibling (or another unlinked device, when
-     trusting no device group) answered so the user can verify whether that device actually shows the code.
+     device trusts no device group or is not caught up with the one it trusts, and `answer_slot` is neither its own
+     primary slot nor rejected as above — it ends the session without sending Cancel, then or later, and MAY show a
+     local notice that that sibling (or, when its roster does not list the slot, an unrecognized device) answered so
+     the user can verify whether that device actually shows the code.
 6. Its user decides once. If the codes match, the device sends its Confirm with the id of the group it will add the new
    device to and the signature key of its own leaf in it. Which group that is, the device group's rules decide
    ([device-group.md](./device-group.md), "Approving"). For a group it has not created yet, that is the key it will
@@ -392,15 +384,15 @@ or a Request.
   cancel the session (`unexpected_message`) and warn its user when it sees an Answer or Reveal spoofing its own slot,
   naming a rejected slot, or — when it trusts a device group and is caught up — naming a slot not listed in its roster
   ([Existing device](#existing-device)). Residual risk remains if:
-  - no honest device trusting a device group is online (including before the account has a device group, where an
-    ungrouped device cannot distinguish an attacker from another legitimate unlinked device and therefore does not
-    auto-cancel);
+  - no honest device that trusts a device group is online and caught up with it when the Answer or Reveal arrives. A
+    device that trusts none (including before the account has a device group) cannot distinguish an attacker from
+    another legitimate unlinked device, and one that is behind cannot distinguish an attacker from a sibling linked
+    since, so neither auto-cancels for an unlisted slot or repeats the check later;
   - the attacker copies an offline listed sibling's public primary slot id into its Answer (because `Answer.slot` is
     unauthenticated, online siblings cannot distinguish that Answer from a legitimate sibling Answer and do not
     auto-cancel; detection relies on the user noticing that the named sibling is not showing the code, or on the
     spoofed sibling cancelling if it sees the session); or
-  - the attacker suppresses the Cancel (or an honest grouped device stays behind on device-group input past session
-    expiry) before the user confirms without comparing.
+  - the attacker suppresses the Cancel before the user confirms without comparing.
 
   (Note also that while a member of a trusted device group is online, an unlisted legitimate device — including a device
   belonging to a separate split device group — answering a link request will be treated as unknown and cancelled by the
