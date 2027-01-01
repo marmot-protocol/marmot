@@ -211,6 +211,31 @@ timers, retry heuristics, server choices, and user-facing flows are local client
   recovery words. Report partial or incomplete restores distinctly rather than claiming no backup or complete recovery,
   and prompt for words again on any later attempt after cancellation or restart.
 
+## Device group lifecycle policy
+
+[features/device-group.md](./features/device-group.md) defines the trust boundaries, link profile, roster invariants,
+removal/sign-out safety rules, `rename_id` fork-recovery contract, and kind `457` heartbeat wire format. The
+surrounding UX flows, notices, retry scheduling, and local bookkeeping are client policy:
+
+- **Pairing prompts, dismissal, and naming:** When a pairing request is ineligible (incompatible suites, full roster,
+  or rejected slot), do not offer Link and explain why (identifying which device needs an update when known). During
+  confirmation, let the user name the new device and adjust initial settings (`"add to all my chats"` and
+  `"bring chat history"` defaulting on; `"keep while inactive"` off). Once the roster lists a newly linked device,
+  other devices stop offering Link for that request and can show the labels of the new and approving devices.
+- **Removal, failed-link, and sign-out notices:** Tell the user when a failed-link undo removes a newly joined device,
+  when a device is unlinked (persisted across restarts), when a `leaving` Commit fails to confirm within the ~30-second
+  fallback window, when a chat cannot be left on sign-out (for example, last active admin), and when a gone device's
+  leaf remains in a chat that does not require `0x800d` so an admin can remove it.
+- **Slot-deletion retries and Devices-screen edits:** Retry failed transport slot deletions with local backoff until
+  accepted. Render the Devices screen from canonical roster state; if an earlier label/settings edit's recovery Commit
+  is still unresolved, defer new edits for that device and ask the user to retry once settled.
+- **Heartbeat bookkeeping and inactivity UX:** Persist the last accepted heartbeat send time across restarts and retry
+  unaccepted heartbeats at the next opportunity. Interpret `last_activity` conservatively under clock skew (a slow
+  sender clock errs toward showing inactive; a fast sender clock read late errs toward hiding an idle device). Track
+  local caught-up intervals (`24`-hour gap restarts, `30`-day display/mark and `90`-day eviction cadence), show
+  inactive badges on the Devices screen, and prompt users whose device group cannot catch up to run an explicit local
+  reset and re-link.
+
 ## Diagnostics
 
 Logs, errors, metrics, and traces should avoid account ids, group ids, message ids, relay URLs, pubkeys, payloads,

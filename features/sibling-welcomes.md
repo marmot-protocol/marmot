@@ -326,9 +326,8 @@ founding Add using one unused, unexpired private KeyPackage of that ciphersuite 
 ## Upgrading a chat group with linked siblings (ReInit)
 
 Device groups (`0x800e`) do not use `ReInit` ([../protocol-core/reinit.md#non-device-groups-only](../protocol-core/reinit.md#non-device-groups-only)).
-An existing `0x0001` device group stays classical. Fresh pairing into a different group
-([Moving between device groups](./device-group.md#moving-between-device-groups) or [Explicit local reset](./device-group.md#explicit-local-reset)
-followed by a new link) does not upgrade the original group or inherit its roster as a whole.
+An existing `0x0001` device group stays classical. Fresh pairing into a different group ([Explicit local reset](./device-group.md#explicit-local-reset) followed by a new
+link) does not upgrade the original group or inherit its roster as a whole.
 
 When upgrading a non-device chat group (`G_old`) under [../protocol-core/reinit.md](../protocol-core/reinit.md) and
 [group-reinit.md](./group-reinit.md):

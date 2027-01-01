@@ -40,7 +40,7 @@ enum {
   active(0),
   inactive(1),
   leaving(2),
-  moved(3),
+  moved(3),   // reserved / deprecated; do not emit
   (255)
 } DeviceStatusV1;
 
@@ -109,8 +109,10 @@ Each device the account has linked has one `DeviceEntryV1`:
 - `settings` holds one flag per bit: bit 0 (`0x01`) "add to all my chats", bit 1 (`0x02`) "bring chat history", and
   bit 2 (`0x04`) "keep while inactive". The other bits MUST be zero.
 - `status` is `active`, `inactive` (the device's siblings marked it inactive), `leaving` (the device recorded that it
-  is signing out), or `moved` (it left this device group for another,
-  [../features/device-group.md](../features/device-group.md#moving-between-device-groups)).
+  is signing out), or `moved` (reserved / deprecated; senders MUST NOT emit `moved(3)`). Receivers MUST still decode
+  `moved(3)` canonically for wire backward compatibility and MUST treat any entry with status `moved(3)` as non-active
+  and non-eligible (not active for sibling Welcomes, recovery, gap-fill claims, heartbeats, inactivity marking, or
+  sibling-assisted sign-out).
 - `announced_key_package` is the `KeyPackageRef` ([RFC 9420](https://www.rfc-editor.org/rfc/rfc9420), section 5.2) of
   the confirmed package when the device is added, then of the primary package it announces, if any.
   The creator starts with its last published primary package, if any. A `KeyPackageRefV1` holds the raw output of
@@ -133,7 +135,7 @@ Each device the account has linked has one `DeviceEntryV1`:
 removal was decided ([../features/device-group.md](../features/device-group.md), "The removal Commit"). A `removed`
 record made by the Commit that removes the device's entry keeps the `tag_signature_key` that entry had, if it had one,
 so that the account's devices can still recognize that device's tags ([device-tag-v1.md](./device-tag-v1.md), "Reading
-tags"). A record made after a failed link's undo took the entry, or carried into another device group, keeps none: no
+tags"). A record made after a failed link's undo took the entry keeps none: no
 key it could keep is one the roster binds to the slot ("Key binding"). A `not_me` record has none: a rejected sign-in
 never had an entry. When a device writes a `not_me` record, and what it then stops asking about, is in
 [../features/sign-in-detection.md](../features/sign-in-detection.md) ("New sign-ins"), and what a rejection does beyond that is in
@@ -300,9 +302,7 @@ account may edit any entry. No device outranks another.
 A user edit of a device's label or settings MUST be an inline roster update in a Commit made by the editing device;
 it MUST NOT be a standalone proposal ([../features/device-group.md](../features/device-group.md), "Labels, clients
 and platforms"). The requirement to use the editing device's own inline Commit is a sender rule; receivers do not
-reject a proposal or Commit solely for violating it. The device's own `moved` status update has the same sender-only
-inline-Commit requirement ([../features/device-group.md](../features/device-group.md#leaving-the-old-device-group)).
-Other roster updates MAY be inline or standalone. A standalone roster update is validated against its source epoch's roster when it is received, and against the candidate parent's
+reject a proposal or Commit solely for violating it. Other roster updates MAY be inline or standalone. A standalone roster update is validated against its source epoch's roster when it is received, and against the candidate parent's
 roster when a Commit carries it.
 
 ## Removal
@@ -419,6 +419,7 @@ member replaying that group's earlier Commits would refuse them, since an earlie
 let it set its own, and kept a key in a lone or carried `removed` record. This revision does not carry such a device
 group over; how its devices move to a new one is outside this specification.
 
-The experimental move transition adds `moved(3)` under this draft id. Every participant in a device group using moves
-must update to understand it first. Older draft decoders reject the value, and the component id does not distinguish
-those revisions. This transition supports no mixed-revision operation and adds no capability negotiation.
+`DeviceStatusV1.moved(3)` is reserved and deprecated after the experimental move flow was removed in favor of
+[explicit local reset](../features/device-group.md#explicit-local-reset) and fresh pairing. Enum values are not
+renumbered so existing roster payloads carrying `3` still decode cleanly; senders MUST NOT emit `moved(3)`, and
+receivers treat it as non-active and non-eligible.

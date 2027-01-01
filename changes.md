@@ -13,6 +13,43 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2027-01-01: Drop moving between device groups and compress device-group.md under the 3-bucket filter
+
+Part of [marmot#573](https://github.com/marmot-protocol/marmot/issues/573) (following
+[marmot#522](https://github.com/marmot-protocol/marmot/issues/522)). Changes
+[device group](./features/device-group.md),
+[device roster](./app-components/device-roster-v1.md),
+[device tag](./app-components/device-tag-v1.md),
+[device pairing](./features/device-pairing.md),
+[MLS protocol](./foundation/mls-protocol.md),
+[sibling recovery](./features/sibling-recovery.md),
+[sibling Welcomes](./features/sibling-welcomes.md),
+[account small state](./features/account-small-state.md),
+[sign-in detection](./features/sign-in-detection.md),
+[security considerations](./security-considerations.md#t5-malicious-members-administrators-and-same-account-devices),
+and [implementation model](./implementation-model.md#device-group-lifecycle-policy).
+
+Do:
+
+- Remove the `Moving between device groups` flow; switching to another device group uses
+  [explicit local reset](./features/device-group.md#explicit-local-reset) followed by fresh code-confirmed pairing.
+- Keep `DeviceStatusV1.moved(3)` in [device-roster-v1.md](./app-components/device-roster-v1.md) as reserved/deprecated
+  without renumbering enum values: senders MUST NOT emit `moved(3)`, while decoders MUST still decode `3` canonically
+  and treat any `moved(3)` entry as non-active and non-eligible (for sibling Welcomes, recovery, gap-fill claims,
+  heartbeats, inactivity marking, and sibling-assisted sign-out).
+- Keep all Bucket 1 invariants in [device-group.md](./features/device-group.md) as explicit `MUST` / `MUST NOT`:
+  link profile and PQ downgrade prevention, trust anchor and Welcome reservation, primary-slot resolution and
+  rechecks, `tag_signature_key` binding, explicit local reset security boundary, failed-link undo and removal-cause
+  disambiguation, `30`-day gone-slot key retention (`>= 4` keys per slot), unlinked-device halt and sign-out
+  boundaries, `rename_id` fork-recovery provenance/no-op cancellation, kind `457` heartbeat wire format and
+  `(slot, linked_at)` scoping, and inactivity removal guards.
+- Treat interop-helpful conventions as `SHOULD` / `MAY` (Bucket 2): `cannot_link` Cancel advisories, default initial
+  device settings, `3600`-second approver link timeout, ~`30`-second sign-out fallback and sibling commit jitter,
+  `client`/`platform` announcement bundling, `1`-hour heartbeat cadence, and `24`-hour catch-up / `30`-day mark /
+  `90`-day inactivity removal thresholds.
+- Move local UX warnings/prompts, Link-offer dismissal, slot-deletion retry backoff, and local heartbeat/inactivity
+  bookkeeping guidance to [implementation-model.md](./implementation-model.md#device-group-lifecycle-policy) (Bucket 3).
+
 ## 2027-01-01: Compress history delivery and account backups under the 3-bucket filter
 
 Part of [marmot#573](https://github.com/marmot-protocol/marmot/issues/573). Changes
@@ -911,7 +948,7 @@ Changes [features/device-group.md](./features/device-group.md#explicit-local-res
 ## 2026-11-03: Moving one device between device groups
 
 Pull request: [marmot#498](https://github.com/marmot-protocol/marmot/pull/498), for [mdk#2628, D102](https://github.com/marmot-protocol/mdk/issues/2628).
-Changes [features/device-group.md](./features/device-group.md#moving-between-device-groups),
+Changes [features/device-group.md](./features/device-group.md),
 [app-components/device-roster-v1.md](./app-components/device-roster-v1.md),
 [app-components/device-tag-v1.md](./app-components/device-tag-v1.md), and
 [features/account-small-state.md](./features/account-small-state.md#starting); updates the non-normative

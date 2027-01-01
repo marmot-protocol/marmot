@@ -229,13 +229,10 @@ can also put any inviter and a confirmation on a [sibling Welcome](features/sibl
 that omits an invitation generation: unless local policy holds it pending, the new device shows that inviter and the
 chat confirmed, and no invitation decision, including one the sender's own copy may hold, can later undo it.
 
-[Moving one device](features/device-group.md#moving-between-device-groups) requires another code-confirmed link.
-Old roster membership grants no destination authority; trust changes only when the destination's selected first-own
-Commit establishes Made. Old admitted traffic can still finish, and old members retain copied keys/content. An
-unrecoverable destination before Made can leave the move pending with original trust until ordinary repair or manual
-local recovery. Corrupt or unreadable local move facts can fail progress/status reads and need manual recovery or
-reset/relink; no automatic unlinked signal is promised, and old trust is not reconstructed. Old siblings may ask about
-the moved device's sign-in after cleanup. Moves promise no outstanding Welcome/history delivery across device groups.
+Switching a device to another device group requires an
+[explicit local reset](features/device-group.md#explicit-local-reset) followed by a fresh code-confirmed link. Old
+roster membership grants no destination authority, and resetting local continuity neither erases secrets already held by
+old peers nor recalls already-admitted work.
 
 [Sibling chat recovery (`kind 479`)](features/sibling-recovery.md) keeps recovery probes, offers, grants, and
 replacement Welcomes encrypted inside the trusted device group with verified `0x800f` sender tags, preserves `kind 461`

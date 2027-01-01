@@ -14,8 +14,8 @@ sibling chat admission, private KeyPackages, and sibling Welcomes live in
 
 ## Surfaces
 
-- Feature: [device-group.md](./device-group.md), which defines the device group, trust, linking, moving between device
-  groups, explicit local reset, labels/clients/platforms, and removal; and
+- Feature: [device-group.md](./device-group.md), which defines the device group, trust, linking, explicit local reset,
+  labels/clients/platforms, and removal; and
   [history-delivery.md](./history-delivery.md) (`history_key` bundled in roster announcement updates).
 - App component: [marmot.account.device-roster.v1](../app-components/device-roster-v1.md) (`0x800e`), whose entries
   carry `announced_key_package` and `not_me` / `removed` rejected slots.

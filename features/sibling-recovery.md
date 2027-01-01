@@ -83,7 +83,7 @@ order and insignificant whitespace, and MUST drop any message that:
   reference whenever an inline Welcome would exceed the transport binding's inline threshold, e.g. `64 KiB` on Nostr);
 - arrives outside the selected trusted device group, or from a sending leaf whose `0x800f` device tag at the message's
   device-group epoch does not verify against the receiver's current trusted roster as a current roster device slot
-  `sender_slot` that is neither `leaving` nor `moved`, or where `sender_slot` is the receiver's own slot;
+  `sender_slot` that is neither `leaving` nor reserved `moved`, or where `sender_slot` is the receiver's own slot;
 - for directed messages (`offer`, `grant`, `recovery_welcome`), has `to` not equal to the receiver's own roster
   `SlotId`.
 
