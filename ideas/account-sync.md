@@ -91,7 +91,7 @@ of the past. History is read-only content.
 **The device that adds the laptop to a chat also sends that chat's history.** At link time that is the approving
 iPhone. Later it is whichever sibling fills a gap. There is exactly one adder per chat, so nothing needs coordinating.
 
-The spec covers only this rule so far ([../features/account-sync.md](../features/account-sync.md), "History
+The spec covers only this rule so far ([../features/history-delivery.md](../features/history-delivery.md), "History
 deliveries"). The offers below, filling in after a known loss, and confirmations are set aside; MDK tracks them in
 [mdk#2799](https://github.com/marmot-protocol/mdk/issues/2799).
 
@@ -183,14 +183,14 @@ What matches across her devices:
 - **Mute and notification settings per chat.**
 - **Archived or hidden chats.**
 - **Invite decisions.** Accept/Decline follows the shared admission generation and explicitly inherited sibling Adds
-  described in [the account-sync feature](../features/account-sync.md#invitation-decisions). Higher version wins;
+  described in [the account small-state feature](../features/account-small-state.md#invitation-decisions). Higher version wins;
   at equal version decline wins. A decision never joins a device or undoes an already requested Leave. Independent
   later external admissions or different admission forks can prompt again; unidentified older invites stay local-only.
 
 **Not drafts.** A draft belongs to the device it was typed on.
 
 These change often, so they travel as **device-group messages, not roster commits**. Read positions, pins, mutes and
-archive are specified in [../features/account-sync.md](../features/account-sync.md): the furthest read position wins,
+archive are specified in [../features/account-small-state.md](../features/account-small-state.md): the furthest read position wins,
 the highest version wins for the others, and every device breaks a tie the same way, whatever order changes arrive in.
 Every device sends everything it holds at least once a day, and a newly linked device asks its other devices to do so
 at once. This works whether or not history is on for that device.
@@ -269,7 +269,7 @@ them, so if she still has her old words, she can still restore them. If she has 
 replacing them is all she needs to do. Anyone who already copied an old backup and also has the old words can still
 read that old copy; nothing can take it back.
 
-The first adopted [restore flow](../features/account-sync.md#restoring-history-from-backups) restores history only
+The first adopted [restore flow](../features/account-backups.md#restoring-history-from-backups) restores history only
 for chats the device currently belongs to. Before a real join, an index supplies availability metadata, not a
 transcript or membership. That flow leaves the current recovery key and archived preferences unchanged. The pre-join
 read-only transcript described next, the broader disaster recovery, and "Keeping the same words" behavior below remain
@@ -345,14 +345,14 @@ It needs nothing beyond gift wraps and the existing add, so it can come after th
 1. **Roster additions.** Each device's history key, the backup writer, and the recovery key's public half join the
    roster component defined with the multi-device device group.
 2. **History transfer.** History keys, the bundle format and history deliveries from the adder, inline or through
-   Blossom, are specified in [../features/account-sync.md](../features/account-sync.md). Still to come there: transfer
+   Blossom, are specified in [../features/history-delivery.md](../features/history-delivery.md). Still to come there: transfer
    offers, older-history offers, manifests and confirmations, whose kinds
    [../foundation/registries.md](../foundation/registries.md) holds for them (see
    [mdk#2799](https://github.com/marmot-protocol/mdk/issues/2799)).
-3. **Small-state sync.** Specified in [../features/account-sync.md](../features/account-sync.md).
+3. **Small-state sync.** Specified in [../features/account-small-state.md](../features/account-small-state.md).
 4. **Backups.** The recovery key (how the 12 words derive its key pair, sealing to it, and the account entry that
    holds it) and writing backups (the archive format, the backup pointer, retention, deletion and takeover) are
-   specified in [../features/account-sync.md](../features/account-sync.md), and the pointer's Nostr event in
+   specified in [../features/account-backups.md](../features/account-backups.md), and the pointer's Nostr event in
    [../transports/nostr.md](../transports/nostr.md). History-only restore for chats the device currently belongs to is
    specified there too; restoring small state and broader disaster recovery remain to come.
 5. **Re-add requests**, when they are picked up.

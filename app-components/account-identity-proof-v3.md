@@ -203,7 +203,7 @@ it issues them under its own key, and still adopts a seed that arrives later.
 
 #### Losing the seed
 
-The seed lives only in a device's protected key storage. [Backups](../features/account-sync.md#backups), sealed to the
+The seed lives only in a device's protected key storage. [Backups](../features/account-backups.md), sealed to the
 recovery key, do not carry it. A device whose storage no longer holds the seed generates a new one, as a device without a transferred seed
 does. Its proofs, KeyPackages and leaves under the previous key are then stale, and it refreshes its leaves under the
 new one. A device that has a linking device in a post-quantum device group thereby shows that device a different key in

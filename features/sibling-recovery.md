@@ -39,8 +39,8 @@ attempt-budget and cooldown tuning, and presentation of fork-local messages — 
   from `grant.key_package`).
 - Features: [device-group.md](./device-group.md) (trusted device group, roster, `0x800f` sender verification, `kind 461`
   isolation, heartbeat resend), [ratchet-tree-reference.md](./ratchet-tree-reference.md) (optional out-of-band ratchet
-  tree for `recovery_welcome`), and [account-sync.md](./account-sync.md) (admission continuity and optional scoped delta
-  `kind 473` history delivery).
+  tree for `recovery_welcome`), [account-small-state.md](./account-small-state.md) (admission continuity), and
+  [history-delivery.md](./history-delivery.md) (optional scoped delta `kind 473` history delivery).
 
 ## Scope and invariants
 
@@ -235,7 +235,7 @@ all of the following against its current `Stable`, `Settled` canonical state for
    pending local removal or covered by the 30-day `removed` exclusion of
    [Private sibling Add admission](./device-group.md#private-sibling-add-admission), has no recorded `SelfRemove`
    departure for `group_id` on this coordinator, and `group_id`'s current admission generation has no winning `decline`
-   decision ([account-sync.md](./account-sync.md#invitation-decisions)).
+   decision ([account-small-state.md](./account-small-state.md#invitation-decisions)).
 4. **Exact active-leaf match:** the settled tree contains **exactly one** current leaf whose credential identity equals
    this account and whose `SHA-256(LeafNode.signature_key)` equals `old_device_key_hash`; that leaf is NOT the
    coordinator's own leaf; and if that leaf carries a readable `0x800f` tag under the trusted roster, the tag reads as
@@ -314,7 +314,7 @@ Once every check passes, the coordinator:
    [Resending a published sibling Welcome](./device-group.md#resending-a-published-sibling-welcome) until the newly
    added leaf updates or commits, `Lifetime.not_after` (or `available_until`) passes, the requester's slot is gone, the
    replacement Commit is terminally invalidated (below), or the chat becomes terminal/discarded;
-6. is exempt from mandatory full-history `kind 473` transfer ([account-sync.md](./account-sync.md#history-deliveries))
+6. is exempt from mandatory full-history `kind 473` transfer ([history-delivery.md](./history-delivery.md#history-deliveries))
    and MAY instead send one best-effort scoped delta `kind 473` delivery only when the requester's current roster entry
    has "bring chat history" enabled and a usable history key, the coordinator still holds the chat with a valid own
    device-group tag, and `group_id` is within `1..256` bytes.

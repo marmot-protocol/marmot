@@ -866,7 +866,7 @@ lookup inputs; it does not make `D` a fallback destination.
 
 ## Backup pointer
 
-An account's backup pointer ([../features/account-sync.md](../features/account-sync.md#backup-pointer)) is a
+An account's backup pointer ([../features/account-backups.md](../features/account-backups.md#backup-pointer)) is a
 [NIP-78](https://github.com/nostr-protocol/nips/blob/master/78.md) application-data event: kind `30078`, authored and
 signed by the account identity. It has exactly one tag, `d`, whose value is the pointer's 32-byte address as 64
 lowercase hexadecimal characters, and its `content` is the pointer's encrypted content. Nothing in the event says it is

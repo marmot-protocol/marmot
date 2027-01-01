@@ -123,7 +123,7 @@ Each device the account has linked has one `DeviceEntryV1`:
   (`32` bytes for Ed25519 under `0x0001`; larger post-quantum keys such as `1,312` bytes for `ML-DSA-44` fit within
   `TagSignatureKeyV1<1..8192>`). The Commit that adds the device sets it, and it never changes ("Key binding").
 - `history_key` is the device's history key: the public key its siblings seal chat history to
-  ([../features/account-sync.md](../features/account-sync.md), "History keys"). It is a public key of the HPKE KEM of
+  ([../features/history-delivery.md](../features/history-delivery.md), "History keys"). It is a public key of the HPKE KEM of
   the device group's ciphersuite, as that KEM serializes it (`32` bytes for X25519 under ciphersuite `0x0001`; `1,216`
   bytes for `MLKEM768-X25519` under hybrid post-quantum suites; up to `8,192` bytes in `ReservedKeyV1<1..8192>`). It is
   absent until the device sets it, and only the device itself sets it; receivers do not check who set it.
@@ -149,9 +149,9 @@ reads as unclaimed rather than as the removed device's ([device-tag-v1.md](./dev
 in the cleanup of a device that still keeps that slot's tag signature key
 ([../features/device-group.md](../features/device-group.md), "Devices the roster no longer lists").
 
-`AccountEntryV1` holds the account's backup settings ([../features/account-sync.md](../features/account-sync.md),
-"Backups"): `recovery_public_key` holds the account's recovery public key as
-[../features/account-sync.md](../features/account-sync.md#recovery-key) encodes it (Recovery Key v2 `tagged_pk` or
+`AccountEntryV1` holds the account's backup settings ([../features/account-backups.md](../features/account-backups.md)):
+`recovery_public_key` holds the account's recovery public key as
+[../features/account-backups.md](../features/account-backups.md#recovery-key) encodes it (Recovery Key v2 `tagged_pk` or
 legacy Recovery Key v1 X25519 public key, within `ReservedKeyV1<1..8192>`), absent while backups are off; and
 `backup_writer` names, by slot, the device that writes the account's backups.
 

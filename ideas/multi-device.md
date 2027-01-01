@@ -169,7 +169,7 @@ approves on the iPad, group 1 absorbs the laptop and desktop and group 2 is dele
 to from now on, and it says so: her old chats aren't available here, and people can re-invite her. If she has a backup,
 she can also choose **Restore from backup** to bring back her old chats' content, read-only until she is added back
 ([account-sync.md](./account-sync.md)). The first adopted
-[restore flow](../features/account-sync.md#restoring-history-from-backups) restores history only after the device
+[restore flow](../features/account-backups.md#restoring-history-from-backups) restores history only after the device
 actually joins a chat; before that, it keeps only availability metadata. The broader read-only-before-rejoin view
 above remains an idea.
 
@@ -372,14 +372,14 @@ devices.](multi-device/scene-6-invites.svg)
 - **Invites admitted together share the decision.** Accepting on one device resolves the matching admission on its
   siblings, including automatic sibling Adds that inherit it. A higher version wins; at equal version decline wins.
   A separate external admission or admission fork can prompt again, and older unidentified invites stay local-only
-  ([account sync](../features/account-sync.md#invitation-decisions)).
+  ([account small state](../features/account-small-state.md#invitation-decisions)).
 - **Declining requests departure on matching devices.** Each follows its ordinary Leave rules; it does not instantly
   remove every account leaf or affect unrelated invitation generations. A later accept cannot undo a requested Leave
   or rejoin a device automatically.
 - **Leaving a chat leaves it on her devices.** Leaving on one device declines the invitation the chat came in by, so her
   devices admitted with it leave too, and her devices that saw them leave don't add them back. A device that came in
   through a separate invitation stays until she leaves there as well, and if it never saw them leave it may add one back
-  ([account sync](../features/account-sync.md#invitation-decisions)). If she is the chat's only admin, she makes someone
+  ([account small state](../features/account-small-state.md#invitation-decisions)). If she is the chat's only admin, she makes someone
   else an admin before she can leave.
 - **Chats she creates** include her other devices from the start.
 - **A device that was missed** is added quietly by gap filling, unless its settings say otherwise.
@@ -533,7 +533,7 @@ the roster and no new permission rule is needed.
 **Device group messages** are app event kinds for things only needed in the moment: heartbeats, gap-fill claims,
 private KeyPackage requests and hand-offs, and Welcomes for sibling adds. Invite decisions travel as small state
 ([account-sync.md](./account-sync.md)), which has its own versions and recovery
-([../features/account-sync.md](../features/account-sync.md)). The sender is already identified by its leaf in the
+([../features/account-small-state.md](../features/account-small-state.md)). The sender is already identified by its leaf in the
 device group, so messages need no device identifier tag. The rule for roster versus message: anything a device linked
 later needs to know goes in the roster, except small state, which every device sends again from time to time.
 
@@ -549,7 +549,7 @@ that effect once the receiver is back online sends again:
 - **A private KeyPackage hand-off.** A sibling whose allocation is empty or close to expiry asks for more, as it already
   does. That request is the repair.
 - **History** recovers the same way ([account-sync.md](./account-sync.md)). Small state does not: every device sends
-  everything it holds again from time to time ([../features/account-sync.md](../features/account-sync.md)).
+  everything it holds again from time to time ([../features/account-small-state.md](../features/account-small-state.md)).
 
 **Matching leaves to devices.** Gap filling and sibling removal need to know which of the account's leaves in a chat
 belongs to which sibling. Labels don't help, because they never appear in chats. Each device puts a device tag in every
@@ -558,7 +558,7 @@ device's own key, and is sealed under a key that only the account's devices hold
 a chat it is still in it can still tell which leaf is whose. A sibling opens the tags on the account's leaves in each
 chat it is in. Other chat members see bytes they cannot read, different in every KeyPackage. No roster commit records
 anything about the chats, so joining a chat, leaving one, or rotating a key there never commits to the device group;
-small-state messages do name chats ([../features/account-sync.md](../features/account-sync.md)). A leaf created before
+small-state messages do name chats ([../features/account-small-state.md](../features/account-small-state.md)). A leaf created before
 its device was linked has no tag; the device tags it with its next update in that chat.
 
 **Private KeyPackage upkeep.** Private KeyPackages expire like public ones. A device replaces a sibling's allocation

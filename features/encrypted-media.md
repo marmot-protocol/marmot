@@ -113,7 +113,7 @@ filename profile also forbids U+0000.
 
 `media_secret` is key material. Clients MUST NOT publish, transmit, log, or expose it in diagnostics. A `file_key` is
 key material too: clients MUST NOT log it or expose it in diagnostics. A client MAY send a `file_key`, never
-`media_secret`, to the devices of its own account in a history bundle ([account-sync.md](./account-sync.md), "History
+`media_secret`, to the devices of its own account in a history bundle ([history-delivery.md](./history-delivery.md), "History
 bundles"), so a device that joined after the epoch can open that one file; it MUST NOT send it anywhere else. Clients
 SHOULD protect cached source-epoch media secrets at rest with confidentiality controls appropriate to the platform.
 Clients SHOULD retain recent epoch media secrets long enough to decrypt delayed media references according to local

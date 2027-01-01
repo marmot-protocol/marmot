@@ -53,7 +53,7 @@ Pull request: [marmot#574](https://github.com/marmot-protocol/marmot/pull/574) (
 [welcome wrap key](./app-components/nostr-welcome-wrap-key-v1.md#negotiation-and-presence),
 [Nostr transport](./transports/nostr.md#welcome-delivery),
 [device groups](./features/device-group.md#receiving-a-sibling-welcome),
-[account sync](./features/account-sync.md#history-deliveries),
+[history delivery](./features/history-delivery.md#history-deliveries),
 [ratchet tree reference](./features/ratchet-tree-reference.md#interaction-with-other-flows),
 [implementation model](./implementation-model.md#sibling-chat-recovery-policy), and
 [T5](./security-considerations.md#t5-malicious-members-administrators-and-same-account-devices) /
@@ -374,7 +374,9 @@ Pull request: [marmot#546](https://github.com/marmot-protocol/marmot/pull/546) (
 [features/README.md](./features/README.md),
 [features/group-reinit.md](./features/group-reinit.md),
 [features/device-group.md](./features/device-group.md#upgrading-a-chat-group-with-linked-siblings-reinit),
-[features/account-sync.md](./features/account-sync.md#continuity-across-reinit),
+[features/account-small-state.md](./features/account-small-state.md#continuity-across-reinit),
+[features/history-delivery.md](./features/history-delivery.md#continuity-across-reinit),
+[features/account-backups.md](./features/account-backups.md#continuity-across-reinit),
 [features/push-notifications.md](./features/push-notifications.md#reinitialization),
 [features/content-moderation.md](./features/content-moderation.md#continuity-across-reinit),
 [layout.md](./layout.md), and
@@ -405,7 +407,8 @@ Changes [foundation/identity.md](./foundation/identity.md#delivery-addressing-is
 [app-components/device-tag-v1.md](./app-components/device-tag-v1.md),
 [features/device-pairing.md](./features/device-pairing.md),
 [features/device-group.md](./features/device-group.md),
-[features/account-sync.md](./features/account-sync.md), and
+[features/history-delivery.md](./features/history-delivery.md),
+[features/account-backups.md](./features/account-backups.md), and
 [security-considerations.md](./security-considerations.md#sc-021).
 
 Do:
@@ -601,7 +604,7 @@ Pull request: [marmot#521](https://github.com/marmot-protocol/marmot/pull/521).
 Changes [app-components/device-roster-v1.md](./app-components/device-roster-v1.md#key-binding),
 [app-components/device-tag-v1.md](./app-components/device-tag-v1.md#producing-tags),
 [features/device-group.md](./features/device-group.md#the-removal-commit) and
-[features/account-sync.md](./features/account-sync.md#history-keys).
+[features/history-delivery.md](./features/history-delivery.md#history-keys).
 
 Any device of an account could rewrite any roster entry's `tag_signature_key`, so a device that rewrote or cleared its
 own key escaped removal, and no key the roster named showed which leaf was whose (mdk#3679).
@@ -628,7 +631,7 @@ memberships its first move kept there ([features/device-group.md](./features/dev
 ## 2026-11-24: A newly linked device gets small state before its chats
 
 Pull request: [marmot#518](https://github.com/marmot-protocol/marmot/pull/518).
-Changes [features/account-sync.md](./features/account-sync.md#broadcasts) and
+Changes [features/account-small-state.md](./features/account-small-state.md#broadcasts) and
 [features/device-group.md](./features/device-group.md#sending-forwarded-fields).
 
 A device linked within an hour of its siblings' last broadcasts got no small state until that hour passed, so it showed
@@ -692,7 +695,7 @@ for live agent text will use new ids.
 
 Pull request: [marmot#512](https://github.com/marmot-protocol/marmot/pull/512), for [mdk#3546](https://github.com/marmot-protocol/mdk/issues/3546).
 Changes [features/device-group.md](./features/device-group.md#message) and
-[features/account-sync.md](./features/account-sync.md#invitation-decisions).
+[features/account-small-state.md](./features/account-small-state.md#invitation-decisions).
 
 - A newly linked device used to show every chat it joined through a sibling Welcome as an invitation from its own
   account. Version 3 of the sibling Welcome adds the original inviter, and for a copy with no invitation generation,
@@ -794,7 +797,7 @@ Changes [protocol-core/member-departure.md](./protocol-core/member-departure.md#
 Pull request: [marmot#501](https://github.com/marmot-protocol/marmot/pull/501), for [mdk#3014](https://github.com/marmot-protocol/mdk/issues/3014).
 Changes [protocol-core/member-departure.md](./protocol-core/member-departure.md#behavior),
 [protocol-core/publish-lifecycle.md](./protocol-core/publish-lifecycle.md) and
-[features/account-sync.md](./features/account-sync.md#invitation-decisions).
+[features/account-small-state.md](./features/account-small-state.md#invitation-decisions).
 
 - A `Leaving` member publishes a fresh SelfRemove only while canonical state does not make its account an active admin.
   Group states on different branches that share an epoch number count as different source epochs for the rule against
@@ -859,7 +862,7 @@ Pull request: [marmot#498](https://github.com/marmot-protocol/marmot/pull/498), 
 Changes [features/device-group.md](./features/device-group.md#moving-between-device-groups),
 [app-components/device-roster-v1.md](./app-components/device-roster-v1.md),
 [app-components/device-tag-v1.md](./app-components/device-tag-v1.md), and
-[features/account-sync.md](./features/account-sync.md#starting); updates the non-normative
+[features/account-small-state.md](./features/account-small-state.md#starting); updates the non-normative
 [threat model](./security-considerations.md#t5-malicious-members-administrators-and-same-account-devices).
 
 - Move only this device through an ordinary code-confirmed link. Keep the original group trusted through Welcome
@@ -887,7 +890,7 @@ Changes [features/device-group.md](./features/device-group.md#moving-between-dev
 
 [#497](https://github.com/marmot-protocol/marmot/pull/497), for
 [mdk#2628](https://github.com/marmot-protocol/mdk/issues/2628), changes
-[features/account-sync.md](./features/account-sync.md) and [features/device-group.md](./features/device-group.md).
+[features/account-small-state.md](./features/account-small-state.md) and [features/device-group.md](./features/device-group.md).
 
 - **Leaving a chat.** A user leaving a chat now also records a decline for the device's own invitation generation, so
   the siblings admitted by that generation leave too and automatic sibling Adds from it stop. The device leaves by
@@ -917,7 +920,7 @@ Changes [features/device-group.md](./features/device-group.md#moving-between-dev
 ## 2026-11-02: Invitation decisions for a shared admission
 
 [PR #496](https://github.com/marmot-protocol/marmot/pull/496) updates
-[features/account-sync.md](./features/account-sync.md), [features/device-group.md](./features/device-group.md) and
+[features/account-small-state.md](./features/account-small-state.md), [features/device-group.md](./features/device-group.md) and
 [security-considerations.md](./security-considerations.md).
 Invitation generations hash the account and validated original admission context and are explicitly inherited in
 version-2 sibling Welcomes. A kind-475 invite item retains per-generation decisions, with higher version then equal
@@ -938,7 +941,7 @@ prose omitted its minimum. The security model now names remote-decline, new-Add 
 
 [#494](https://github.com/marmot-protocol/marmot/pull/494), for
 [mdk#2628, D49/D71/D93](https://github.com/marmot-protocol/mdk/issues/2628), changes
-[features/account-sync.md](./features/account-sync.md).
+[features/account-backups.md](./features/account-backups.md).
 
 - Restore history on demand using the existing recovery key, pointer and archive formats, including older listed
   backups in exact pointer order, newest first, preserving listed tie order.
@@ -987,7 +990,7 @@ prose omitted its minimum. The security model now names remote-decline, new-Add 
 [mdk#2628, D86](https://github.com/marmot-protocol/mdk/issues/2628), changes
 [features/device-group.md](./features/device-group.md),
 [app-components/device-roster-v1.md](./app-components/device-roster-v1.md), and
-[features/account-sync.md](./features/account-sync.md).
+[features/history-delivery.md](./features/history-delivery.md).
 
 - Allow post-link changes to all three device settings. Omitted values come from current roster state. Newly created
   founding and linked entries start with "keep while inactive" off; later choices and their recovery are preserved.
@@ -1058,7 +1061,7 @@ prose omitted its minimum. The security model now names remote-decline, new-Add 
 ## 2026-11-01: Writing backups (draft)
 
 [#487](https://github.com/marmot-protocol/marmot/pull/487) changes
-[features/account-sync.md](./features/account-sync.md), [transports/nostr.md](./transports/nostr.md),
+[features/account-backups.md](./features/account-backups.md), [transports/nostr.md](./transports/nostr.md),
 [foundation/identity.md](./foundation/identity.md), [foundation/registries.md](./foundation/registries.md) and
 [security-considerations.md](./security-considerations.md).
 
@@ -1173,7 +1176,7 @@ prose omitted its minimum. The security model now names remote-decline, new-Add 
 ## 2026-10-31: History bundles through Blossom (draft)
 
 [#483](https://github.com/marmot-protocol/marmot/pull/483) changes
-[features/account-sync.md](./features/account-sync.md). A kind `473` history delivery now carries exactly one of
+[features/history-delivery.md](./features/history-delivery.md). A kind `473` history delivery now carries exactly one of
 `bundle`, the ciphertext inline as before, and `blossom`, a JSON array of one to four Blossom servers that hold the
 ciphertext as one blob. Each is a base URL valid as an encrypted-media endpoint's is, and none appears twice. The sender
 uploads the ciphertext to `server_root || "/upload"` with BUD-02, sends the delivery only once each upload it names has
@@ -1215,8 +1218,8 @@ exactly the encoding. Clients that do not support device groups change nothing.
 ## 2026-10-31: The recovery key backups are sealed to (draft)
 
 [#476](https://github.com/marmot-protocol/marmot/pull/476) gives the device roster's account entry its meaning in
-[app-components/device-roster-v1.md](./app-components/device-roster-v1.md) and adds the "Backups" section of
-[features/account-sync.md](./features/account-sync.md). An account's recovery key is 12 BIP-39 English words carrying
+[app-components/device-roster-v1.md](./app-components/device-roster-v1.md) and adds [features/account-backups.md](./features/account-backups.md) (originally the "Backups" section of
+`features/account-sync.md`). An account's recovery key is 12 BIP-39 English words carrying
 128 bits of entropy, which derive an HPKE key pair under DHKEM(X25519, HKDF-SHA256) through HKDF-SHA256 with the salt
 `"marmot recovery key v1"` and the info `"marmot recovery key pair"`, whatever the device group's ciphersuite; the
 section gives test vectors. Values are sealed to it with `EncryptWithLabel` under the label `"Marmot Backup"`. Devices
@@ -1239,8 +1242,8 @@ nothing.
 ## 2026-10-31: History keys and history deliveries for an account's devices (draft)
 
 [#467](https://github.com/marmot-protocol/marmot/pull/467) gives the device roster's `history_key` its meaning in
-[app-components/device-roster-v1.md](./app-components/device-roster-v1.md) and adds the "History" section of
-[features/account-sync.md](./features/account-sync.md). Each device has one history key, an HPKE key pair under the
+[app-components/device-roster-v1.md](./app-components/device-roster-v1.md) and adds [features/history-delivery.md](./features/history-delivery.md) (originally the "History" section of
+`features/account-sync.md`). Each device has one history key, an HPKE key pair under the
 device group's ciphersuite, and writes its public half into its own roster entry in a roster update it already makes:
 the founder in the founding roster, a joining device in the update that first sets its `tag_signature_key`, and a device
 whose entry lacks its key, or holds another, in a later update of its own entry. A device never changes another device's
@@ -1424,7 +1427,7 @@ nothing.
 ## 2026-10-30: Resending small state after a withdrawn device-group message (draft)
 
 [#470](https://github.com/marmot-protocol/marmot/pull/470) changes
-[features/account-sync.md](./features/account-sync.md).
+[features/account-small-state.md](./features/account-small-state.md).
 
 - A device that does not keep which items a withdrawn update carried may send every item it holds again instead of only
   those items. A device that cannot tell whether a withdrawn device-group message was an update or a broadcast request
@@ -1509,7 +1512,8 @@ nothing.
 
 ## 2026-10-30: Small-state sync between an account's devices (draft)
 
-[#466](https://github.com/marmot-protocol/marmot/pull/466) adds [features/account-sync.md](./features/account-sync.md)
+[#466](https://github.com/marmot-protocol/marmot/pull/466) adds
+[features/account-small-state.md](./features/account-small-state.md) (originally `features/account-sync.md`)
 and registers kinds `475` and `476` in [foundation/registries.md](./foundation/registries.md). An account's devices keep
 each chat's read position, pin, mute and archive state the same by exchanging items in their device group: an update
 when the user changes one, and a broadcast of every item a device holds. Each item names its chat by raw MLS group id.
