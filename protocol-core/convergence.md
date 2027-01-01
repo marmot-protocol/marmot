@@ -160,6 +160,14 @@ This includes changes to eligibility, retention horizons, comparison order, witn
 other rule that can change the selected branch. Clients MUST NOT infer the active policy from software version. Until
 such a component exists, there is no mechanism to change the active policy.
 
+Settling forks from the latest split ("Splits" and "Branch selection") is part of version 1. It corrects an earlier
+version-1 text under which clients that held the same branches could select different ones, against "Guarantees and
+assumptions", so it is not a new policy and has no component. Clients MUST use it in every group. Until every member
+follows this correction, clients can select different branches in an affected fork. Updating a client does not by itself
+open a convergence pass. In a later pass, that client can switch to another branch only if the branch remains eligible
+and the client has not applied a terminal transition. This correction is no precedent for changing a rule on which
+conforming clients already agree: that needs a new component as above.
+
 ## Fork detection
 
 While the lifecycle is `Stable`, a fork-shaped conflict is detected when retained input produces a valid, eligible
@@ -252,10 +260,10 @@ Each candidate branch has:
   always byte-for-byte the tip Commit's own `commit_digest`, regardless of how many earlier Commits the branch contains;
   both are `SHA-256` over that tip Commit's MLS bytes. `tip_digest` is only a final tie-breaker after fixed authenticated
   metadata.
-- `raw_commit_depth`: the number of valid commits from `fork_epoch` to `tip_epoch`;
-- fully validated app-payload witnesses at the branch epochs defined below.
+- fully validated app-payload witnesses, as defined below.
 
-The branch epochs of a candidate are the epochs strictly greater than `fork_epoch` and at most `tip_epoch`.
+`fork_epoch` decides eligibility only. It is not the base for scoring: branches are scored from the split where they
+part, as defined in "Splits".
 
 ## Eligibility
 
@@ -278,15 +286,31 @@ ineligible, and its retained-only inputs become stale, when the live canonical t
 required state is older than the retained anchor, or it has a terminal validity failure. Losing one pass is not by
 itself permanent ineligibility.
 
+## Splits
+
+A split is a state where two or more eligible branches part: they share every Commit up to that state, and no longer
+share the next one. Its `split_epoch` is the epoch of that state. A branch that ends at that state while another
+continues parts from it there too.
+
+Branches are compared only at a split, and every value in that comparison starts at its `split_epoch`:
+
+- `raw_commit_depth` is the number of valid commits from `split_epoch` to the branch's `tip_epoch`;
+- the branch epochs are the epochs strictly greater than `split_epoch` and at most `tip_epoch`.
+
+The same branch can therefore have a different score at each split it takes part in. Commits that the compared branches
+share, and app payloads sent at the epochs they share, are no evidence for one of them over another and MUST NOT count.
+A client MUST NOT use the oldest state it retains, or the state it started replay from, as the base for a score: those
+differ between members that hold the same branches.
+
 ## App-payload witnesses
 
 An app-payload witness is an MLS application message whose Marmot app payload decrypts against a candidate branch state
-at one of that branch's branch epochs and passes the complete payload checks in
+at one of that branch's branch epochs for the split being compared and passes the complete payload checks in
 [../foundation/application-messages.md](../foundation/application-messages.md), including canonical structural
 decoding and receiver authentication requiring the inner author identity to equal the Marmot account identity
-authenticated by the MLS sender leaf. Decryption alone is not a witness. An MLS application message at `fork_epoch` or
-earlier is not an app-payload witness for any candidate. A witness MUST also be inside the retained app-payload window,
-evaluated with the candidate's `tip_epoch` as the reference tip (the window formula is in
+authenticated by the MLS sender leaf. Decryption alone is not a witness. An MLS application message at `split_epoch` or
+earlier is not an app-payload witness for any branch compared at that split. A witness MUST also be inside the retained
+app-payload window, evaluated with the candidate's `tip_epoch` as the reference tip (the window formula is in
 [retained-history.md](./retained-history.md), "App-payload retention").
 
 Witnesses are counted by distinct Marmot sender identity per branch epoch. The sender identity is the account identity
@@ -304,7 +328,7 @@ epoch_witness_score =
       witness_quorum_senders_per_epoch)
 ```
 
-For the candidate branch as a whole, sum that per-epoch score:
+For the candidate branch at that split, sum the per-epoch score:
 
 ```text
 app_witness_score =
@@ -329,7 +353,18 @@ commit branch.
 
 ## Branch selection
 
-Eligible branches are compared in this order:
+Splits are settled from the latest to the oldest:
+
+1. Start with all eligible branches.
+2. If one branch is left, it is the selected branch.
+3. Otherwise take a split of the remaining branches with the highest `split_epoch`. Compare the remaining branches that
+   part there, keep the winner, and drop the others.
+4. Continue at step 2.
+
+Two splits at the same epoch but in different states have no branch in common, so the order in which they are settled
+does not change the result.
+
+The branches that part at one split are compared in this order, with every value counted from that split:
 
 1. Higher `effective_commit_depth`.
 2. Witness quorum beats no quorum.
@@ -340,6 +375,15 @@ Eligible branches are compared in this order:
 
 `raw_commit_depth` has no separate comparison step. It is already part of `effective_commit_depth`; if effective depth
 and witness-quorum status are both tied, a further raw-depth comparison is necessarily tied as well.
+
+A dropped branch takes no further part in the same selection, so the selected branch need not beat every eligible
+branch in a direct comparison. It is never more than `max_witness_override_depth` commits shorter than the longest
+eligible branch.
+
+This order makes the result depend only on the eligible branches and their witnesses. For every state on the selected
+branch's path, that branch also wins among the eligible branches that pass through that state. A member that holds only
+those branches, such as one that joined at that state, therefore selects the same branch as a member that holds all of
+them, given the same witnesses for those branches.
 
 Lower `tip_committer` means lexicographic order over the authenticated account identity's raw 32-byte x-only
 secp256k1 public key, as defined in [../foundation/identity.md](../foundation/identity.md). Lower digest means
