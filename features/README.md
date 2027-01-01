@@ -25,7 +25,9 @@ they used to be described in a MIP. The old-to-new MIP map lives in [../mip-cove
 - [agents-in-chats.md](./agents-in-chats.md) - agent items (kind `1201`), answers and controls (kind `1202`), and
   their versions, for agent programs that take part in a chat. Its examples are in
   [agents-in-chats-examples.json](./agents-in-chats-examples.json).
-- [push-notifications.md](./push-notifications.md) - optional native push notification flow.
+- [push-notifications.md](./push-notifications.md) - optional native push notification flow (shared framework and draft
+  `marmot-push-v2`).
+- [push-notifications-v1.md](./push-notifications-v1.md) - frozen legacy `marmot-push-v1` wire behavior (adopted).
 - [device-pairing.md](./device-pairing.md) - draft code comparison that authenticates a new device to one of the
   account's existing devices.
 - [group-reinit.md](./group-reinit.md) - draft in-group KeyPackage hand-off for upgrading existing non-device groups

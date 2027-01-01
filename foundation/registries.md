@@ -163,7 +163,7 @@ defined in [../transports/nostr.md](../transports/nostr.md).
 | `448`   | Push token list response            | Marmot app payload                  | [push-notifications.md](../features/push-notifications.md) |
 | `449`   | Push token removal                  | Marmot app payload                  | [push-notifications.md](../features/push-notifications.md) |
 | `450`   | Account identity proof v2 event     | Local signing template, not relayed | [account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md) |
-| `451`   | Push v1 owner proof event           | Local signing template, not relayed | [push-notifications.md](../features/push-notifications.md) |
+| `451`   | Push v1 owner proof event           | Local signing template, not relayed | [push-notifications-v1.md](../features/push-notifications-v1.md) |
 | `452`   | Device pairing request              | Rumor gift-wrapped to own account   | [device-pairing.md](../features/device-pairing.md)      |
 | `453`   | Device pairing answer               | Rumor gift-wrapped to own account   | [device-pairing.md](../features/device-pairing.md)      |
 | `454`   | Device pairing reveal               | Rumor gift-wrapped to own account   | [device-pairing.md](../features/device-pairing.md)      |
@@ -214,7 +214,7 @@ component document and uses the envelope and validation rules in
 [authorization-proofs.md](./authorization-proofs.md).
 
 Kind `451` is the local signing event for `marmot-push-v1` token-record and removal owner proofs. Its two templates use
-distinct `d` tags and are defined by [push-notifications.md](../features/push-notifications.md). Its signature-only
+distinct `d` tags and are defined by [push-notifications-v1.md](../features/push-notifications-v1.md). Its signature-only
 carrier is feature-specific and does not use `MarmotAuthorizationProof`. `marmot-push-v2` (draft) signs push records
 with the owning device's MLS leaf signature key via `SignWithLabel` and requires no local Nostr signing event kind.
 
