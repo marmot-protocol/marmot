@@ -63,7 +63,9 @@ Only the device whose user read a message generates a new local read position fr
 same rules as received positions. A receiver MUST accept any syntactically valid position even before holding the named
 message and MUST NOT later reconsider it. Read positions move only forward: a device MUST keep the received position if
 it holds none for that chat or if the received position is greater in chat order than its held position, and discard it
-otherwise. Which local transcript rows count as read and how read state is rendered in the UI are local client policy
+otherwise. A device MUST treat every countable delivered or imported message of the chat at or before its held read
+position as read, including messages that arrive later (without altering messages that never count as unread, such as
+edits). Which local transcript rows count as read and how read state is rendered in the UI are local client policy
 ([../implementation-model.md](../implementation-model.md#sign-in-warning-and-small-state-policy)).
 
 **Versioned items (`pin`, `mute`, `archive`).** Each carries a `version` (`1..9007199254740991`) and a 16-byte `change`
@@ -76,7 +78,8 @@ id:
   1. higher `version`;
   2. at equal `version`, lower `change` id compared as 16 unsigned bytes;
   3. at equal `version` and `change` id, lower encoded `value` bytes ([Messages](#messages)).
-  A losing value MUST be discarded.
+  A losing value MUST be discarded, and a device MUST apply the winning `pin`, `mute`, or `archive` value to its own
+  state of the chat.
 - At `version == 9007199254740991`, a device cannot increment `version` and MUST NOT emit a new local user change for
   that item (keeping the held value, while still applying the tie-break rules above to received values).
 
@@ -152,17 +155,20 @@ a chat whose raw `group_id` is outside `1..256` bytes MUST NOT record a `kind 47
 `inviter` and legacy `confirmed` fields for unidentified copies lives in
 [sibling-welcomes.md](./sibling-welcomes.md#receiving-forwarded-fields): `confirmed` is strictly a local-only fallback
 when `invitation_generation` is absent and MUST be `0` whenever `invitation_generation` is present (`SiblingWelcomeV2`
-carries only `invitation_generation`, a strict wire subset of `SiblingWelcomeV3`/`V4`; no wire formats change here).
-This feature adds no capability negotiation and makes no mixed-version compatibility guarantee.
+carries only the generation semantics in its own fixed-size encoding, whereas `SiblingWelcomeV3`/`V4` encode
+`OptionalBytes32` per their versioned schemas in [sibling-welcomes.md](./sibling-welcomes.md#message); no wire formats
+change here). This feature adds no capability negotiation and makes no mixed-version compatibility guarantee.
 
 Before preparing an automatic same-account sibling Add of a chat whose copy is confirmed and has an original generation
 but holds no decision for it (for example, accepted before trusting a device group), the sender MUST apply the founder
 seeding rule above (one implicit `accept` at version `1` only if no decision is held, never replacing a held value or
 repeating on restart). Before preparing an automatic sibling Add of a chat whose copy holds a decision for its original
-generation, the sender SHOULD wait until its last broadcast covered that sibling ([Broadcasts](#broadcasts)) and it has
+generation, the sender MUST wait until its last broadcast covered that sibling ([Broadcasts](#broadcasts)) and it has
 sent an update carrying that decision since (a decision learned from an epoch before its last broadcast began has not
-reached a newer sibling and is owed again). Sending orders publication only — relays may still deliver the Welcome
-first, in which case LWW convergence and equal-version `decline` precedence still converge safely
+reached a newer sibling and is owed again). Sending orders publication only: while the update waits on an unreachable
+relay or relays deliver out of order, the Welcome can still arrive first; a copy installed first shows an accepted chat
+as a pending invitation until the update arrives, and a `decline` the user makes there takes version `1`, which at equal
+version beats the account's `accept` on every device and queues Leave on matching copies
 ([../implementation-model.md](../implementation-model.md#sign-in-warning-and-small-state-policy)).
 
 **Values.** An `invite` decision carries `version` (`1..9007199254740991`) and `value` (`accept` or `decline`), with no
@@ -213,7 +219,7 @@ generations) BEFORE external side effects; a received winner MUST be merged dura
 settled-state, admin, removal, and disband rules still apply. A copy owes Leave work at most once per winning value:
 re-merging the same value, rebroadcasting, restarting, replaying the same admission, or locally cancelling a blocked
 departure MUST NOT queue new Leave work (only a new winning value or a new native admission can). A higher-version
-`accept` MAY supersede the replicated value, but MUST NOT cancel an already-requested Leave or resurrect membership.
+`accept` supersedes the replicated value, but MUST NOT cancel an already-requested Leave or resurrect membership.
 
 **Automatic sibling Adds.** A client holding a winning `decline` for its current authenticated admission generation MUST
 NOT start a new automatic sibling Add from that admission (even while Leave cannot yet be requested). This hold does not
@@ -265,8 +271,9 @@ contain exactly `epoch`, `at`, `id` in that order. Every integer MUST be a decim
 
 A sender with multiple retained generations for one chat MUST flush the current `kind 475` update before appending the
 next `invite` item for that chat in a new update, enumerating every retained generation (it MUST NOT discard, replace,
-or repeatedly select only the first). Page-clearing and retry mechanics are local client policy
-([../implementation-model.md](../implementation-model.md#sign-in-warning-and-small-state-policy)).
+or repeatedly select only the first). A successful page MUST clear only the exact values it carried; failed publication
+MUST leave that page and any later values owed for the retry/broadcast flow. Retry timing and scheduling are local
+client policy ([../implementation-model.md](../implementation-model.md#sign-in-warning-and-small-state-policy)).
 
 A broadcast request's content MUST be `{"v":1}`.
 
@@ -292,7 +299,7 @@ relays, devices periodically broadcast every item they hold in ordinary `kind 47
 or receipts). A device SHOULD broadcast all held items:
 
 - when it starts ([Starting](#starting));
-- periodically (recommended every 24 hours by its local clock, or when next active);
+- periodically while active;
 - whenever the device group's canonical tip advances more than `app_payload_past_epoch_limit` epochs past the tip at
   which its last broadcast began;
 - whenever the trusted roster lists a device (`slot`, `linked_at`) not covered by its last broadcast (including a newly
@@ -301,8 +308,8 @@ or receipts). A device SHOULD broadcast all held items:
 
 A device SHOULD send a `kind 476` broadcast request when it starts, and MAY send one after returning from absence or
 observing expired device-group messages. A device that reads a `kind 476` broadcast request SHOULD answer with one
-broadcast and SHOULD rate-limit replies (recommended at most once per hour, coalescing pending requests into one
-broadcast). Exact timer tracking and roster-snapshot bookkeeping are local client policy
+broadcast and SHOULD rate-limit replies, coalescing pending requests into one broadcast. Exact broadcast and reply
+rate-limit timers and roster-snapshot bookkeeping are local client policy
 ([../implementation-model.md](../implementation-model.md#sign-in-warning-and-small-state-policy)).
 
 ## Receiving
@@ -311,13 +318,14 @@ A device MUST process kinds `475` and `476` ONLY in its trusted device group ([d
 and MUST ignore them in any other group. Any current device-group member's message counts without per-sender attribution
 checks.
 
-- A receiver MUST drop any `kind 475` or `kind 476` message whose `content` is not a single canonical UTF-8 JSON object
-  matching [Messages](#messages) (exact members and order, no whitespace, no duplicate member names, `v == 1`, length
-  `<= 32,768` bytes), or any `kind 475` containing two items with the same `(chat, item)` pair (including distinct
-  `invite` generations).
-- Within a valid `kind 475` update, a receiver MUST validate each item independently: it MUST skip any item with an
-  unknown `item` name (for forward compatibility) or invalid fields/bounds without dropping the update, MUST judge
-  `read` positions by encoding alone, and MUST merge every valid known item whether or not it currently holds that chat.
+- A receiver MUST drop any `kind 475` or `kind 476` message whose `content` is not a single UTF-8 JSON object with
+  exactly the top-level members for its kind (`v` and non-empty `items` for `475`; `v` alone for `476`), whose `v` is
+  not `1`, whose UTF-8 `content` exceeds `32,768` bytes, in which any JSON object repeats a member name, or (for `475`)
+  that contains two items with the same `(chat, item)` pair (including distinct `invite` generations).
+- Within a `kind 475` update it keeps, a receiver MUST validate each item independently: it MUST skip any item with an
+  unknown `item` name (for forward compatibility) and MUST skip any item that violates the item-level rules in
+  [Messages](#messages) without dropping the rest of the update. It MUST judge `read` positions by encoding alone and
+  MUST merge every valid known item whether or not it currently holds that chat.
 - A receiver SHOULD answer valid `kind 476` broadcast requests per [Broadcasts](#broadcasts).
 
 ## Continuity across ReInit
@@ -355,7 +363,7 @@ lost with it.
   `9007199254740991` permanently prevents user updates on every device (only an equal-version tie-break winner can
   supersede it, and an equal-version `accept` cannot beat `decline`); removing the device does not undo it. A fabricated
   `read` position at the maximum `epoch` and `created_at` permanently marks the chat read. A `kind 476` broadcast
-  request triggers sibling broadcasts (bounded by the recommended hourly reply rate limit).
+  request triggers sibling broadcasts (bounded by each receiver's reply rate limit).
 - Any current device-group member can originate or rebroadcast a `decline` for any generation it knows, even without
   holding that chat, causing matching local copies to schedule ordinary own-leaf Leave and hold automatic sibling Adds
   (native membership, admin, settled-state, and explicit rejoin rules still apply). A `decline` at version

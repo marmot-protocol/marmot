@@ -22,26 +22,28 @@ Pull request: [marmot#584](https://github.com/marmot-protocol/marmot/pull/584) (
 
 Do:
 
-- Keep all wire formats (`kind 475`, `kind 476`, canonical JSON bounds and strict receiver checks, `0x800e`
+- Keep all wire formats (`kind 475`, `kind 476`, top-level and per-item receiver validation rules, `0x800e`
   `announced_key_package` and `not_me` roster updates), `marmot.invitation-generation.v1` SHA-256 derivation and test
-  vector, secondary-slot filtering and capability-gated pairing, commit-before-publish primary/secondary slot
-  announcement gates, deterministic LWW and read-position merge rules, `decline` Leave/Add-hold durability invariants,
-  `ReInit` lineage gates, and security invariants unchanged (`MUST` / `MUST NOT`).
+  vector, secondary-slot filtering and capability-gated pairing, durable unrecognized-sign-in retention across restarts
+  and KeyPackage disappearance, commit-before-publish primary/secondary slot announcement gates, deterministic LWW and
+  read-position merge and local state application, pre-Add broadcast/update ordering, exact-value multi-generation page
+  clearing, `decline` Leave/Add-hold durability invariants, `ReInit` lineage gates, and security invariants unchanged
+  (`MUST` / `MUST NOT`).
 - Clarify the wire boundary between `account-small-state.md` invitation decisions and `sibling-welcomes.md` forwarded
   fields (`SiblingWelcomeV2`/`V3`/`V4`), keeping all wire formats unchanged (`confirmed` remains strictly a legacy
   local-only fallback when `invitation_generation` is absent).
 - Treat the following previously unqualified imperative behaviors as interop-helpful conventions (`SHOULD` / `MAY`):
   - requesting no more than NIP-11 `max_limit` during KeyPackage checks, fetching KeyPackages named by unknown Welcomes,
     and notifying the user when slot announcements are held back;
-  - initial small-state seeding on first start, pre-Add broadcast/update publication wait before automatic sibling Adds,
-    sending/batching/debouncing `kind 475` updates, resending withdrawn `kind 475`/`476` messages, periodic/tip/new-device
-    broadcast triggers, and rate-limited `kind 476` broadcast request replies.
+  - initial small-state seeding on first start, sending/batching/debouncing `kind 475` updates, resending withdrawn
+    `kind 475`/`476` messages, periodic/tip/new-device broadcast triggers, and rate-limited `kind 476` broadcast request
+    replies.
 - Treat local UI choreography, warning coalescing, and timers as non-normative client policy in
   [implementation-model.md](./implementation-model.md#sign-in-warning-and-small-state-policy): sign-in polling cadence,
-  list display fields and prompt copy, `"Not now"` and gone-sign-in UI persistence, lost-link observation annotations,
-  single-warning coalescing, `7,261,200`-second seen-`KeyPackageRef` deduplication and per-device dismissal, local
-  read/unread transcript judgment and pin ordering, invitation confirmation/block UI presentation, read debouncing,
-  24-hour broadcast / 1-hour reply clocks, and page-clearing retry scheduling.
+  list display fields and prompt copy, `"Not now"` UI re-prompt suppression and gone-sign-in display, lost-link
+  observation annotations, single-warning coalescing, `7,261,200`-second seen-`KeyPackageRef` deduplication and
+  per-device dismissal, local read/unread transcript judgment and pin ordering, invitation confirmation/block UI
+  presentation, read debouncing, 24-hour broadcast / 1-hour reply clocks, and retry scheduling.
 
 ## 2027-01-01: Mark kind 458 / kind 477 optional and compress sibling-welcomes.md under the 3-bucket filter
 

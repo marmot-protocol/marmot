@@ -125,7 +125,10 @@ Prompt copy, display timestamps, and avoiding repeat prompts for already-listed 
 
 ### Answers
 
-Unrecognized sign-in listings and local answers MUST be shown only to the account's own user. The protocol-visible
+Unrecognized sign-in listings and local answers MUST be shown only to the account's own user. A device MUST retain
+each unrecognized sign-in across restarts and keep it available to its user until it is linked or rejected (including
+while it holds no KeyPackage per [A sign-in that goes away](#a-sign-in-that-goes-away)), so neither a restart nor an
+attacker deleting a publication can hide a sign-in before the user can inspect or reject it. The protocol-visible
 outcomes of user answers are:
 
 - **Link:** starts linking that slot's device ([Linking a device](./device-group.md#linking-a-device)).
@@ -183,11 +186,13 @@ is local-only and MUST NOT be shared. Post-answer attribution and dismissal UI a
 A listed sign-in holds a KeyPackage while its primary slot `d_p` or any observed derived secondary suite slot
 `derive_suite_slot(d_p, cs)` holds a valid KeyPackage of the account not covered by an applicable deletion request
 (regardless of freshness). Only a complete check ([Evidence](#evidence)) MAY transition a listed sign-in between holding
-a KeyPackage and holding none; an incomplete check MUST NOT mark a slot absent. While a listed sign-in holds no
-KeyPackage, the device MUST NOT start linking it, though the user MAY still reject it (`not_me`) so an attacker cannot
-hide a sign-in by deleting its KeyPackage. Once a later complete check finds a valid KeyPackage again, linking is
-permitted again provided `d_p` holds a valid `0x0001` KeyPackage. UI retention and display of gone sign-ins are local
-client policy ([../implementation-model.md](../implementation-model.md#sign-in-warning-and-small-state-policy)).
+a KeyPackage and holding none; an incomplete check MUST NOT mark a slot absent. When a complete check finds that neither
+`d_p` nor any observed derived secondary slot holds a KeyPackage, the device MUST keep the sign-in listed (marked as no
+longer holding a KeyPackage) rather than dropping it: while it holds no KeyPackage, the device MUST NOT start linking
+it, though the user MAY still reject it (`not_me`) so an attacker cannot hide a sign-in by deleting its KeyPackage. Once
+a later complete check finds a valid KeyPackage again, linking is permitted again provided `d_p` holds a valid `0x0001`
+KeyPackage. UI display of gone sign-ins and preserving non-roster UI answers across disappearance are local client
+policy ([../implementation-model.md](../implementation-model.md#sign-in-warning-and-small-state-policy)).
 
 ## Slot announcements
 

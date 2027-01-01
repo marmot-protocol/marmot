@@ -283,12 +283,12 @@ policy:
 
 - **Sign-in discovery polling and list presentation:** Clients should check the account's KeyPackage slots on startup
   and periodically while running, and may also trigger a check when a live subscription observes a new account
-  publication. Display each unrecognized sign-in with its optional `client` tag, first-seen time, and last-published
-  time, persisting the list and per-device `"Not now"` answers across restarts so already-listed sign-ins do not
+  publication. Display each retained unrecognized sign-in with its optional `client` tag, first-seen time, and
+  last-published time, persisting per-device `"Not now"` UI state across restarts so already-listed sign-ins do not
   re-prompt. Distinguish initial-check sign-ins ("already signed in elsewhere") from later ones ("new sign-in") in
-  prompt copy, keep gone sign-ins visible as "no longer signed in" while preserving prior user answers across
+  prompt copy, display gone sign-ins as "no longer signed in" while preserving non-roster UI answers across
   disappearance and reappearance, and optionally display which sibling answered or linked a sign-in until dismissed
-  (re-listing it if branch selection later drops the roster entry).
+  (re-displaying it if branch selection later drops the roster entry).
 - **Previously linked slot context:** When an unrecognized sign-in matches a retained prior made approval in the
   currently trusted device group that is missing from the settled roster, a client may annotate that row as a current
   local observation (without labeling known removal or rejection as a lost-link warning) and offer the user a
@@ -300,9 +300,8 @@ policy:
   selection drops and restores a previously seen rejection. Dismissing the warning marks all currently gathered items as
   seen on that device only, leaving siblings' warnings unchanged.
 - **Read-position judgment and pinned-chat ordering:** Each client decides from its own transcript which rows (such as
-  edits, synthesized group system rows, or undelivered messages) count as read, marks delivered or imported messages at
-  or before its held read position as read in the UI (without flipping rows that never count as unread), and chooses
-  where newly pinned chats appear in its chat list.
+  edits, synthesized group system rows, or undelivered messages) count as read, renders read state accordingly, and
+  chooses where newly pinned chats appear in its chat list.
 - **Invitation presentation and local policy choreography:** Treat a pending invitation as a client-local confirmation
   prompt on an already natively joined copy. Apply local presentation policy (such as inviter blocks or explicit archive
   choices) when rendering or resolving accepted invitations, handle any transient pending-invitation prompt if a sibling
@@ -310,8 +309,7 @@ policy:
 - **Small-state batching, broadcast timers, and retry reconciliation:** Debounce rapid read-position updates for a few
   seconds before emitting `kind 475`, track the `(slot, linked_at)` set from the trusted roster when each broadcast
   begins, run the 24-hour periodic broadcast timer and 1-hour `kind 476` reply rate-limit/coalescing window on the local
-  clock, clear only values carried in successfully published pages of multi-generation `invite` flushes, and schedule
-  retries for failed or withdrawn updates.
+  clock, and schedule retries for failed or withdrawn updates.
 
 ## Diagnostics
 
