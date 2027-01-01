@@ -136,18 +136,19 @@ remain tracked in [#411](https://github.com/marmot-protocol/marmot/issues/411).
 ### T1. Network observation, discovery, and traffic correlation
 
 Observers and colluding relays target metadata even without defeating G1. TLS protects a connection under its trust
-model, but the service sees its peer and its own application-level traffic. Random routing and fresh envelope keys do
-not hide timing, message sizes, connection patterns, or all relationships between observations. Nostr also exposes
-group routing handles, recipient inbox addressing, account-authored KeyPackages, primary and deterministically linked
-secondary publication slots, and optional
-client metadata; retention hints reveal additional information. G7 does not promise anonymity.
+model, but the service sees its peer and its own application-level traffic. Random routing, fresh envelope keys, and
+separating account-plane and group-plane relay sessions without silent account NIP-42 authentication reduce direct
+account-key disclosure to a relay, but do not hide timing, message sizes, IP addresses, connection patterns, or
+relationships across colluding observers. Nostr also exposes group routing handles, recipient inbox addressing,
+account-authored KeyPackages, primary and deterministically linked secondary publication slots, and optional client
+metadata; retention hints reveal additional information. G7 does not promise anonymity.
 
 Owners: [Nostr metadata](transports/nostr.md#metadata-exposed-to-the-transport),
+[Nostr relay session separation](transports/nostr.md#relay-session-separation),
 [account addressing](foundation/identity.md#delivery-addressing-is-separate), and
-[KeyPackage slots](foundation/key-packages.md#devices-and-publication-slots). Application network isolation and
-privacy choices remain outside group-state validity. Discovery/session privacy proposals are
-[#415](https://github.com/marmot-protocol/marmot/issues/415) and
-[#414](https://github.com/marmot-protocol/marmot/issues/414).
+[KeyPackage slots](foundation/key-packages.md#devices-and-publication-slots). Application network isolation, relay
+authentication policy, and privacy choices remain outside group-state validity. Discovery privacy proposals remain
+tracked in [#415](https://github.com/marmot-protocol/marmot/issues/415).
 
 ### T2. Relay equivocation, replay, suppression, and false confidence in acknowledgements
 
@@ -527,12 +528,14 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   endpoints to infer participation.
 - **Affected property and assumptions:** G7 constrains specified exposure under A8 but promises neither
   anonymity nor membership hiding against traffic analysis.
-- **Mitigations:** Keep group routing independent of identity and use fresh event keys. Network isolation or
-  anonymity services are local deployment choices.
-- **Residual risk:** Shared IPs can create false associations; separate addresses or encrypted payloads do not
-  eliminate correlation.
+- **Mitigations:** Keep group routing independent of identity, separate account-plane and group-plane relay sessions
+  without silent account NIP-42 authentication, and use fresh event keys. Network isolation or anonymity services are
+  local deployment choices.
+- **Residual risk:** Shared IPs can create false associations; separate sessions, separate addresses, or encrypted
+  payloads do not eliminate correlation.
 - **Normative owners:** [Identity](foundation/identity.md#delivery-addressing-is-separate), [Nostr
-  transport](transports/nostr.md#metadata-exposed-to-the-transport).
+  transport](transports/nostr.md#metadata-exposed-to-the-transport), [Relay session
+  separation](transports/nostr.md#relay-session-separation).
 - **Verification status:** Unverified — candidate check: inventory observable fields and connection metadata; a
   future privacy experiment must state its observer and distinguish inference from proof.
 
@@ -1327,11 +1330,12 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   participants or relationships between conversations.
 - **Affected property and assumptions:** G7 does not establish cross-group unlinkability; A8 is a
   connection-policy boundary, not a correlation defense.
-- **Mitigations:** Keep account keys out of ordinary group envelopes and avoid unnecessary extra metadata.
-  Endpoint isolation is a local privacy choice with availability tradeoffs.
-- **Residual risk:** Different relay lists or devices are not guarantees against collusion or statistical
-  linkage; signed group routing cannot be silently rewritten for privacy.
-- **Normative owners:** [Nostr transport](transports/nostr.md#metadata-exposed-to-the-transport), [Nostr
+- **Mitigations:** Keep account keys out of ordinary group envelopes and silent group-plane relay authentication, and
+  avoid unnecessary extra metadata. Endpoint isolation is a local privacy choice with availability tradeoffs.
+- **Residual risk:** Separate sessions, different relay lists, or separate devices are not guarantees against collusion
+  or statistical linkage; signed group routing cannot be silently rewritten for privacy.
+- **Normative owners:** [Nostr transport](transports/nostr.md#metadata-exposed-to-the-transport), [Relay session
+  separation](transports/nostr.md#relay-session-separation), [Nostr
   routing](app-components/nostr-routing-v1.md#state),
   [Identity](foundation/identity.md#delivery-addressing-is-separate).
 - **Verification status:** Unverified — candidate check: document observables for one and several colluding
@@ -2435,7 +2439,7 @@ the document indexes; non-normative [ideas](ideas/README.md) are not adopted sec
 | [Admin policy](app-components/admin-policy-v1.md), [account devices](app-components/account-devices-v1.md), [group lifecycle](app-components/group-lifecycle-v1.md), [group reinit](app-components/group-reinit-v1.md) | G3, T3–T5, T7; parent-relative authority, device approval, `ReInit` creator binding, and terminal effects; [SC-069](#sc-069)–[SC-071](#sc-071), [SC-087](#sc-087). |
 | [Group profile](app-components/group-profile-v1.md), [avatar URL](app-components/group-avatar-url-v1.md), [group image](app-components/group-blossom-image-v1.md), [message retention](app-components/message-retention-v1.md) | A8, G3, T5, T8; authenticated data versus trusted endpoints, retained capabilities and deletion limits. |
 | [Component framework](app-components/README.md), [media v2 component](app-components/group-encrypted-media-v2.md), [legacy media component](app-components/group-encrypted-media-v1.md), [media v2 feature](features/encrypted-media.md), [legacy media feature](features/encrypted-media-v1.md) | A1–A2, A8, G1, G3, T8, T11; capability negotiation, bytes and content/locator separation. Legacy v1 is deprecated. |
-| [Nostr routing component](app-components/nostr-routing-v1.md), [Welcome wrap key](app-components/nostr-welcome-wrap-key-v1.md), [Nostr transport](transports/nostr.md) | A7–A8, G7, T1–T3, T6; signed routing, `0x8014` PQ Welcome envelopes, outer metadata, replay and availability; [SC-003](#sc-003), [SC-026](#sc-026), [SC-045](#sc-045), [SC-047](#sc-047), [SC-049](#sc-049). |
+| [Nostr routing component](app-components/nostr-routing-v1.md), [Welcome wrap key](app-components/nostr-welcome-wrap-key-v1.md), [Nostr transport](transports/nostr.md) | A7–A8, G7, T1–T3, T6; signed routing, `0x8014` PQ Welcome envelopes, outer metadata and session separation, replay and availability; [SC-003](#sc-003), [SC-026](#sc-026), [SC-045](#sc-045), [SC-047](#sc-047), [SC-049](#sc-049). |
 | [Preview component](app-components/agent-text-stream-quic-v1.md), [preview feature](features/agent-text-streams-quic.md), [QUIC binding](transports/quic.md) | A8, G2–G4, G7, T9; retired, still supported in existing groups without QUIC; legacy preview data from older clients; [SC-086](#sc-086). |
 | [Push notifications](features/push-notifications.md), [legacy push v1](features/push-notifications-v1.md), [leaf instance](app-components/leaf-instance-v1.md) | A1–A2, A8, T10; optional service/platform boundary (`marmot-push-v1` adopted, `marmot-push-v2` + `0x8013` draft); [SC-065](#sc-065), [SC-072](#sc-072)–[SC-076](#sc-076), [SC-085](#sc-085). |
 | [Content moderation](features/content-moderation.md) | T5, T8; draft, source-state authority, reversible display effects and report privacy; [SC-082](#sc-082)–[SC-084](#sc-084). |

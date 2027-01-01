@@ -13,6 +13,28 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2027-01-01: Identity-separated relay sessions for Nostr group transport
+
+Fixes [marmot#414](https://github.com/marmot-protocol/marmot/issues/414). Changes
+[Nostr relay session separation](./transports/nostr.md#relay-session-separation),
+[Nostr publish targets](./transports/nostr.md#publish-targets-and-acknowledgements),
+[threat model T1](./security-considerations.md#t1-network-observation-discovery-and-traffic-correlation)
+([SC-005](./security-considerations.md#sc-005), [SC-044](./security-considerations.md#sc-044)), and
+[implementation model](./implementation-model.md#relay-session-hygiene).
+
+Do:
+
+- Separate account-plane relay sessions (`kind 30443` KeyPackages, `kind 5` deletions, `kind 10002` and `kind 10050`
+  relay lists, `kind 30078` backup pointers, and local-account `kind 1059` inbox traffic) from group-plane sessions
+  (`kind 445` publications and reads, and `#h` subscriptions and backfill) (`SHOULD`).
+- Do not silently NIP-42 authenticate a group-plane session with the Marmot account key (`MUST NOT`). When a relay
+  requires NIP-42 `AUTH` for group traffic, use a separately scoped or unlinked credential supported by that relay, use
+  another permitted group relay, or authenticate with the account key only under an explicit user or application policy
+  that accepts account-to-group linkability.
+- Treat refused or failed relay authentication strictly as a transport availability outcome; do not mutate
+  authenticated MLS group state, rewrite signed routing state (`marmot.transport.nostr.routing.v1`), or alter message
+  validity or branch selection. No wire formats or event shapes change.
+
 ## 2027-01-01: Fix mixed-suite founding fallback, unsupported-suite private stock requests, and held sibling Welcome blob custody
 
 Fixes [marmot#548](https://github.com/marmot-protocol/marmot/issues/548),
