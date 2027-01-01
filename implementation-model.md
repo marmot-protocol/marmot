@@ -244,11 +244,12 @@ surrounding UX flows, notices, retry scheduling, and local bookkeeping are clien
 - **Post-link visibility, removal attribution, and optional history delay:** Because receiver validation is clockless
   and deterministic, no receiver-enforced probation period restricts a newly linked device from removing siblings.
   Clients can mitigate abuse through local visibility and pacing: resolve the committing leaf of each removal Commit
-  (and roster edit) against the prior roster so remaining devices can display who removed whom and when and an unlinked
-  device can tell its user which device removed it and when, surface which approving device linked each new device and
-  when, and optionally hold owed `kind 473` chat history for a newly linked device for a short local delay (for
-  example, one hour after linking, bounded by the local owed-history forget window) so siblings have a window to notice
-  and remove an unintended link before history is sealed and transmitted.
+  (and, for roster edits, the authenticated proposal sender — the committer for inline updates or the referenced
+  proposal's sender for standalone updates) against the prior roster so remaining devices can display who removed whom
+  and when and an unlinked device can tell its user which device removed it and when, surface which approving device
+  linked each new device and when, and optionally hold owed `kind 473` chat history for a newly linked device for a
+  short local delay (for example, one hour after linking, bounded by the local owed-history forget window) so siblings
+  have a window to notice and remove an unintended link before history is sealed and transmitted.
 - **Slot-deletion retries and Devices-screen edits:** Retry failed transport slot deletions with local backoff until
   accepted. Render the Devices screen from canonical roster state; if an earlier label/settings edit's recovery Commit
   is still unresolved, defer new edits for that device and ask the user to retry once settled.

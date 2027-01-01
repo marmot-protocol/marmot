@@ -268,26 +268,32 @@ A receiver MUST compare MACs in constant time.
    to explicitly choose to continue the link request on this device within the request's expiry window, leaving the
    request available on other existing devices until one is accepted. Once ready to answer, it sends an Answer with a
    fresh key and its own primary slot id, subject to "Competing requests" and "Rate limit".
-4. For a live session it holds, when an existing device receives an Answer whose `slot` is unknown or unexpected —
-   that is, `slot` is neither its own primary slot nor a device `slot` listed in its trusted device group's current
-   roster (when it trusts no device group, any slot other than its own), or `slot` equals its own primary slot for a
-   session it has not answered or with a `key` differing from the Answer it sent — it SHOULD end the session, send
-   Cancel `unexpected_message` for that session, and warn its user locally that an unknown device answered the link
-   request. It ignores an Answer matching its own sent `(slot, key)` or carrying another roster-listed sibling's
-   `slot`.
+4. For a live session it holds, when an existing device receives an Answer, it checks `slot`:
+   - if `slot` equals its own primary slot and `key` equals the Answer it sent for this session, it ignores its own
+     echoed Answer;
+   - if `slot` equals its own primary slot when it has not answered this session or with a `key` differing from the
+     Answer it sent, OR if `slot` is a rejected slot (in its trusted device group's roster or its locally retained
+     rejections), OR if this device trusts a device group and `slot` is not listed as a device `slot` in that roster,
+     it SHOULD end the session, send Cancel `unexpected_message` for that session, and warn its user locally that an
+     unknown or unexpected device answered the link request;
+   - otherwise — when `slot` is another device `slot` listed in its trusted device group's roster, or when this device
+     trusts no device group and `slot` is neither its own primary slot nor locally rejected — it MUST NOT
+     automatically send Cancel on that Answer alone (it ignores the Answer until a Reveal arrives).
 5. On a Reveal for a live session it holds:
-   - if `answer_slot` differs from its primary slot and is listed as a device `slot` in its trusted device group's
-     current roster, the new device took a known sibling's answer; the device ends the session quietly without sending
-     anything;
-   - if `answer_slot` is unknown or unexpected — neither its own primary slot nor a device `slot` listed in its trusted
-     device group's current roster (when it trusts no device group, any slot other than its own), or its own primary
-     slot for a session it has not answered — it SHOULD end the session, send Cancel `unexpected_message` for that
-     session, and warn its user locally that an unknown device answered the link request;
-   - if `answer_slot` names its primary slot for a session it answered:
+   - if `answer_slot` equals its own primary slot and it answered this session:
      - if the commitment computed from the revealed key and the request does not equal the request's `commitment`, it
        sends Cancel `mismatched_commitment` and ends the session;
      - if the shared secret is invalid, it sends Cancel `unexpected_message` and ends the session;
-     - otherwise it derives the code and shows it.
+     - otherwise it derives the code and shows it;
+   - if `answer_slot` equals its own primary slot when it has not answered this session, OR if `answer_slot` is a
+     rejected slot (in its trusted device group's roster or its locally retained rejections), OR if this device trusts
+     a device group and `answer_slot` is not listed as a device `slot` in that roster, it SHOULD end the session, send
+     Cancel `unexpected_message` for that session, and warn its user locally that an unknown or unexpected device
+     answered the link request;
+   - otherwise — when `answer_slot` is another device `slot` listed in its trusted device group's roster, or when this
+     device trusts no device group and `answer_slot` is neither its own primary slot nor locally rejected — it ends the
+     session without sending Cancel (a device trusting no device group cannot distinguish an attacker from another
+     legitimate unlinked device of the account, and MAY show a local notice that another device answered).
 6. Its user decides once. If the codes match, the device sends its Confirm with the id of the group it will add the new
    device to and the signature key of its own leaf in it. Which group that is, the device group's rules decide
    ([device-group.md](./device-group.md), "Approving"). For a group it has not created yet, that is the key it will
@@ -370,9 +376,14 @@ or a Request.
   main thing on screen, and MUST NOT ask the user to type the code or read it to anyone.
 - **A code on one screen only.** An attacker that answers first, posing as an existing device, gets a code onto the new
   device's screen while the user's real devices show none. An honest existing device holding the live session SHOULD
-  cancel the session (`unexpected_message`) and warn its user when it sees an Answer or Reveal naming an unknown or
-  unexpected slot ([Existing device](#existing-device)); residual risk remains if no honest existing device is online
-  or the attacker suppresses the Cancel before the user confirms without comparing.
+  cancel the session (`unexpected_message`) and warn its user when it sees an Answer or Reveal spoofing its own slot,
+  naming a rejected slot, or — when it trusts a device group — naming a slot not listed in its roster
+  ([Existing device](#existing-device)). Residual risk remains if no honest device trusting a device group is online
+  (including before the account has a device group, where an ungrouped device cannot distinguish an attacker from another
+  legitimate unlinked device and therefore does not auto-cancel), or if the attacker suppresses the Cancel before the
+  user confirms without comparing. (Note also that while a member of a trusted device group is online, an unlisted
+  legitimate device answering a link request will be treated as unknown and cancelled by the trusted group's members,
+  keeping new links inside the trusted device group rather than splitting it.)
 - **Competing requests** cost an attacker nothing to send. They block linking but never cause a link.
 - **A Welcome from another leaf.** Anyone holding the account key can read the group id in the existing device's
   Confirm and found a group under it, adding the new device's published KeyPackage. The new device refuses that

@@ -708,16 +708,29 @@ says otherwise.
   KeyPackages, and leave its chat leaves untouched. Also verify that a live device whose own entry was set to
   `moved(3)` can commit its own entry back to `active` with all other fields unchanged.
 - In an existing device group, verify receivers reject: a standalone `Add` proposal; a Commit carrying two inline `Add`
-  proposals (even with two new-slot `set_device` entries); an inline `Add` whose new-slot `set_device` omits or
-  mismatches `announced_key_package`, sets `status != active`, sets `linked_by` to another slot or omits it, or sets
-  `history_key`; a sibling Commit or standalone `0x800e` proposal changing another device's `status` to `leaving` (or
-  clearing `inactive`/`moved`), or mutating another device's `client`, `platform`, `announced_key_package`,
-  `history_key`, `linked_at`, or `linked_by`; any update transitioning to `moved(3)`; and any update removing or
-  overwriting a `not_me` rejected slot or pairing `remove_rejected_slot` with `set_device` for the same slot. Verify
-  receivers still accept a sibling marking an `active` entry `inactive`, a sibling editing `label`/`settings`/
-  `rename_id`, a device updating its own `client`/`platform`/`announced_key_package`/`history_key` or transitioning its
-  own status `inactive -> active` or `active|inactive -> leaving`, and a sibling removing a `removed` rejected slot on
-  its own.
+  proposals (even with two new-slot `set_device` entries); an inline `set_device` for an unlisted slot in a Commit with
+  no `Add` proposal (and any standalone `set_device` for an unlisted slot); an inline `Add` whose new-slot `set_device`
+  omits or mismatches `tag_signature_key` or `announced_key_package`, sets `status != active`, sets `linked_by` to
+  another slot or omits it, sets `history_key`, or is committed by a leaf matching no entry in parent `devices`; a
+  sibling Commit or standalone `0x800e` proposal changing another device's `status` to `leaving` (or clearing
+  `inactive`/`moved`), or mutating another device's `client`, `platform`, `announced_key_package`, `history_key`,
+  `linked_at`, or `linked_by`; a self-authored update setting `status` to `inactive` or moving out of `leaving`; any
+  update transitioning to `moved(3)`; `remove_rejected_slot` or `set_rejected_slot` targeting an existing `not_me`
+  record; `remove_rejected_slot` paired with `set_device` for the same slot; and `set_rejected_slot(not_me)` for a slot
+  already listed in `devices` or `rejected_slots`. Verify receivers still accept a sibling marking an `active` entry
+  `inactive`, a sibling editing `label`/`settings`/`rename_id`, a device updating its own
+  `client`/`platform`/`announced_key_package`/`history_key` or transitioning its own status `inactive|moved -> active`
+  or `active|inactive|moved -> leaving`, and a sibling removing a `removed` rejected slot on its own.
+- Verify pairing answer handling across three devices:
+  - With existing devices A and B neither trusting a device group, C sends a Request and the user accepts on A (B does
+    not answer). Verify B does not send Cancel on A's Answer or C's Reveal and A+C completes. Repeat with A trusting a
+    device group and B an unlinked device without a trusted device group; verify B does not cancel A+C.
+  - With A trusting a device group, an unlisted or rejected slot answers C's Request (or C's Reveal names that slot).
+    Verify A ends the session, sends Cancel `unexpected_message`, and warns locally.
+  - On any existing device A (grouped or ungrouped), deliver an Answer claiming A's own primary slot when A did not
+    answer or with a `key` differing from A's sent Answer, and separately a Reveal naming A's primary slot when A did not
+    answer. Verify A ends the session, sends Cancel `unexpected_message`, and warns locally; verify A ignores its own
+    echoed Answer with matching `(slot, key)`.
 
 ## Security considerations
 
@@ -728,10 +741,10 @@ says otherwise.
   [Field authorship and rejected slots](../app-components/device-roster-v1.md#field-authorship-and-rejected-slots),
   so a stolen device cannot plant hidden or multi-leaf Adds, evade its own removal Commit (which matches its leaf by
   the entry's bound `tag_signature_key`), trick honest siblings into removing a victim via a forged `leaving` status,
-  mutate another device's `client`, `platform`, `announced_key_package`, or `history_key`, or erase or bypass a
-  `not_me` rejection. Because Commit validation is clockless and deterministic, no receiver-enforced probation period
-  restricts a newly linked device from removing siblings; local visibility (showing who removed whom and when) and
-  optional local history delay live in
+  mutate another device's `client`, `platform`, `announced_key_package`, or `history_key`, or erase or overwrite a
+  recorded `not_me` rejection or atomically turn a rejected slot into a device entry. Because Commit validation is
+  clockless and deterministic, no receiver-enforced probation period restricts a newly linked device from removing
+  siblings; local visibility (showing who removed whom and when) and optional local history delay live in
   [../implementation-model.md](../implementation-model.md#device-group-lifecycle-policy).
 - **Limits of unlinking:** Unlinking is performed by the removed device itself
   ([On the removed device](#on-the-removed-device)). Because it may still hold the account's signing key or a remote

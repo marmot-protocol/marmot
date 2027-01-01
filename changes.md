@@ -39,16 +39,17 @@ Do:
   keep `tag_signature_key`, `linked_at`, and `linked_by` immutable on existing entries; forbid transitions into
   reserved `moved(3)`; allow only slot `S`'s own leaf (matched by `tag_signature_key`) to change `client`, `platform`,
   `announced_key_package`, `history_key`, or transition `status` (`inactive|moved -> active`,
-  `active|inactive -> leaving`), while siblings may only change `label`, `settings`, `rename_id`, or `status` from
-  `active` to `inactive`; forbid `remove_rejected_slot` or `set_rejected_slot` on an existing `not_me` record, forbid
-  pairing `remove_rejected_slot` with `set_device` for the same slot, and require `set_rejected_slot(not_me)` to target
-  only an unlisted slot. All binary wire schemas and test vectors are unchanged.
+  `active|inactive|moved -> leaving`), while siblings may only change `label`, `settings`, `rename_id`, or `status`
+  from `active` to `inactive`; forbid `remove_rejected_slot` or `set_rejected_slot` on an existing `not_me` record,
+  forbid pairing `remove_rejected_slot` with `set_device` for the same slot, and require `set_rejected_slot(not_me)` to
+  target only an unlisted slot. All binary wire schemas and test vectors are unchanged.
 - In [features/device-group.md](./features/device-group.md#joining), a linking device SHOULD name a KeyPackage it has
   not already used to join any group (including a discarded copy after a failed link).
 - In [features/device-pairing.md](./features/device-pairing.md#existing-device), an existing device SHOULD wait for
   explicit user acceptance before sending an Answer, and SHOULD end a live session, send Cancel `unexpected_message`,
-  and warn its user locally on an Answer or Reveal naming an unknown or unexpected slot (including its own slot when it
-  did not send that Answer).
+  and warn its user locally on an Answer or Reveal spoofing its own slot, naming a rejected slot, or (when it trusts a
+  device group) naming a slot not listed in its roster; a device trusting no device group MUST NOT auto-cancel merely
+  because another unrejected slot answered.
 - Treat newly linked device abuse mitigation (removal/edit attribution visibility and optional local `kind 473` history
   delay) as local client policy in
   [implementation-model.md](./implementation-model.md#device-group-lifecycle-policy) rather than adding clock-based

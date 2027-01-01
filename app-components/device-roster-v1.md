@@ -270,8 +270,9 @@ standalone proposal, that breaks one is invalid.
     in the candidate parent's `devices` cannot add a leaf);
   - `history_key` absent.
 
-  A `set_device` for a slot the candidate parent's `devices` does not list is valid only inline, as that Commit's single
-  new-slot entry (and is invalid as a standalone proposal).
+  A `set_device` for a slot the candidate parent's `devices` does not list is valid ONLY inline, in a Commit that
+  carries an inline `Add` proposal, and ONLY as that `Add`'s matching new-slot entry. A Commit with no `Add` proposal
+  MUST NOT contain a `set_device` for an unlisted slot, and a standalone `0x800e` proposal MUST NOT contain one.
 - **A key never changes.** A `set_device` for a slot S that the candidate parent's roster lists as a device carries the
   `tag_signature_key` S's entry has there.
 - **A keyed entry goes with its leaf.** A `remove_device` for S whose entry in the candidate parent's roster has a key K
@@ -305,8 +306,8 @@ For a `set_device` targeting a slot `S` already listed in the parent or source r
   already `moved(3)`.
 - **Self-authored update (proposal sender identifies `S`):** The update MAY change `client`, `platform`,
   `announced_key_package`, `history_key`, `label`, `settings`, and `rename_id`, and MAY leave `status` unchanged or
-  change `status` from `inactive` or `moved` to `active`, or from `active` or `inactive` to `leaving`. Every other
-  `status` change (including setting `inactive` or leaving `leaving`) is invalid.
+  change `status` from `inactive` or `moved` to `active`, or from `active`, `inactive`, or `moved` to `leaving`. Every
+  other `status` change (including setting `inactive`, setting `moved(3)`, or leaving `leaving`) is invalid.
 - **Sibling-authored update (proposal sender does not identify `S`):** The update MUST preserve `client`, `platform`,
   `announced_key_package`, and `history_key` equal to the parent or source entry's values, and MUST either preserve
   `status` unchanged or change `status` from `active` to `inactive`. Every other `status` change (including setting
@@ -370,13 +371,17 @@ invalid ([README.md](./README.md), "GroupContext Removal").
 
 - Every device of the account is an active admin, so a stolen linked device can still add one leaf per Commit (with a
   visible active roster entry), remove siblings, edit any device's `label` and `settings`, mark an `active` sibling
-  `inactive`, edit `AccountEntryV1`, and write or remove `removed` records until it is removed. Receivers enforce
-  [Key binding](#key-binding) and [Field authorship and rejected slots](#field-authorship-and-rejected-slots), so a
-  stolen linked device cannot plant hidden or multi-leaf Adds, change or clear `tag_signature_key`, `linked_at`, or
-  `linked_by`, drop a keyed entry while its leaf stays, make a `removed` record keep an unrelated key, set another
-  device's `status` to `leaving` (or clear `inactive`/`moved`), mutate another device's `client`, `platform`,
-  `announced_key_package`, or `history_key`, remove or overwrite a `not_me` rejection, or pair `remove_rejected_slot`
-  with `set_device` for the same slot.
+  `inactive`, edit `AccountEntryV1`, write `not_me` records for unlisted slots, and write or remove `removed` records
+  until it is removed. Receivers enforce [Key binding](#key-binding) and
+  [Field authorship and rejected slots](#field-authorship-and-rejected-slots), so a stolen linked device cannot plant
+  hidden or multi-leaf Adds, change or clear `tag_signature_key`, `linked_at`, or `linked_by`, drop a keyed entry while
+  its leaf stays, make a `removed` record keep an unrelated key, set another device's `status` to `leaving` (or clear
+  `inactive`/`moved`), mutate another device's `client`, `platform`, `announced_key_package`, or `history_key`, remove
+  or overwrite a recorded `not_me` rejection, or pair `remove_rejected_slot` with `set_device` for the same slot.
+  Because `not_me` records are immutable and `rejected_slots` has no count bound (and travels in every Welcome), bogus
+  `not_me` entries written by a stolen device — or an accidental user rejection — remain for the lifetime of the device
+  group; a stolen device can also pre-empt an unlisted slot by writing a keyless `removed` record (which blocks a later
+  `not_me` for that slot) and later removing that `removed` record.
 - The founding state's keys are taken as the creating device wrote them. "Key binding" protects every key from the
   devices that come after; it does not protect against a creating device that was already compromised when it made the
   group, which also chose `leaf_tag_key` and holds the account's keys.
@@ -478,12 +483,11 @@ every `<= 255`-byte encoding (including all `0x0001` roster entries and `Account
 identical. Mixed-revision interoperability with `> 255`-byte values against older `255`-byte draft decoders is not
 supported, per the draft revision rule above.
 
-"Key binding" and "Field authorship and rejected slots" were added under this draft id, and a device group made under
-an earlier revision before "Key binding" does not work with them: a member replaying that group's earlier Commits would
-refuse them, since an earlier revision added a device with no key, let it set its own, and kept a key in a lone or
-carried `removed` record. This revision does not carry such a device group over; how its devices move to a new one is
-outside this specification. Every well-behaved post-key-binding Commit already satisfies the single-Add, field
-authorship, and rejected-slot rules.
+"Key binding" and "Field authorship and rejected slots" were added under this draft id. A device group whose history
+contains pre-key-binding Commits (adding a device with no key, setting its key later, or keeping a key in a lone or
+carried `removed` record) or earlier draft Commits that transitioned an entry to `moved(3)` (or otherwise violated the
+single-Add, field-authorship, or rejected-slot rules) will fail Commit replay under this revision. This revision does
+not carry such a device group over; how its devices move to a new one is outside this specification.
 
 `DeviceStatusV1.moved(3)` is reserved and deprecated after the experimental move flow was removed in favor of
 [explicit local reset](../features/device-group.md#explicit-local-reset) and fresh pairing. Enum values are not
