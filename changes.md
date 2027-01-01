@@ -16,7 +16,9 @@ The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlie
 ## 2027-01-01: Compress push-notifications.md under the 3-bucket policy filter
 
 Part of [marmot#573](https://github.com/marmot-protocol/marmot/issues/573). Changes
-[push notifications](./features/push-notifications.md) and
+[push notifications](./features/push-notifications.md),
+[legacy push notifications v1](./features/push-notifications-v1.md#token-distribution-and-reinitialization) (inherited
+distribution and timing references), and
 [push token distribution](./implementation-model.md#push-token-distribution).
 
 Do:
@@ -24,11 +26,15 @@ Do:
 - Keep all `marmot-push-v2` wire bytes, cryptographic derivations, test vectors, `SignWithLabel` / `LeafNode[0x8013]`
   canonical verification, 6-tuple record ordering/tombstones, anti-downgrade rules, padding/dedup invariants, and
   advisory validation boundaries unchanged (zero wire changes).
+- Treat ignoring unknown JSON members in `447`/`448`/`449` gossip content and emitting both v2 and v1 kind `449`
+  removals when deleting a dual-published token as explicit `MUST` requirements.
 - Treat the post-join announce window duration (`T`), join-completion tracking, snapshot-batching heuristics, periodic
-  announce cadence, redundant `["v", "<version>"]` tags on `447`/`448`/`449` gossip events (`content.v` remains the
-  validated value), post-rollback-horizon inactive-entry deletion, and post-`ReInit` `G_old` cleanup as `SHOULD`/`MAY`
-  conventions or local client policy ([implementation-model.md](./implementation-model.md#push-token-distribution))
-  rather than `MUST` wire invariants (loosening `T MUST be at least one minute` to non-normative ≥1-minute guidance).
+  announce cadence, repair cancellation and catch-up batching, v2 gossip `["v", "marmot-push-v2"]` tags (`content.v`
+  remains the validated value), v1 outbound trigger fallback in coexistence groups (`MAY`), post-rollback-horizon
+  inactive-entry deletion (`SHOULD`), and stopping `G_old` triggers / retiring `G_old` push state after `ReInit`
+  (`SHOULD`) as `SHOULD`/`MAY` conventions or local client policy
+  ([implementation-model.md](./implementation-model.md#push-token-distribution)) rather than `MUST` wire invariants
+  (loosening `T MUST be at least one minute` to non-normative ≥1-minute guidance).
 
 ## 2027-01-01: Forks are settled from the latest split
 

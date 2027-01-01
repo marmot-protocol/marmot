@@ -185,8 +185,9 @@ Token gossip uses unsigned Marmot app events ([../foundation/application-message
 Each event's `content` is a JSON object with version member `v`, which MUST be `"marmot-push-v2"` (draft) or
 `"marmot-push-v1"` (adopted, [push-notifications-v1.md](./push-notifications-v1.md)), subject to
 [Coexistence, anti-downgrade, and migration from v1](#coexistence-anti-downgrade-and-migration-from-v1). Recipients MUST
-reject any other `v` value and MUST ignore unknown JSON members. Senders SHOULD also include a `["v", "<version>"]` tag
-matching `content.v`; `content.v` is the validated value.
+reject any other `v` value and MUST ignore unknown JSON members. Senders SHOULD also tag each `marmot-push-v2` gossip
+event with `["v", "marmot-push-v2"]` matching `content.v` (legacy v1 tagging is in
+[push-notifications-v1.md](./push-notifications-v1.md#token-gossip-event-shapes)); `content.v` is the validated value.
 
 ### Token entries (kinds 447 and 448)
 
@@ -589,11 +590,13 @@ where `announce_id[32]` is the raw 32-byte app event `id`
   for missing tombstones in the announce's `v`, and nothing else — no kind `447`) after waiting `r × reply_slot`.
 - A leaf of any other rank MUST NOT send a repair reply to that announce, even if a sibling leaf of the same account
   ranks in the top three.
-- **Cancelling:** Before sending, a responder SHOULD drop every item already covered by a verified same-`v` `448`/`449`
-  entry carried in the announce's epoch or a later epoch (never an earlier epoch) with the same record key and an equal
-  or greater stamp, cancelling the reply if nothing remains.
+- **Cancelling:** Before sending, a responder SHOULD drop every item covered by a same-`v` `448`/`449` entry that it has
+  processed **since the announce**, carried in the announce's epoch or a later epoch (never an earlier epoch), that
+  passes [Owner authentication](#owner-authentication) and current canonical eligibility with the same record key and an
+  equal or greater stamp, cancelling the reply if nothing remains.
 - **Catching up:** When processing a batch of earlier group messages containing an announce, a responder SHOULD decide
-  whether to reply only after processing the batch so existing replies can cancel its own.
+  whether to reply only after processing the whole batch (so existing replies can cancel its own) and count its
+  `r × reply_slot` wait from that point.
 - **Rate limit:** A device SHOULD NOT send more than one repair reply per announcer's leaf per group in any 24-hour
   window (it still applies `tokens` from every `447`).
 
@@ -657,7 +660,7 @@ Advertising `0xf2e3` indicates software support; issuing a v2 token record addit
      has a `secp256k1` signer and v1 server support, it MAY also publish a v1 record in a separate event.
    - Once every non-blank canonical leaf advertises `0xf2e3` and the owner has published an eligible v2 record for a
      `(platform, server_pubkey_hex)` pair, the owner SHOULD stop renewing its v1 record for that pair and send a v1
-     kind `449` removal. When deleting a dual-published token, a device SHOULD emit both v2 and v1 kind `449` removals.
+     kind `449` removal. When deleting a dual-published token, a device MUST emit both v2 and v1 kind `449` removals.
    - Snapshots use separate v2 and v1 events; repair replies match the announce's `v`.
    - **Outbound trigger preference:** For each target `(member_id_hex, leaf_index, platform, server_pubkey_hex)`, an
      upgraded sender MUST select ONLY an eligible active `marmot-push-v2` record if one exists and MUST NOT also send a
