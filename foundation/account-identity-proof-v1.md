@@ -1,6 +1,8 @@
 # Account identity proof v1
 
-Status: superseded.
+Status: `legacy-read-only` (superseded by
+[`marmot.member.account-identity-proof.v2`](../app-components/account-identity-proof-v2.md) (`0x8009`); see
+[../principles.md#version-lifecycle-and-sunset-rule](../principles.md#version-lifecycle-and-sunset-rule)).
 
 `marmot.account-identity-proof.v1` was the legacy Marmot custom MLS LeafNode extension that bound the Marmot account
 identity in an MLS `BasicCredential` to that leaf's MLS signature public key.

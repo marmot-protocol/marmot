@@ -171,6 +171,47 @@ that document's "Component IDs" section.
 Large objects SHOULD NOT be stored directly in GroupContext component data. Store hashes, content ids, encrypted media
 references, or application-layer records when the data belongs elsewhere.
 
+## Version lifecycle and sunset rule
+
+Every Marmot-owned registered wire identifier, component, extension, event kind, and versioned wire format carries one
+of three lifecycle statuses (orthogonal to document maturity `adopted` or `draft`; upstream MLS assignments and
+ciphersuite preference tables keep their own status columns in [foundation/registries.md](./foundation/registries.md)):
+
+- **`active`**: the current recommended wire format or version for new implementations, sessions, groups, and keys.
+  Multiple active versions or variants MAY coexist intentionally when each serves a distinct profile or commit mode (for
+  example, adopted classical `0x8009` and draft hybrid post-quantum `0x8011` account proofs, or `SiblingWelcomeV1`–`V4`
+  selected per commit mode).
+- **`legacy-read-only`**: a frozen wire format superseded by a newer version and retained for backward-compatible
+  decoding, verification, or migration. Senders MUST NOT use it as the default for new sessions, groups, or keys; any
+  transitional emission carve-out (such as interoperating with unupgraded peers while a successor is still `draft`, or
+  continuing backups under an existing unreplaced legacy key) MUST be stated explicitly by the owning document.
+- **`retired`**: a withdrawn or retired codepoint, identifier, or enum value that is permanently reserved against reuse
+  and MUST NEVER be reassigned or renumbered (distinct from active allocations or spare ranges held for future
+  assignment). Senders MUST NOT emit or initiate it; decoders reject it or treat it as non-active or unknown data per
+  the owning document. Any narrow compatibility carve-out for existing deployed groups lives in the owning document's
+  retirement section.
+
+Keep active documents concise as versions evolve:
+
+- When a versioned surface becomes `legacy-read-only`, authors SHOULD move its frozen specification out of the active
+  document into a dedicated versioned file (for example, `-v1.md`, matching
+  [foundation/account-identity-proof-v1.md](./foundation/account-identity-proof-v1.md),
+  [features/encrypted-media-v1.md](./features/encrypted-media-v1.md),
+  [app-components/group-encrypted-media-v1.md](./app-components/group-encrypted-media-v1.md), and
+  [features/push-notifications-v1.md](./features/push-notifications-v1.md)) with a top-of-file status banner naming its
+  lifecycle status, its replacement, and this rule. Compact, self-contained legacy subsections MAY stay clearly marked
+  in place inside their owning document when splitting would add more indirection than clarity (such as `kind 444` in
+  [transports/nostr.md](./transports/nostr.md#kind-444-legacy-classical-welcome-rumor) and Recovery Key v1 in
+  [features/account-backups.md](./features/account-backups.md#recovery-key-v1-legacy-restore-and-unreplaced-v1-keys)).
+- When a surface is `retired` with no active successor and existing groups no longer require its full wire validation
+  rules (such as [transports/quic.md](./transports/quic.md) and
+  [features/agent-text-streams-quic.md](./features/agent-text-streams-quic.md)), replace the full body with a short
+  retirement stub stating what clients MUST NOT do, the permanently reserved identifiers, and a link to the last full
+  revision. Keep full validation rules intact when existing deployed groups still require them (such as
+  [app-components/agent-text-stream-quic-v1.md](./app-components/agent-text-stream-quic-v1.md)).
+- Record every Marmot-owned registered identifier's and version lineage's lifecycle status in
+  [foundation/registries.md](./foundation/registries.md).
+
 ## Make errors part of interop when they affect behavior
 
 When different clients need to react the same way to a failure, the owning document SHOULD name the result.

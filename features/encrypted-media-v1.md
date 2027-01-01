@@ -1,6 +1,7 @@
 # Encrypted Media V1
 
-Status: deprecated; retained for legacy wire documentation.
+Status: `legacy-read-only` (frozen legacy format superseded by [`encrypted-media-v2`](./encrypted-media.md); see
+[../principles.md#version-lifecycle-and-sunset-rule](../principles.md#version-lifecycle-and-sunset-rule)).
 
 Encrypted media v1 lets a Marmot app payload refer to one or more encrypted blobs stored outside the MLS message.
 

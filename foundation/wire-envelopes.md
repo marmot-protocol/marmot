@@ -38,6 +38,41 @@ a different outer envelope.
 Transport docs MAY define routing ids, relay lists, publish targets, fetch rules, and transport-specific validation.
 They MUST NOT redefine Marmot account identity or inner app payload shape.
 
+## Welcome carriers
+
+An `MLSMessage` carrying an `mls_welcome` moves across two distinct carrier layers depending on which KeyPackage class
+it consumes:
+
+1. **External transport Welcome envelopes:** owned by the active transport binding and addressed to an invitee's account
+   inbox. These carry Welcomes consuming published KeyPackages or unpublished `ReInit` KeyPackage offers. The Nostr
+   binding's concrete envelopes and kind inventory live in
+   [../transports/nostr.md#welcome-carrier-inventory](../transports/nostr.md#welcome-carrier-inventory).
+2. **In-group device-group Welcome app payloads:** unsigned Marmot application payloads
+   ([application-messages.md](./application-messages.md)) carried inside an account's trusted device group to deliver a
+   Welcome for a separate target chat. These carry Welcomes consuming device-group-scoped private KeyPackages —
+   specifically ordinary sibling additions ([../features/sibling-welcomes.md](../features/sibling-welcomes.md)) and
+   self-authorized active-copy recovery ([../features/sibling-recovery.md](../features/sibling-recovery.md)).
+
+To avoid multiplying one-off wire shapes, new features SHOULD reuse an existing Welcome carrier and its established
+canonical encoding convention rather than defining a new Welcome carrier, unless a documented threat-model boundary (for
+example, harvest-now-decrypt-later metadata protection or active-copy replacement isolation) or a transport/size
+boundary requires one:
+
+- External transport Welcome envelopes follow the outer framing defined by their transport binding (carrying
+  MLS-encoded `MLSMessage` bytes unchanged per [canonical-encoding.md](./canonical-encoding.md#scope)); any
+  Marmot-owned inner binary payload structure uses the
+  [Marmot binary profile](./canonical-encoding.md#marmot-binary-profile).
+- Binary in-group app-payload carriers (such as `SiblingWelcomeV1`–`V4`) use the
+  [Marmot binary profile](./canonical-encoding.md#marmot-binary-profile) (TLS Presentation Language with QUIC
+  variable-length prefixes), encoded as standard padded RFC 4648 base64 when placed in a text field.
+- JSON-framed app-payload carriers use UTF-8 JSON with standard padded RFC 4648 base64 for binary MLS/signature blobs
+  and lowercase hexadecimal for fixed-length identifiers, while still using the Marmot binary profile for any signed or
+  hashed preimage ([canonical-encoding.md](./canonical-encoding.md#tuple-and-preimage-boundaries)).
+- Welcomes that exceed a transport binding's inline event-size threshold SHOULD use the external ratchet-tree reference
+  mechanism ([../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md#choosing-the-tree-source))
+  inside the existing carriers whenever every KeyPackage added by the Commit advertises support for it (staying inline
+  otherwise), rather than defining a separate large-Welcome carrier.
+
 ## Redundant delivery
 
 A transport binding used for required Marmot group delivery MUST support redundant publication so group traffic does

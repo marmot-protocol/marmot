@@ -6,31 +6,35 @@ This file collects Marmot-owned ids so new documents do not accidentally reuse a
 
 The owning document defines the bytes and validation rules. This registry only names the value.
 
+Lifecycle status values (`active`, `legacy-read-only`, `retired`) follow
+[../principles.md#version-lifecycle-and-sunset-rule](../principles.md#version-lifecycle-and-sunset-rule); `(draft)`
+marks an active draft specification not yet promoted to `adopted`.
+
 ## App component ids
 
 Marmot app components use MLS private-use component ids.
 
-| Component id | Name                                            | Document                                                            |
-| ------------ | ----------------------------------------------- | ------------------------------------------------------------------- |
-| `0x8001`     | `marmot.group.profile.v1`                       | [doc](../app-components/group-profile-v1.md)                        |
-| `0x8002`     | `marmot.group.blossom.image.v1`                 | [doc](../app-components/group-blossom-image-v1.md)                  |
-| `0x8003`     | `marmot.group.admin-policy.v1`                  | [doc](../app-components/admin-policy-v1.md)                         |
-| `0x8004`     | `marmot.transport.nostr.routing.v1`             | [doc](../app-components/nostr-routing-v1.md)                        |
-| `0x8005`     | `marmot.group.message-retention.v1`             | [doc](../app-components/message-retention-v1.md)                    |
-| `0x8006`     | `marmot.group.agent-text-stream.quic.v1`        | [doc](../app-components/agent-text-stream-quic-v1.md)               |
-| `0x8007`     | `marmot.group.avatar-url.v1`                    | [doc](../app-components/group-avatar-url-v1.md)                     |
-| `0x8008`     | `marmot.group.encrypted-media.v1`               | [doc](../app-components/group-encrypted-media-v1.md)                |
-| `0x8009`     | `marmot.member.account-identity-proof.v2`       | [doc](../app-components/account-identity-proof-v2.md)               |
-| `0x800a`     | withdrawn                                       | —                                                                   |
-| `0x800b`     | `marmot.group.encrypted-media.v2`               | [doc](../app-components/group-encrypted-media-v2.md)                |
-| `0x800c`     | `marmot.group.lifecycle.v1`                     | [doc](../app-components/group-lifecycle-v1.md)                      |
-| `0x800d`     | `marmot.group.account-devices.v1`               | [doc](../app-components/account-devices-v1.md)                      |
-| `0x800e`     | `marmot.account.device-roster.v1`               | [doc](../app-components/device-roster-v1.md)                        |
-| `0x800f`     | `marmot.member.device-tag.v1`                   | [doc](../app-components/device-tag-v1.md)                           |
-| `0x8010`     | `marmot.group.reinit.v1`                        | [doc](../app-components/group-reinit-v1.md)                         |
-| `0x8011`     | `marmot.member.account-identity-proof.v3`       | [doc](../app-components/account-identity-proof-v3.md)               |
-| `0x8013`     | `marmot.member.leaf-instance.v1`                | [doc](../app-components/leaf-instance-v1.md)                        |
-| `0x8014`     | `marmot.transport.nostr.welcome-wrap-key.v1`    | [doc](../app-components/nostr-welcome-wrap-key-v1.md)               |
+| Component id | Name                                            | Status                             | Document                                                            |
+| ------------ | ----------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------- |
+| `0x8001`     | `marmot.group.profile.v1`                       | `active`                           | [doc](../app-components/group-profile-v1.md)                        |
+| `0x8002`     | `marmot.group.blossom.image.v1`                 | `active`                           | [doc](../app-components/group-blossom-image-v1.md)                  |
+| `0x8003`     | `marmot.group.admin-policy.v1`                  | `active`                           | [doc](../app-components/admin-policy-v1.md)                         |
+| `0x8004`     | `marmot.transport.nostr.routing.v1`             | `active`                           | [doc](../app-components/nostr-routing-v1.md)                        |
+| `0x8005`     | `marmot.group.message-retention.v1`             | `active`                           | [doc](../app-components/message-retention-v1.md)                    |
+| `0x8006`     | `marmot.group.agent-text-stream.quic.v1`        | `retired` (existing-group compat)  | [doc](../app-components/agent-text-stream-quic-v1.md)               |
+| `0x8007`     | `marmot.group.avatar-url.v1`                    | `active`                           | [doc](../app-components/group-avatar-url-v1.md)                     |
+| `0x8008`     | `marmot.group.encrypted-media.v1`               | `legacy-read-only` (by `0x800b`)   | [doc](../app-components/group-encrypted-media-v1.md)                |
+| `0x8009`     | `marmot.member.account-identity-proof.v2`       | `active`                           | [doc](../app-components/account-identity-proof-v2.md)               |
+| `0x800a`     | withdrawn                                       | `retired` (reserved)               | —                                                                   |
+| `0x800b`     | `marmot.group.encrypted-media.v2`               | `active`                           | [doc](../app-components/group-encrypted-media-v2.md)                |
+| `0x800c`     | `marmot.group.lifecycle.v1`                     | `active`                           | [doc](../app-components/group-lifecycle-v1.md)                      |
+| `0x800d`     | `marmot.group.account-devices.v1`               | `active`                           | [doc](../app-components/account-devices-v1.md)                      |
+| `0x800e`     | `marmot.account.device-roster.v1`               | `active (draft)`                   | [doc](../app-components/device-roster-v1.md)                        |
+| `0x800f`     | `marmot.member.device-tag.v1`                   | `active (draft)`                   | [doc](../app-components/device-tag-v1.md)                           |
+| `0x8010`     | `marmot.group.reinit.v1`                        | `active (draft)`                   | [doc](../app-components/group-reinit-v1.md)                         |
+| `0x8011`     | `marmot.member.account-identity-proof.v3`       | `active (draft)`                   | [doc](../app-components/account-identity-proof-v3.md)               |
+| `0x8013`     | `marmot.member.leaf-instance.v1`                | `active (draft)`                   | [doc](../app-components/leaf-instance-v1.md)                        |
+| `0x8014`     | `marmot.transport.nostr.welcome-wrap-key.v1`    | `active (draft)`                   | [doc](../app-components/nostr-welcome-wrap-key-v1.md)               |
 
 `0x8011` is a draft required-capable `LeafNode` component binding the account's `secp256k1` Nostr identity and an
 account-level `ML-DSA-44` key to the leaf signature key
@@ -100,14 +104,14 @@ added to this table before emission on the wire.
 
 ## Marmot custom MLS extension types
 
-| Extension type | Name                                            | Document                                                    |
-| -------------- | ----------------------------------------------- | ----------------------------------------------------------- |
-| `0xf2d1`       | `marmot.feature.agent_text_stream_quic.receive.v1` | [doc](../app-components/agent-text-stream-quic-v1.md)    |
-| `0xf2d2`       | `marmot.feature.agent_text_stream_quic.send.v1`    | [doc](../app-components/agent-text-stream-quic-v1.md)    |
-| `0xf2d4`       | `marmot.feature.agent_text_stream_quic.fanout.v1`  | [doc](../app-components/agent-text-stream-quic-v1.md)    |
-| `0xf2e1`       | `marmot.feature.ratchet_tree_reference.v1`      | [doc](../features/ratchet-tree-reference.md)                |
-| `0xf2e3`       | `marmot.feature.push_notifications.v2`          | [doc](../features/push-notifications.md#push-v2-capability-and-version-negotiation) |
-| `0xf2f1`       | `marmot.account-identity-proof.v1`              | [doc](./account-identity-proof-v1.md)                       |
+| Extension type | Name                                            | Status                             | Document                                                    |
+| -------------- | ----------------------------------------------- | ---------------------------------- | ----------------------------------------------------------- |
+| `0xf2d1`       | `marmot.feature.agent_text_stream_quic.receive.v1` | `retired` (existing-group compat) | [doc](../app-components/agent-text-stream-quic-v1.md)    |
+| `0xf2d2`       | `marmot.feature.agent_text_stream_quic.send.v1`    | `retired`                       | [doc](../app-components/agent-text-stream-quic-v1.md)    |
+| `0xf2d4`       | `marmot.feature.agent_text_stream_quic.fanout.v1`  | `retired`                       | [doc](../app-components/agent-text-stream-quic-v1.md)    |
+| `0xf2e1`       | `marmot.feature.ratchet_tree_reference.v1`      | `active (draft)`                   | [doc](../features/ratchet-tree-reference.md)                |
+| `0xf2e3`       | `marmot.feature.push_notifications.v2`          | `active (draft)`                   | [doc](../features/push-notifications.md#push-v2-capability-and-version-negotiation) |
+| `0xf2f1`       | `marmot.account-identity-proof.v1`              | `legacy-read-only` (by `0x8009`)   | [doc](./account-identity-proof-v1.md)                       |
 
 `0xf2d3` is intentionally unassigned and has no reserved meaning. A future use MUST claim it in this registry before
 emitting it.
@@ -152,48 +156,48 @@ seal), kind `5` (NIP-09 deletion request, for KeyPackage slot deletion), kind `1
 `10050` (NIP-17 DM inbox relay list), and kind `30078` (NIP-78 application data, for the backup pointer) — remain
 defined in [../transports/nostr.md](../transports/nostr.md).
 
-| Kind    | Name                                | Layer                               | Document                                                |
-| ------- | ----------------------------------- | ----------------------------------- | ------------------------------------------------------- |
-| `9`     | Default chat message                | Marmot app payload                  | [application-messages.md](application-messages.md)      |
-| `442`   | Marmot post-quantum welcome rumor   | Nostr welcome transport             | [nostr.md](../transports/nostr.md)                      |
-| `444`   | Marmot welcome rumor                | Nostr welcome transport             | [nostr.md](../transports/nostr.md)                      |
-| `445`   | Marmot group message                | Nostr group transport               | [nostr.md](../transports/nostr.md)                      |
-| `446`   | Push notification rumor             | Push notification transport         | [nostr.md](../transports/nostr.md)                      |
-| `447`   | Push token request                  | Marmot app payload                  | [push-notifications.md](../features/push-notifications.md) |
-| `448`   | Push token list response            | Marmot app payload                  | [push-notifications.md](../features/push-notifications.md) |
-| `449`   | Push token removal                  | Marmot app payload                  | [push-notifications.md](../features/push-notifications.md) |
-| `450`   | Account identity proof v2 event     | Local signing template, not relayed | [account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md) |
-| `451`   | Push v1 owner proof event           | Local signing template, not relayed | [push-notifications-v1.md](../features/push-notifications-v1.md) |
-| `452`   | Device pairing request              | Rumor gift-wrapped to own account   | [device-pairing.md](../features/device-pairing.md)      |
-| `453`   | Device pairing answer               | Rumor gift-wrapped to own account   | [device-pairing.md](../features/device-pairing.md)      |
-| `454`   | Device pairing reveal               | Rumor gift-wrapped to own account   | [device-pairing.md](../features/device-pairing.md)      |
-| `455`   | Device pairing confirm              | Rumor gift-wrapped to own account   | [device-pairing.md](../features/device-pairing.md)      |
-| `456`   | Device pairing cancel               | Rumor gift-wrapped to own account   | [device-pairing.md](../features/device-pairing.md)      |
-| `457`   | Device heartbeat                    | Marmot app payload                  | [device-group.md](../features/device-group.md)          |
-| `458`   | Sibling chat gap-fill claim         | Marmot app payload                  | [sibling-welcomes.md](../features/sibling-welcomes.md#gap-fill-claims-kind-458) |
-| `459`   | Private KeyPackage request          | Marmot app payload                  | [sibling-welcomes.md](../features/sibling-welcomes.md)  |
-| `460`   | Private KeyPackage hand-off         | Marmot app payload                  | [sibling-welcomes.md](../features/sibling-welcomes.md)  |
-| `461`   | Sibling Welcome                     | Marmot app payload                  | [sibling-welcomes.md](../features/sibling-welcomes.md)  |
-| `462`   | ReInit KeyPackage request           | Marmot app payload                  | [group-reinit.md](../features/group-reinit.md#reinit-keypackage-request-kind-462) |
-| `463`   | ReInit KeyPackage offer             | Marmot app payload                  | [group-reinit.md](../features/group-reinit.md#reinit-keypackage-offer-kind-463) |
-| `473`   | History delivery                    | Marmot app payload                  | [history-delivery.md](../features/history-delivery.md)  |
-| `475`   | Small-state update                  | Marmot app payload                  | [account-small-state.md](../features/account-small-state.md) |
-| `476`   | Small-state broadcast request       | Marmot app payload                  | [account-small-state.md](../features/account-small-state.md) |
-| `477`   | Post-link chat inventory            | Marmot app payload                  | [sibling-welcomes.md](../features/sibling-welcomes.md#post-link-chat-inventory-kind-477) |
-| `478`   | Account PQ identity seed transfer   | Marmot app payload                  | [account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md#account-seed-transfer-kind-478) |
-| `479`   | Sibling chat recovery               | Marmot app payload                  | [sibling-recovery.md](../features/sibling-recovery.md)  |
-| `490`   | Account identity proof v3 hybrid event | Local signing template, not relayed | [account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md) |
-| `1009`  | Message edit                        | Marmot app payload                  | [application-messages.md](application-messages.md)      |
-| `1018`  | Poll response (NIP-88)              | Marmot app payload                  | [application-messages.md](application-messages.md)      |
-| `1068`  | Poll (NIP-88)                       | Marmot app payload                  | [application-messages.md](application-messages.md)      |
-| `1200`  | Agent text stream start (retired)   | Marmot app payload                  | [agent-text-streams-quic.md](../features/agent-text-streams-quic.md) |
-| `1201`  | Agent item                          | Marmot app payload                  | [agents-in-chats.md](../features/agents-in-chats.md#kind-1201-an-agent-item) |
-| `1202`  | Agent answer or control             | Marmot app payload                  | [agents-in-chats.md](../features/agents-in-chats.md#kind-1202-answers-and-controls) |
-| `1210`  | Group system event                  | Marmot app payload                  | [application-messages.md](application-messages.md)      |
-| `1984`  | Content report (NIP-56)             | Marmot app payload                  | [content-moderation.md](../features/content-moderation.md#reports-kind-1984) |
-| `1985`  | Report dismissal labels (NIP-32)    | Marmot app payload                  | [content-moderation.md](../features/content-moderation.md#dismissal-labels-kind-1985) |
-| `4891`  | Admin content deletion v1           | Marmot app payload                  | [content-moderation.md](../features/content-moderation.md#admin-deletion-kind-4891) |
-| `30443` | Marmot KeyPackage event             | Nostr KeyPackage publication        | [nostr.md](../transports/nostr.md)                      |
+| Kind    | Name                                | Layer                               | Status                            | Document                                                |
+| ------- | ----------------------------------- | ----------------------------------- | --------------------------------- | ------------------------------------------------------- |
+| `9`     | Default chat message                | Marmot app payload                  | `active`                          | [application-messages.md](application-messages.md)      |
+| `442`   | Marmot post-quantum welcome rumor   | Nostr welcome transport             | `active (draft)`                  | [nostr.md](../transports/nostr.md)                      |
+| `444`   | Marmot welcome rumor                | Nostr welcome transport             | `legacy-read-only` (transitional) | [nostr.md](../transports/nostr.md)                      |
+| `445`   | Marmot group message                | Nostr group transport               | `active`                          | [nostr.md](../transports/nostr.md)                      |
+| `446`   | Push notification rumor             | Push notification transport         | `active`                          | [nostr.md](../transports/nostr.md)                      |
+| `447`   | Push token request                  | Marmot app payload                  | `active`                          | [push-notifications.md](../features/push-notifications.md) |
+| `448`   | Push token list response            | Marmot app payload                  | `active`                          | [push-notifications.md](../features/push-notifications.md) |
+| `449`   | Push token removal                  | Marmot app payload                  | `active`                          | [push-notifications.md](../features/push-notifications.md) |
+| `450`   | Account identity proof v2 event     | Local signing template, not relayed | `active`                          | [account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md) |
+| `451`   | Push v1 owner proof event           | Local signing template, not relayed | `legacy-read-only` (transitional) | [push-notifications-v1.md](../features/push-notifications-v1.md) |
+| `452`   | Device pairing request              | Rumor gift-wrapped to own account   | `active (draft)`                  | [device-pairing.md](../features/device-pairing.md)      |
+| `453`   | Device pairing answer               | Rumor gift-wrapped to own account   | `active (draft)`                  | [device-pairing.md](../features/device-pairing.md)      |
+| `454`   | Device pairing reveal               | Rumor gift-wrapped to own account   | `active (draft)`                  | [device-pairing.md](../features/device-pairing.md)      |
+| `455`   | Device pairing confirm              | Rumor gift-wrapped to own account   | `active (draft)`                  | [device-pairing.md](../features/device-pairing.md)      |
+| `456`   | Device pairing cancel               | Rumor gift-wrapped to own account   | `active (draft)`                  | [device-pairing.md](../features/device-pairing.md)      |
+| `457`   | Device heartbeat                    | Marmot app payload                  | `active (draft)`                  | [device-group.md](../features/device-group.md)          |
+| `458`   | Sibling chat gap-fill claim         | Marmot app payload                  | `active (draft)`                  | [sibling-welcomes.md](../features/sibling-welcomes.md#gap-fill-claims-kind-458) |
+| `459`   | Private KeyPackage request          | Marmot app payload                  | `active (draft)`                  | [sibling-welcomes.md](../features/sibling-welcomes.md)  |
+| `460`   | Private KeyPackage hand-off         | Marmot app payload                  | `active (draft)`                  | [sibling-welcomes.md](../features/sibling-welcomes.md)  |
+| `461`   | Sibling Welcome                     | Marmot app payload                  | `active (draft)`                  | [sibling-welcomes.md](../features/sibling-welcomes.md)  |
+| `462`   | ReInit KeyPackage request           | Marmot app payload                  | `active (draft)`                  | [group-reinit.md](../features/group-reinit.md#reinit-keypackage-request-kind-462) |
+| `463`   | ReInit KeyPackage offer             | Marmot app payload                  | `active (draft)`                  | [group-reinit.md](../features/group-reinit.md#reinit-keypackage-offer-kind-463) |
+| `473`   | History delivery                    | Marmot app payload                  | `active (draft)`                  | [history-delivery.md](../features/history-delivery.md)  |
+| `475`   | Small-state update                  | Marmot app payload                  | `active (draft)`                  | [account-small-state.md](../features/account-small-state.md) |
+| `476`   | Small-state broadcast request       | Marmot app payload                  | `active (draft)`                  | [account-small-state.md](../features/account-small-state.md) |
+| `477`   | Post-link chat inventory            | Marmot app payload                  | `active (draft)`                  | [sibling-welcomes.md](../features/sibling-welcomes.md#post-link-chat-inventory-kind-477) |
+| `478`   | Account PQ identity seed transfer   | Marmot app payload                  | `active (draft)`                  | [account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md#account-seed-transfer-kind-478) |
+| `479`   | Sibling chat recovery               | Marmot app payload                  | `active (draft)`                  | [sibling-recovery.md](../features/sibling-recovery.md)  |
+| `490`   | Account identity proof v3 hybrid event | Local signing template, not relayed | `active (draft)`               | [account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md) |
+| `1009`  | Message edit                        | Marmot app payload                  | `active`                          | [application-messages.md](application-messages.md)      |
+| `1018`  | Poll response (NIP-88)              | Marmot app payload                  | `active`                          | [application-messages.md](application-messages.md)      |
+| `1068`  | Poll (NIP-88)                       | Marmot app payload                  | `active`                          | [application-messages.md](application-messages.md)      |
+| `1200`  | Agent text stream start             | Marmot app payload                  | `retired`                         | [agent-text-streams-quic.md](../features/agent-text-streams-quic.md) |
+| `1201`  | Agent item                          | Marmot app payload                  | `active`                          | [agents-in-chats.md](../features/agents-in-chats.md#kind-1201-an-agent-item) |
+| `1202`  | Agent answer or control             | Marmot app payload                  | `active`                          | [agents-in-chats.md](../features/agents-in-chats.md#kind-1202-answers-and-controls) |
+| `1210`  | Group system event                  | Marmot app payload                  | `active`                          | [application-messages.md](application-messages.md)      |
+| `1984`  | Content report (NIP-56)             | Marmot app payload                  | `active (draft)`                  | [content-moderation.md](../features/content-moderation.md#reports-kind-1984) |
+| `1985`  | Report dismissal labels (NIP-32)    | Marmot app payload                  | `active (draft)`                  | [content-moderation.md](../features/content-moderation.md#dismissal-labels-kind-1985) |
+| `4891`  | Admin content deletion v1           | Marmot app payload                  | `active (draft)`                  | [content-moderation.md](../features/content-moderation.md#admin-deletion-kind-4891) |
+| `30443` | Marmot KeyPackage event             | Nostr KeyPackage publication        | `active`                          | [nostr.md](../transports/nostr.md)                      |
 
 Kinds `442` and `444` are unsigned rumors carried solely inside NIP-59 `kind 13` seals and `kind 1059` gift wraps (never
 published directly to relays): kind `442` carries `MarmotPqWelcomeV1` for `0x8014` KeyPackages under an ephemeral
@@ -244,10 +248,10 @@ replacement onto the original row's body, never as a separate transcript row.
 
 ## ALPN and protocol identifiers
 
-| Identifier                    | Use                                      | Document                         |
-| ----------------------------- | ---------------------------------------- | -------------------------------- |
-| `marmot.quic_stream.v1`       | direct-path QUIC ALPN (retired)                   | [quic.md](../transports/quic.md) |
-| `marmot.quic_broker.v1`       | broker QUIC ALPN and control identifier (retired) | [quic.md](../transports/quic.md) |
+| Identifier                    | Use                                     | Status    | Document                         |
+| ----------------------------- | --------------------------------------- | --------- | -------------------------------- |
+| `marmot.quic_stream.v1`       | direct-path QUIC ALPN                   | `retired` | [quic.md](../transports/quic.md) |
+| `marmot.quic_broker.v1`       | broker QUIC ALPN and control identifier | `retired` | [quic.md](../transports/quic.md) |
 
 Both identifiers belong to the retired QUIC binding for agent text previews. They remain registered so they are never
 reassigned.
@@ -265,12 +269,35 @@ is the `context`, and the third is the output length in bytes.
 The `label` and `context` pair is the top-level domain separator. Owning documents define any additional key context
 used below the exporter output.
 
-| Label      | Context                        | Length   | Consumer                               |
-| ---------- | ------------------------------ | -------- | -------------------------------------- |
-| `"marmot"` | `"group-event"`                | `32`     | kind `445` outer encryption key        |
-| `"marmot"` | `"encrypted-media"`            | `32`     | encrypted-media per-file key schedule  |
-| `"marmot"` | `"ratchet-tree-v1"`            | `32`     | external Welcome ratchet-tree blob encryption key |
-| `"marmot"` | `"agent-text-stream-quic"`     | `32`     | retired agent text stream QUIC record crypto; never reassigned |
-| `"marmot"` | `"convergence-conformance-v1"` | `32`     | synthetic conformance state commitment |
+| Label      | Context                        | Length | Status           | Consumer                                                      |
+| ---------- | ------------------------------ | ------ | ---------------- | ------------------------------------------------------------- |
+| `"marmot"` | `"group-event"`                | `32`   | `active`         | kind `445` outer encryption key                               |
+| `"marmot"` | `"encrypted-media"`            | `32`   | `active`         | encrypted-media per-file key schedule                         |
+| `"marmot"` | `"ratchet-tree-v1"`            | `32`   | `active (draft)` | external Welcome ratchet-tree blob encryption key             |
+| `"marmot"` | `"agent-text-stream-quic"`     | `32`   | `retired`        | retired agent text stream QUIC record crypto; never reassigned |
+| `"marmot"` | `"convergence-conformance-v1"` | `32`   | `active`         | synthetic conformance state commitment                        |
 
 Fixed `32`-byte outputs are used where the owning document feeds a 32-byte AEAD key or feature key schedule.
+
+## Versioned wire formats and reserved enum values
+
+This summary tracks multi-version wire lineages and sub-component reserved enum values that share or sit inside the
+top-level identifiers above, using the lifecycle statuses in
+[../principles.md#version-lifecycle-and-sunset-rule](../principles.md#version-lifecycle-and-sunset-rule).
+
+| Surface / identifier | Version or value | Status | Notes and owning document |
+| --- | --- | --- | --- |
+| `0x800e` `DeviceStatusV1` | `moved(3)` | `retired` (reserved) | Never newly created or transitioned to; legacy entries remain unchanged in serialized state and decoders treat them as non-active/non-eligible ([device-roster-v1.md](../app-components/device-roster-v1.md#state)) |
+| `0x800e` `RosterOperationType` | values `4`, `5` | `retired` (reserved) | Earlier draft values, never reused; decoders reject as invalid ([device-roster-v1.md](../app-components/device-roster-v1.md#update)) |
+| Account identity proof | `v1` (`0xf2f1`) | `legacy-read-only` | Superseded by `v2` (`0x8009`); retained for legacy verification and reservation ([account-identity-proof-v1.md](./account-identity-proof-v1.md)) |
+| Account identity proof | `v2` (`0x8009`, kind `450`) | `active` | Adopted classical account identity proof ([account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md)) |
+| Account identity proof | `v3` (`0x8011`, kind `490`) | `active (draft)` | Hybrid post-quantum account identity proof; coexists with `0x8009` ([account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md)) |
+| Encrypted media | `encrypted-media-v1` (`0x8008`) | `legacy-read-only` | Frozen legacy format superseded by `encrypted-media-v2` ([encrypted-media-v1.md](../features/encrypted-media-v1.md), [group-encrypted-media-v1.md](../app-components/group-encrypted-media-v1.md)) |
+| Encrypted media | `encrypted-media-v2` (`0x800b`) | `active` | Adopted current media format ([encrypted-media.md](../features/encrypted-media.md), [group-encrypted-media-v2.md](../app-components/group-encrypted-media-v2.md)) |
+| Push notifications | `marmot-push-v1` (kind `451`) | `legacy-read-only` (transitional) | Adopted frozen legacy format superseded by draft `marmot-push-v2`; permitted for v1-only clients and upgraded coexistence/fallback/dual-removal under [push-notifications.md](../features/push-notifications.md#coexistence-anti-downgrade-and-migration-from-v1), prohibited in `0x8011`/PQ-only groups ([push-notifications-v1.md](../features/push-notifications-v1.md)) |
+| Push notifications | `marmot-push-v2` (`0xf2e3`, `0x8013`) | `active (draft)` | Current draft push profile ([push-notifications.md](../features/push-notifications.md)) |
+| Account backup recovery key | Recovery Key v1 (12-word X25519) | `legacy-read-only` | Superseded by v2; MUST NOT be generated for newly enabled or replaced backups; retained for legacy restore and unreplaced v1 roster keys ([account-backups.md](../features/account-backups.md#recovery-key-v1-legacy-restore-and-unreplaced-v1-keys)) |
+| Account backup recovery key | Recovery Key v2 (24-word tagged HPKE) | `active (draft)` | Required for newly enabled or replaced backups ([account-backups.md](../features/account-backups.md#recovery-key-v2-current-profile)) |
+| Nostr Welcome rumor | `kind 444` (classical) | `legacy-read-only` (transitional) | Retained for non-`0x8014` KeyPackages and pre-`0x8014` inviters; MUST NOT downgrade `0x8014` KeyPackages ([nostr.md](../transports/nostr.md#kind-444-legacy-classical-welcome-rumor)) |
+| Nostr Welcome rumor | `kind 442` (`MarmotPqWelcomeV1`, `0x8014`) | `active (draft)` | Required whenever target KeyPackage carries `0x8014` ([nostr.md](../transports/nostr.md#post-quantum-welcome-outer-envelope)) |
+| Sibling Welcome (`kind 461`) | `SiblingWelcomeV1`–`V4` | `active (draft)` | All four variants remain active and commit-mode-selected (`V1`–`V3` for inline-tree Adds by forwarded fields; `V4` for `0xf2e1` external-tree Adds); `V1`–`V3` are not deprecated ([sibling-welcomes.md](../features/sibling-welcomes.md#choosing-the-version)) |
