@@ -15,7 +15,8 @@ The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlie
 
 ## 2027-01-01: Anchor rollback horizon and retained history to monotone high-water tip epoch
 
-Fixes [marmot#579](https://github.com/marmot-protocol/marmot/issues/579). Changes
+Pull request: [marmot#593](https://github.com/marmot-protocol/marmot/pull/593) (fixes
+[marmot#579](https://github.com/marmot-protocol/marmot/issues/579)). Changes
 [convergence](./protocol-core/convergence.md), [retained history](./protocol-core/retained-history.md),
 [durability](./protocol-core/durability.md), [ReInit](./protocol-core/reinit.md),
 [inbound processing](./protocol-core/inbound-processing.md), [group state](./protocol-core/group-state.md), and
