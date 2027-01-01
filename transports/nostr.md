@@ -1088,18 +1088,20 @@ This binding distinguishes two transport planes:
   and `#h` subscriptions and backfill.
 
 Outbound ephemeral kind `1059` gift wraps addressed to other accounts (such as Welcomes and push-notification triggers)
-belong to neither plane; clients SHOULD avoid sending them on an account-authenticated session or sharing a group-plane
-session with them.
+belong to neither plane; clients SHOULD avoid sending them on a session carrying account-key `AUTH` or sharing a
+group-plane session with them (if a destination relay requires `AUTH`, a client MAY use an unlinked credential or
+follow an explicit policy).
 
 Clients SHOULD use separate relay sessions for account-plane traffic and group-plane traffic so that sharing a relay
 URL does not automatically link ephemeral group traffic to the account identity.
 
 A client MUST NOT silently NIP-42 authenticate a session that carries group-plane traffic using the Marmot account key,
-and MUST NOT silently send group-plane traffic on a session already authenticated with that key. If a relay requires
-NIP-42 `AUTH` for group-plane traffic, the client MAY authenticate a group-plane session with a separately scoped or
-unlinked credential supported by that relay, use another permitted relay from `marmot.transport.nostr.routing.v1`, or
-authenticate with (or reuse a session authenticated with) the Marmot account key only under an explicit user or
-application policy that accepts account-to-group linkability.
+and MUST NOT silently send group-plane traffic on any session over which account-key `AUTH` has been sent (whether
+accepted, pending, or rejected). If a relay requires NIP-42 `AUTH` for group-plane traffic, the client MAY authenticate
+a group-plane session with a separately scoped or unlinked credential supported by that relay, use another permitted
+relay from `marmot.transport.nostr.routing.v1`, or authenticate with the Marmot account key (or reuse a session on which
+account-key `AUTH` was sent) only under an explicit user or application policy that accepts account-to-group
+linkability.
 
 Refusing or failing relay authentication is a transport availability outcome. It does not waive the per-target attempt
 obligation for other permitted relays in "[Publish targets and acknowledgements](#publish-targets-and-acknowledgements)",

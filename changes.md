@@ -30,11 +30,12 @@ Do:
   ephemeral `kind 1059` gift wraps addressed to other accounts on either an account-authenticated session or a shared
   group-plane session (`SHOULD`).
 - Do not silently NIP-42 authenticate a session carrying group-plane traffic with the Marmot account key, and do not
-  silently send group-plane traffic on a session already authenticated with that key (`MUST NOT`). This supersedes the
-  narrower 2026-11-15 `SHOULD` for reading one's own `kind 445` event without authenticating. When a relay requires
-  NIP-42 `AUTH` for group traffic, authenticate a group-plane session with a separately scoped or unlinked credential
-  supported by that relay, use another permitted group relay, or authenticate with (or reuse a session authenticated
-  with) the account key only under an explicit user or application policy that accepts account-to-group linkability.
+  silently send group-plane traffic on any session over which account-key `AUTH` has been sent (whether accepted,
+  pending, or rejected) (`MUST NOT`). This supersedes the narrower 2026-11-15 `SHOULD` for reading one's own `kind 445`
+  event without authenticating. When a relay requires NIP-42 `AUTH` for group traffic, authenticate a group-plane
+  session with a separately scoped or unlinked credential supported by that relay, use another permitted group relay,
+  or authenticate with the account key (or reuse a session on which account-key `AUTH` was sent) only under an explicit
+  user or application policy that accepts account-to-group linkability.
 - Treat refused or failed relay authentication strictly as a transport availability outcome without waiving the
   per-target publish attempt obligation for other permitted relays; do not mutate authenticated MLS group state,
   rewrite signed routing state (`marmot.transport.nostr.routing.v1`), or alter message validity or branch selection. No

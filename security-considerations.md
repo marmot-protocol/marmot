@@ -1331,8 +1331,8 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 - **Affected property and assumptions:** G7 does not establish cross-group unlinkability; A8 is a
   connection-policy boundary, not a correlation defense.
 - **Mitigations:** Keep account keys out of ordinary group envelopes and group-plane relay sessions (no silent
-  account-key NIP-42 authentication or reuse of account-authenticated sessions), and avoid unnecessary extra metadata.
-  Endpoint isolation is a local privacy choice with availability tradeoffs.
+  account-key NIP-42 authentication or reuse of sessions on which account-key `AUTH` was sent), and avoid unnecessary
+  extra metadata. Endpoint isolation is a local privacy choice with availability tradeoffs.
 - **Residual risk:** Separate sessions, different relay lists, or separate devices are not guarantees against collusion
   or statistical linkage, and sharing a group-plane session or scoped credential across groups still lets a relay link
   those groups; signed group routing cannot be silently rewritten for privacy.

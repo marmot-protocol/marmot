@@ -109,7 +109,8 @@ are useful operational references, not fixed Marmot protocol data.
 
 [transports/nostr.md#relay-session-separation](./transports/nostr.md#relay-session-separation) defines the
 account-plane versus group-plane session boundary and forbids silent account-key NIP-42 authentication on group-plane
-sessions. Connection-pool structure, reconnect handling, and policy UX remain local implementation choices:
+sessions or silent reuse of sessions carrying account-key `AUTH` for group-plane traffic. Connection-pool structure,
+reconnect handling, and policy UX remain local implementation choices:
 
 - **Pool isolation across reconnects:** Keeping separate connection pools (or distinct session tags per plane) for
   account-plane and group-plane traffic prevents a reconnect, relay-list update, or overlapping relay URL from
