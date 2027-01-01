@@ -984,8 +984,8 @@ endpoint-level acceptances and failures. Publish acknowledgement is not group co
 lifecycle defines when locally created MLS work MAY be applied.
 
 A kind `445` event is signed by a fresh per-event ephemeral key that is never the sender's account identity
-("Metadata exposed to the transport"). A client that asks a relay for its own kind `445` event SHOULD do so without
-authenticating as its account, because an authenticated read would link the account to the event.
+("Metadata exposed to the transport"). Querying a relay for a kind `445` event is group-plane traffic subject to
+"[Relay session separation](#relay-session-separation)" below.
 
 ## Validation before peeling
 
@@ -1029,7 +1029,7 @@ arrival order, and subscription order are fetch hints only and MUST NOT choose g
 
 ## Metadata exposed to the transport
 
-Relays see only transport-envelope metadata, never plaintext or MLS secrets:
+Relays see transport-envelope and connection-level metadata, never plaintext or MLS secrets:
 
 - kind `445` events expose the group's random `nostr_group_id` via the `h` tag (it is not derived from any member key,
   so it does not link members across groups), a fresh per-event ephemeral `pubkey` (never the sender's account identity
@@ -1074,3 +1074,42 @@ in this binding, including gift wraps, seals, and rumors.
 A client MUST NOT add tags, content, or `encoding` markers that expose account ids, group ids, message ids, payloads,
 or key material beyond what each event shape above already requires. Refusing a relay URL follows the local-policy rule
 in "Relay URL profile" and does not change these authenticated bytes.
+
+### Relay session separation
+
+Separate from event authorship, a relay also observes connection-level metadata: which operations share a WebSocket
+session and whether a session authenticates with [NIP-42](https://github.com/nostr-protocol/nips/blob/master/42.md).
+This binding distinguishes two transport planes:
+
+- **Account-plane traffic:** account-authored or local-account-addressed traffic, including kind `30443` KeyPackages,
+  kind `5` slot/publication deletions, kind `10002` and kind `10050` relay lists, kind `30078` backup pointers, and
+  local-account kind `1059` inbox subscriptions and gift wraps.
+- **Group-plane traffic:** kind `445` group-message publications and reads (including event-id confirmation queries),
+  and `#h` subscriptions and backfill.
+
+Outbound ephemeral kind `1059` gift wraps addressed to other accounts (such as Welcomes and push-notification triggers)
+belong to neither plane; clients SHOULD avoid sending them on a session carrying account-key `AUTH` or sharing a
+group-plane session with them (if a destination relay requires `AUTH`, a client MAY use an unlinked credential or
+follow an explicit policy).
+
+Clients SHOULD use separate relay sessions for account-plane traffic and group-plane traffic so that sharing a relay
+URL does not automatically link ephemeral group traffic to the account identity.
+
+A client MUST NOT silently NIP-42 authenticate a session that carries or has carried group-plane traffic using the
+Marmot account key, and MUST NOT silently send group-plane traffic on any session over which account-key `AUTH` has been
+sent (whether accepted, pending, or rejected). If a relay requires NIP-42 `AUTH` for group-plane traffic, the client MAY
+authenticate a group-plane session with a separately scoped or unlinked credential supported by that relay, use another
+permitted relay from `marmot.transport.nostr.routing.v1`, or authenticate with the Marmot account key (or reuse a
+session on which account-key `AUTH` was sent) only under an explicit user or application policy that accepts
+account-to-group linkability.
+
+Refusing or failing relay authentication is a transport availability outcome. It does not waive the per-target attempt
+obligation for other permitted relays in "[Publish targets and acknowledgements](#publish-targets-and-acknowledgements)",
+and it MUST NOT mutate authenticated MLS group state, rewrite signed routing state (`marmot.transport.nostr.routing.v1`),
+or alter message validity or branch selection.
+
+Metadata boundary: separating sessions and withholding account-key authentication on group-plane sessions prevents
+direct account-key disclosure to a relay via connection identity or session reuse (except where explicit policy permits
+account-key authentication), but it does not provide anonymity or prevent correlation by IP address, timing, shared
+group-plane sessions or reused credentials across groups, shared relay operators, or global network observers (see
+[protocol threat model](../security-considerations.md#t1-network-observation-discovery-and-traffic-correlation)).

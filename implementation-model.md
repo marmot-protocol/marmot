@@ -105,6 +105,21 @@ convergence. The
 [OWASP SSRF prevention guidance](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html)
 are useful operational references, not fixed Marmot protocol data.
 
+## Relay session hygiene
+
+[transports/nostr.md#relay-session-separation](./transports/nostr.md#relay-session-separation) defines the
+account-plane versus group-plane session boundary and forbids silent account-key NIP-42 authentication on group-plane
+sessions or silent reuse of sessions carrying account-key `AUTH` for group-plane traffic. Connection-pool structure,
+reconnect handling, and policy UX remain local implementation choices:
+
+- **Pool isolation across reconnects:** Keeping separate connection pools (or distinct session tags per plane) for
+  account-plane and group-plane traffic prevents a reconnect, relay-list update, or overlapping relay URL from
+  accidentally migrating `#h` subscriptions or kind `445` publishes onto an account-authenticated socket.
+- **Explicit auth policy and fallback:** Clients can surface relay NIP-42 `AUTH` challenges on group relays through an
+  explicit policy setting (for example, strict refusal of account auth versus an explicit user-visible opt-in for an
+  auth-gated relay) and treat refused or failed auth as an ordinary per-relay delivery failure while continuing with
+  other permitted group relays.
+
 ## Push trigger chunk budget
 
 [features/push-notifications.md](./features/push-notifications.md) ("Padding and batching") requires a fresh padding
