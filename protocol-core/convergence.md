@@ -340,7 +340,11 @@ then `Y`, or `{X, Y}` in one pass, every client settles at tip `7'` with `high_w
 lazy client keeps epoch 2 (retained anchor 2). When `Z = C(2->3'') .. C(8''->9'')` arrives after that, every client classifies `C(2->3'')` as `stale` (`BeyondAnchor` /
 `stale_epoch` on the eager client; `stale_epoch` on the lazy client, which does not replay it), never `deferred` and
 never `MissingRetainedAnchor`, and stays at tip `7'`. `C(3''->4'') .. C(8''->9'')` stay `deferred` on both clients. Each
-becomes `stale` once `high_water_tip_epoch` is more than 5 above its source epoch, at 9 for `C(3''->4'')`.
+becomes `stale` once `high_water_tip_epoch` is more than 5 above its source epoch, at 9 for `C(3''->4'')`. By contrast,
+if a late Commit `C(8->9)` arrives extending the still-eligible losing branch `Y` (`fork_epoch = 6`, `8 - 6 = 2 <= 5`),
+both clients replay it against `Y`'s retained epoch-8 state under case 3 of
+[retained-history.md](./retained-history.md#late-commits), select tip 9 on effective depth (`3` vs. `1 + 1`), and
+advance `high_water_tip_epoch` to 9 (which then expires `C(3''->4'')` as `stale`).
 
 Update case: a client at canonical tip 6 has no recorded `high_water_tip_epoch` and holds the unresolved linear Commits
 `C(6->7) .. C(11->12)`. It initializes `high_water_tip_epoch = 6`. The pass that resolves them finds the branch eligible

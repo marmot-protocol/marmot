@@ -40,9 +40,10 @@ Do:
   (`high_water_tip_epoch - epoch > max_rewind_commits`), keeping in-horizon non-canonical candidate states (with their
   branch's `fork_epoch`, without pruned ancestor secrets) until their own epoch ages out so eager and lazy pruners
   assign identical branch selections and convergence dispositions.
-- Never replay a Commit whose source epoch is outside the rollback horizon for any purpose (even while its parent state
-  is still retained), so unmaterialized descendants stay `deferred` until their own source epochs expire on eager and
-  lazy pruners alike; recompute `fork_epoch` for retained branches whenever canonical state switches branches.
+- Never replay a late or unreplayed Commit whose source epoch is outside the rollback horizon for any purpose (even
+  while its parent state is still retained, without restricting reconstruction of already-accepted or retained state
+  under `durability.md`), so unmaterialized descendants stay `deferred` until their own source epochs expire on eager
+  and lazy pruners alike; recompute `fork_epoch` for retained branches whenever canonical state switches branches.
 - Classify late Commits unambiguously by `(commit_source_epoch, retained_anchor, high_water_tip_epoch)`: advance
   `retained_anchor` only through conformant pruning (never storage loss), report `stale` (`BeyondAnchor` /
   `stale_epoch`) for commits older than `retained_anchor` (including conformantly pruned epochs) and `stale`

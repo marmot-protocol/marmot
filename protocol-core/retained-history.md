@@ -71,7 +71,8 @@ Late commits are judged by their authenticated MLS source epoch `commit_source_e
    (`commit_source_epoch >= retained_anchor` and `high_water_tip_epoch - commit_source_epoch > max_rewind_commits`)** —
    for example, when the client has not yet pruned: the commit MUST receive a `stale` disposition (`stale_epoch`), MUST
    NOT be replayed for any purpose, even while its parent state is still retained, and MUST NOT trigger
-   `MissingRetainedAnchor` or `Unrecoverable`.
+   `MissingRetainedAnchor` or `Unrecoverable`. This does not restrict reconstructing already-accepted or retained state
+   from its own commits under [durability.md](./durability.md).
 3. **At or after the retained anchor and inside or ahead of the rollback horizon
    (`commit_source_epoch >= retained_anchor` and `high_water_tip_epoch - commit_source_epoch <= max_rewind_commits`),
    with required retained states intact**:
@@ -136,8 +137,9 @@ group's rollback horizon (`high_water_tip_epoch - epoch > max_rewind_commits`).
 
 Non-canonical candidate states whose own epoch is still inside `high_water_tip_epoch - epoch <= max_rewind_commits`
 remain retained (with their branch's `fork_epoch`, without retaining cryptographic material from pruned ancestors) until
-their own epoch leaves the rollback horizon, so a late child of such a state receives the same
-`stale` (`stale_epoch`) disposition on both eager and lazy pruners. Because the rollback horizon is measured from the
+their own epoch leaves the rollback horizon, so a late child of such a state receives the same disposition on both eager
+and lazy pruners: `stale` (`stale_epoch`) when the branch's `fork_epoch` is outside the rollback horizon (a permanently
+ineligible branch), and otherwise the case 3 treatment. Because the rollback horizon is measured from the
 monotone `high_water_tip_epoch`, conformant pruning never releases a state inside the rollback horizon and whether or
 when a client runs conformant pruning does not change branch selection or convergence dispositions.
 
