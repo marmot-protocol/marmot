@@ -2,27 +2,28 @@
 
 Status: draft.
 
-A device that joins a chat cannot read the chat's earlier messages: they were encrypted for epochs it was never part
-of. The sibling whose Commit adds it to the chat sends them to it ([History deliveries](#history-deliveries)), sealed so
-that only that device can read them, even though they travel through the device group that every sibling reads.
+A device that joins a chat cannot read earlier messages encrypted for prior epochs. The sibling whose Commit adds it to
+the chat delivers that history ([History deliveries](#history-deliveries)), sealed to the joining device's history key
+even though deliveries travel through the device group that every sibling reads.
 
-The non-normative direction is described in [../ideas/account-sync.md](../ideas/account-sync.md). Related features cover
-small-state sync ([account-small-state.md](./account-small-state.md)) and account backups
-([account-backups.md](./account-backups.md)), which reuse the [History bundles](#history-bundles) format defined here.
+Local policy — such as forget/retention clocks, Blossom server selection, retry scheduling, and unread or attribution
+presentation — is non-normative and lives in
+[../implementation-model.md](../implementation-model.md#history-delivery-and-backup-policy). The non-normative
+direction is in [../ideas/account-sync.md](../ideas/account-sync.md). Related features cover small-state sync
+([account-small-state.md](./account-small-state.md)) and account backups
+([account-backups.md](./account-backups.md)), which reuse [History bundles](#history-bundles).
 
 ## Surfaces
 
-- Feature: [device-group.md](./device-group.md), which defines the device group, when a device trusts one, its roster,
-  and device tags; [account-small-state.md](./account-small-state.md) (chat order and convergence semantics);
+- Feature: [device-group.md](./device-group.md) (trusted device group, roster, device tags, `"bring chat history"`
+  setting); [account-small-state.md](./account-small-state.md) (chat order and convergence semantics);
   [encrypted-media.md](./encrypted-media.md) (attachment `file_key` and Blossom locator conventions);
   [content-moderation.md](./content-moderation.md) (imported `grant` authority verdicts); and
   [sibling-recovery.md](./sibling-recovery.md) (optional scoped delta delivery).
-- App component: [../app-components/device-roster-v1.md](../app-components/device-roster-v1.md), whose device entries
-  carry each device's `history_key` ([History keys](#history-keys));
+- App component: [../app-components/device-roster-v1.md](../app-components/device-roster-v1.md) (`history_key`);
   [../app-components/device-tag-v1.md](../app-components/device-tag-v1.md) (sender leaf verification); and
   [../app-components/message-retention-v1.md](../app-components/message-retention-v1.md) (event retention and expiry).
-- Marmot app event: kind `473` (history delivery), sent only in a device group
-  ([History deliveries](#history-deliveries)). Its kind is registered in
+- Marmot app event: kind `473` (history delivery), device-group only, registered in
   [../foundation/registries.md](../foundation/registries.md).
 - Protocol core: [../protocol-core/convergence.md](../protocol-core/convergence.md),
   [../protocol-core/publish-lifecycle.md](../protocol-core/publish-lifecycle.md),
@@ -31,160 +32,150 @@ small-state sync ([account-small-state.md](./account-small-state.md)) and accoun
 
 ## History keys
 
-Each device has one history key: an HPKE key pair ([RFC 9180](https://www.rfc-editor.org/rfc/rfc9180)) under the KEM of
-the device group's ciphersuite. It generates the key pair from a cryptographically secure random source, keeps the
-private half on the device, and never sends it anywhere. The public half goes in its own entry in the device group's
-roster ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md)), as that entry's
-`history_key`.
+Each device that supports history delivery MUST generate its HPKE key pair
+([RFC 9180](https://www.rfc-editor.org/rfc/rfc9180)) under the KEM of the device group's ciphersuite from a
+cryptographically secure random source. A device MUST keep the private half local and MUST NOT send it anywhere. It
+publishes the public half in its own roster entry's `history_key` field
+([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md)).
 
-A device writes its history key in a roster update it already makes, so the key costs no commit of its own:
+To avoid an extra commit, a device SHOULD include its `history_key` in its founding roster entry (when creating the
+device group) or in the roster update of its first Commit (when joining, per
+[device-group.md](./device-group.md), "Matching leaves to devices"). A device supporting history delivery whose roster
+entry has no `history_key`, or carries a `history_key` other than its own, MUST write its own `history_key` in an
+update of its own entry (which MAY carry other changes to that entry, such as its next KeyPackage announcement). A
+device does not rotate its key in this version; if it loses the private half, it generates a new key pair and publishes
+the new public half the same way.
 
-- the device that creates the device group puts it in its own entry in the founding roster;
-- a device that joins the device group puts it in the roster update of its first Commit there
-  ([device-group.md](./device-group.md), "Matching leaves to devices");
-- a device whose entry has no history key, or another one, writes its own in an update of its own entry, which MAY
-  carry other changes to that entry, such as its next KeyPackage announcement.
+A device MUST NOT change another device's `history_key`; an update replacing another device's entry for another reason
+(such as a rename) MUST preserve that entry's `history_key`. This rule binds senders only: a roster update that changes
+another device's `history_key` remains valid ([Security considerations](#security-considerations)).
 
-A device MUST NOT change the `history_key` of another device's entry; an update that replaces another device's entry
-for another reason, such as a rename, carries that entry's `history_key` as it was. This binds senders only: a roster
-update that changes another device's `history_key` is still valid ([Security considerations](#security-considerations)).
-A device does not rotate its key in this version; it replaces it only when it loses the private half, by generating a
-new key pair and writing the new public half the same way.
+To seal a value to a device, a sender MUST use `EncryptWithLabel` ([RFC 9420](https://www.rfc-editor.org/rfc/rfc9420),
+section 5.1.3) under the HPKE of the device group's ciphersuite with that device's `history_key`, label
+`"Marmot History"`, and the context defined by the carrying message, encoded as an RFC 9420 `HPKECiphertext`. The
+receiver opens it with `DecryptWithLabel`, the same label and context, and its private history key, and MUST drop any
+sealed value that has trailing bytes after `HPKECiphertext` or fails to open.
 
-To seal a value to a device, a sibling uses `EncryptWithLabel` ([RFC 9420](https://www.rfc-editor.org/rfc/rfc9420),
-section 5.1.3) with that device's history key as the public key, the label `"Marmot History"`, and the context the
-message carrying the value defines, under the HPKE of the device group's ciphersuite. The sealed value is the
-`HPKECiphertext` that `EncryptWithLabel` returns, encoded as in RFC 9420. The context binds a sealed value to its
-purpose, so a value sealed for one purpose never opens for another. The device opens it with `DecryptWithLabel`, the
-same label and context, and the private half of its history key. A sealed value that has bytes after its
-`HPKECiphertext`, or that does not open, is dropped.
-
-A sibling sends history only to a device whose roster entry has a history key it can seal to. A `history_key` that is
-not a public key of the KEM is not an error ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md));
-that device gets no history.
+A `history_key` that is not a valid public key of the KEM is not a roster error
+([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md)); senders MUST NOT send history to a
+device whose roster entry lacks a sealable `history_key`.
 
 ## History bundles
 
-A device sends history as bundles. A bundle holds one stretch of one chat's history, as the sending device holds it,
-for one receiving device.
+A bundle holds one stretch of one chat's history for one receiving device (or for an account backup).
 
-**Stretches.** Chat order puts every app event of the chat in the order read positions use ([account-small-state.md](./account-small-state.md#items)): the epoch
-it was sent in, then its `created_at`, then its `id`. A position names one event by those three values, encoded as a
-read position's value: `{"epoch":e,"at":t,"id":"<id>"}`. Unlike a read position, it may name any event, an edit
-included. A stretch is every event from one position to another in chat order, both included. A position may name an
-event the receiver does not hold, or one the bundle leaves out.
+**Stretches.** Chat order orders a chat's app events by `(epoch, created_at, id)` as read positions do
+([account-small-state.md](./account-small-state.md#items)). A position encodes one event as
+`{"epoch":e,"at":t,"id":"<id>"}`. Unlike a read position, a stretch position MAY name any event (edits included),
+including an event the receiver does not hold or the bundle omits. A stretch is every event in `[from, to]` inclusive
+in chat order.
 
-**What a bundle carries.** Every Marmot app event ([../foundation/application-messages.md](../foundation/application-messages.md))
-of the chat that the sender holds in the stretch, as the inner event it received, sent or imported from a sibling's
-history or a backup, except:
+**What a bundle carries.** A bundle MUST carry every Marmot app event
+([../foundation/application-messages.md](../foundation/application-messages.md)) of the chat that the sender holds
+within `[from, to]` (received live, sent, or imported from sibling history or backup), except for the exclusions and
+permitted omissions below. Senders MUST NOT include:
 
+- MLS state, an epoch secret, or an epoch's media exporter secret;
 - an event whose retention ([../app-components/message-retention-v1.md](../app-components/message-retention-v1.md)) has
-  expired; a retention of `0`, disappearing messages off, never expires;
-- an event whose epoch, `created_at` or retention is larger than 9007199254740991, which no bundle number can hold;
-- an event that branch selection withdrew ([../protocol-core/convergence.md](../protocol-core/convergence.md)), or that
-  the sender sent and no relay accepted;
-- a message removed by an admin (kind `4891`) with the authority the sender holds for it, or deleted in any other way
-  the sender's client applies, and every event that names such a message in its `e` tag to change or answer for it,
-  such as a reaction (kind `7`), an edit (kind `1009`) or a report (kind `1984`). A chat message that replies to it is
-  not one of these. The removal itself is carried, so a later bundle from a sibling that missed it does not bring the
-  message back once the receiver holds the removal's authority.
+  expired (`0` means disappearing messages off and never expires);
+- an event whose `epoch`, `created_at`, or `retention` exceeds `9007199254740991`;
+- an event withdrawn by branch selection ([../protocol-core/convergence.md](../protocol-core/convergence.md)) or sent
+  locally without any relay acceptance;
+- a message removed by an admin removal (kind `4891`) with authority held by the sender, or any event referencing such a
+  message in its `e` tag to modify or answer for it — reactions (kind `7`), edits (kind `1009`), or reports
+  (kind `1984`); ordinary replies and the `kind 4891` removal event itself are not excluded by this bullet.
 
-A bundle never carries MLS state, an epoch secret, or an epoch's media exporter secret.
+Senders MUST include an otherwise eligible `kind 4891` admin removal event itself within `[from, to]` (subject to the
+exclusions above and the oversized-event omission below) so later bundles from siblings that missed the removal do not
+resurrect the removed message once the receiver holds the removal's authority. Senders MAY omit any single event too
+large to fit a bundle, and SHOULD NOT include messages deleted by other local client actions (or their dependent
+reactions, edits, and reports).
 
-**Encoding.** A bundle is one UTF-8 JSON object, and no object in it repeats a member name. Every number in it is a
-decimal integer from 0 to 9007199254740991, without leading zeros. Its encoding is at most 8,388,608 bytes long. The
-sender writes it without whitespace, with its members in the order shown.
+**Encoding.** A bundle is one UTF-8 JSON object of at most `8,388,608` bytes with no duplicate member names in any
+object. Every JSON number MUST be a decimal integer in `0..9007199254740991` without leading zeros. Senders MUST emit
+the JSON without whitespace and with members in the table order below.
 
 | Member   | Value |
 | -------- | ----- |
 | `v`      | `1` |
-| `chat`   | the chat's MLS group id: its raw bytes, one to 256 of them, every one, as lowercase hexadecimal with no prefix, so 2 to 512 characters |
-| `from`   | the position the stretch starts at |
-| `to`     | the position the stretch ends at, at or after `from` |
-| `events` | the events, each one object below, in chat order |
+| `chat`   | the chat's MLS group id: `1..256` raw bytes as `2..512` lowercase hexadecimal characters with no prefix |
+| `from`   | start position of the stretch |
+| `to`     | end position of the stretch, at or after `from` in chat order |
+| `events` | array of event objects below, in chat order |
 
 | Member      | Value |
 | ----------- | ----- |
-| `event`     | the inner event, as a JSON object with exactly the members [../foundation/application-messages.md](../foundation/application-messages.md) gives it |
-| `epoch`     | the MLS epoch the event was sent in |
-| `retention` | the event's retention in seconds, from the retention decision the sender holds for it, with `0` for disappearing messages off as in [../app-components/message-retention-v1.md](../app-components/message-retention-v1.md); absent when the sender holds none |
-| `grant`     | for a review label (kind `1985`) or an admin removal (kind `4891`) only: `true` when the sender holds that the event's author had the authority the kind needs at the event's epoch, `false` when it holds they did not, whether it found that itself or imported it with the event; absent when the sender has not decided |
-| `keys`      | for an event with encrypted-media attachments only: one or more attachment keys, below; absent when the sender can give none |
+| `event`     | inner event as a JSON object with exactly the members defined by [../foundation/application-messages.md](../foundation/application-messages.md) |
+| `epoch`     | MLS epoch the event was sent in |
+| `retention` | event retention in seconds (`0` for off, per [../app-components/message-retention-v1.md](../app-components/message-retention-v1.md)); absent when the sender holds no retention decision |
+| `grant`     | for review labels (kind `1985`) and admin removals (kind `4891`) only: `true` if the sender holds that the author had the required authority at `epoch`, `false` if it holds they did not (observed live or imported); absent if undecided |
+| `keys`      | for events with encrypted-media attachments only: non-empty array of attachment keys below; absent when the sender can provide none |
 
-An attachment key is `{"ciphertext_sha256":"<hash>","key":"<key>"}`: the `ciphertext_sha256` of one of the event's
+Each attachment key is `{"ciphertext_sha256":"<hash>","key":"<key>"}`: the `ciphertext_sha256` of one of the event's
 media references ([encrypted-media.md](./encrypted-media.md)) and that file's `file_key`, each as 64 lowercase
 hexadecimal characters.
 
-**Splitting.** A history longer than one bundle allows is split into bundles over consecutive stretches: each bundle's
-`from` is the previous bundle's `to`, and an event at that shared position travels in either bundle.
+**Splitting.** When a chat's history exceeds one bundle, senders SHOULD split it into bundles over consecutive stretches
+where each bundle's `from` equals the previous bundle's `to`; an event at the shared boundary position MAY travel in
+either bundle.
 
-**Encryption.** The sender encrypts each bundle with ChaCha20-Poly1305 ([RFC 8439](https://www.rfc-editor.org/rfc/rfc8439))
-under a fresh 32-byte key from a cryptographically secure random source, a nonce of 12 zero bytes, and the 24 ASCII
-bytes of `marmot history bundle v1` as associated data. It uses each key for one bundle only, so the fixed nonce never
-repeats under a key. The key and the SHA-256 of the ciphertext reach the receiving device sealed to its history key
-([History keys](#history-keys)) in the message that carries the bundle. No compression is applied.
+**Encryption.** The sender MUST encrypt each bundle with ChaCha20-Poly1305
+([RFC 8439](https://www.rfc-editor.org/rfc/rfc8439)) under a fresh 32-byte key from a cryptographically secure random
+source, a 12-zero-byte nonce, and the 24 ASCII bytes of `marmot history bundle v1` as associated data, with no
+compression. A sender MUST NOT reuse a bundle key (the fixed nonce relies on single-use keys). The key and ciphertext
+SHA-256 travel sealed to the receiver's `history_key` ([History keys](#history-keys)) in the carrying message.
 
-**Importing.** A device that receives a bundle:
+**Importing.** When importing a bundle, a receiver:
 
-- drops the whole bundle if it does not decrypt, has a `v` other than `1`, names a chat other than the one its carrying
-  message names, has a `from` after its `to`, or breaks the encoding above other than in layout: it is longer than
-  8,388,608 bytes, an object in it lacks a member it must have, has one not shown or repeats one, a member holds the
-  wrong kind of value (`null` included), a number is out of range or not written as a decimal integer without leading
-  zeros (such as `9.0` or `9e0`), hexadecimal is not lowercase or not the length shown,
-  or `keys` is empty. It does not check whitespace or member order, which only the sender's rule fixes;
-- checks each event on its own, and drops one whose `id` does not match its content
-  ([../foundation/application-messages.md](../foundation/application-messages.md)), whose position is outside the
-  bundle's stretch, that has `grant` on another kind, or whose retention has expired;
-- adds every other event it does not already hold, and leaves every event it holds as it is, so an import never undoes a
-  newer update. An edit, reaction or deletion that arrived before its target takes effect once the target arrives;
-- takes `grant` as the event's authority and keeps it, and gives an event without one no authority until a copy of the
-  event reaches it live, when it judges that copy's authority as for any live event;
-- drops each attachment key whose `ciphertext_sha256` names none of the event's media references, and imports the event
-  without it;
-- keeps every other attachment key, and opens the file it names with it, as that file's `file_key`, when it does not
-  hold the media exporter secret of the event's epoch ([encrypted-media.md](./encrypted-media.md));
-- has each event whose `retention` is more than `0` expire at its `created_at` plus its `retention`, as message retention
-  does for live messages. An event whose `retention` is `0`, or that has none, does not expire this way.
+- MUST drop the whole bundle if decryption fails, `v != 1`, `chat` differs from the carrying message's chat, `from` is
+  after `to`, length exceeds `8,388,608` bytes, or the JSON violates the schema above (missing, extra, or duplicate
+  member; wrong type including `null`; integer out of range or non-canonical such as `9.0`, `9e0`, or leading zeros;
+  invalid hex case or length; empty `keys`). A receiver MUST NOT reject a bundle solely for JSON whitespace or member
+  order;
+- MUST drop any individual event whose `id` does not match its content
+  ([../foundation/application-messages.md](../foundation/application-messages.md)), whose position falls outside
+  `[from, to]`, that carries `grant` on any kind other than `1985` or `4891`, or whose retention has expired;
+- MUST apply insert-only semantics: add each remaining valid event not already held and MUST NOT overwrite any event
+  already held (or its kept `grant`). Out-of-order edits, reactions, or deletions apply once their target arrives;
+- MUST retain an imported `grant` verdict as the event's authority; an imported event without `grant` has no authority
+  unless and until a live copy arrives (at which point live authority rules apply);
+- MUST drop any attachment key whose `ciphertext_sha256` matches none of the event's media references (still importing
+  the event), and keep remaining attachment keys as each file's `file_key` for opening media when the receiver lacks the
+  event's epoch media exporter secret ([encrypted-media.md](./encrypted-media.md));
+- MUST expire each imported event with `retention > 0` at `created_at + retention`; events with `retention == 0` or no
+  `retention` do not expire via retention;
+- MUST evaluate authorship rules (such as edits, [../foundation/application-messages.md](../foundation/application-messages.md))
+  against `event.pubkey` and epoch-authority rules ([content-moderation.md](./content-moderation.md)) against `grant`,
+  and MUST NOT withdraw imported events on later chat branch selection;
+- MUST NOT advance the device's read position solely because a message was imported (so importing never triggers a
+  `kind 475` read-position update).
 
-An imported event did not reach the receiver as an MLS message in the chat. Where a rule checks the account of an
-event's MLS sender, such as an edit's authorship ([../foundation/application-messages.md](../foundation/application-messages.md)),
-the receiver checks the account the event's `pubkey` names. Where a rule checks that sender's authority at the event's
-epoch, such as an admin's ([content-moderation.md](./content-moderation.md)), the event's `grant` is that authority's
-recorded verdict. An imported event is no payload of a branch the receiver holds, so a later branch selection in the
-chat never withdraws it there.
-
-The receiver cannot check that an event's author was a member of the chat at its epoch, or held any authority there.
-Imported history is as trustworthy as the sibling that sent it ([Security considerations](#security-considerations)).
-A client MAY show which device a message was imported from.
-
-Importing history is not reading it. It never moves the device's read position, so the device never sends a read
-position for a message only because it was imported. A client SHOULD NOT count imported messages as unread.
+Imported history is as trustworthy as the sending sibling ([Security considerations](#security-considerations)): the
+receiver cannot verify historical chat membership or authority cryptographically.
 
 ## History deliveries
 
-History comes from the device that adds a sibling to a chat, and from no other. When a device's own Commit adds a
-sibling's leaf to a chat, the device sends that sibling the chat's history as history deliveries, one bundle each,
-through the device group.
+**Message.** A history delivery is a Marmot app event
+([../foundation/application-messages.md](../foundation/application-messages.md)) of kind `473`, sent ONLY as an MLS
+application message in the device group. Its `content` MUST be a single UTF-8 JSON object of at most `32,768` bytes
+with exact member order `v`, `from`, `to`, `chat`, `sealed`, followed by exactly one of `bundle` or `blossom`, no
+whitespace, and no JSON string escapes (`\/` included). `v` is the JSON number `1`, `blossom` is a JSON array of
+strings, and all other members are JSON strings. Unlike a bundle's layout, this exact byte layout binds receivers as well
+as senders.
 
-**Message.** A history delivery is a Marmot app event ([../foundation/application-messages.md](../foundation/application-messages.md))
-of kind `473`, sent as an MLS application message in the device group and nowhere else. Its content is one UTF-8 JSON
-object with exactly these members, each once, written in this order without whitespace, at most 32,768 bytes long:
-`v`, `from`, `to`, `chat`, `sealed`, then exactly one of `bundle` and `blossom`. `v` is a JSON number, written `1`;
-`blossom` is a JSON array of strings; the other members are JSON strings. Every character in a string is written as
-itself, never as a JSON escape (`\/` included). Unlike a bundle's layout, this one binds receivers too.
+| Member    | Value |
+| --------- | ----- |
+| `v`       | `1` |
+| `from`    | sending device's slot ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md)), as 64 lowercase hexadecimal characters |
+| `to`      | receiving device's slot, as 64 lowercase hexadecimal characters |
+| `chat`    | chat's MLS group id: `1..256` raw bytes as `2..512` lowercase hexadecimal characters with no prefix |
+| `sealed`  | sealed bundle key and hash below, in standard base64 with padding ([RFC 4648, section 4](https://www.rfc-editor.org/rfc/rfc4648#section-4)) |
+| `bundle`  | non-empty bundle ciphertext ([History bundles](#history-bundles)), in standard base64 with padding |
+| `blossom` | 1 to 4 unique Blossom server base URLs holding the ciphertext blob, each valid as an encrypted-media endpoint base URL ([../app-components/group-encrypted-media-v2.md](../app-components/group-encrypted-media-v2.md)): normalized `http` or `https` URL of `1..2,048` bytes with a host and no userinfo, query, or fragment |
 
-| Member   | Value |
-| -------- | ----- |
-| `v`      | `1` |
-| `from`   | the sending device's slot ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md)), as 64 lowercase hexadecimal characters |
-| `to`     | the receiving device's slot, the same way |
-| `chat`   | the chat's MLS group id, as in a bundle: its raw bytes, one to 256 of them, as lowercase hexadecimal with no prefix |
-| `sealed` | the sealed bundle key and hash, below, in standard base64 with padding ([RFC 4648, section 4](https://www.rfc-editor.org/rfc/rfc4648#section-4)) |
-| `bundle`  | the bundle's ciphertext ([History bundles](#history-bundles)), non-empty, in standard base64 with padding |
-| `blossom` | one to four Blossom servers that hold the bundle's ciphertext as one blob, each as its base URL, valid as an encrypted-media endpoint's base URL is ([../app-components/group-encrypted-media-v2.md](../app-components/group-encrypted-media-v2.md)): a normalized `http` or `https` URL of 1 to 2,048 bytes with a host and no userinfo, query, or fragment; no URL appears twice |
-
-`sealed` is the bundle's 32-byte key followed by the 32-byte SHA-256 of its ciphertext, 64 bytes in all, sealed to the
-history key of `to`'s roster entry ([History keys](#history-keys)) with the context
+`sealed` MUST be the 64-byte concatenation `bundle_key (32B) || SHA-256(ciphertext) (32B)`, sealed to `to`'s
+`history_key` ([History keys](#history-keys)) with the Marmot binary-profile context
+([../foundation/canonical-encoding.md](../foundation/canonical-encoding.md)):
 
 ```text
 struct {
@@ -195,120 +186,86 @@ struct {
 } HistoryDeliveryContextV1;
 ```
 
-in the Marmot binary profile ([../foundation/canonical-encoding.md](../foundation/canonical-encoding.md)): `purpose` is
-the 26 ASCII bytes of `marmot history delivery v1`, `from` and `to` are the two slots' 32 bytes, and `chat` is the chat's
-MLS group id. The context binds a sealed value to its sender, receiver and chat, so it never opens for another. Under
-ciphersuite `0x0001` (`X25519`), `sealed` is 115 bytes: the 32-byte KEM output with a one-byte length, then the 80-byte
-ciphertext with a two-byte length, as RFC 9420's variable-length vectors encode them; a bundle whose plaintext is at most
-23,552 bytes always fits a delivery inline. Under `MLKEM768-X25519` (`0x647a`), `sealed` is 1,204 bytes raw
-(`2 + 1,120`-byte `kem_output` plus `2 + 80`-byte ciphertext, `1,608` base64 characters), so a bundle whose plaintext is
-at most **22,528 bytes (`22 KiB`)** always fits a delivery inline within the 32,768-byte kind `473` envelope; writers
-under any other KEM verify fit against that KEM's actual `sealed` length. A delivery that names Blossom servers carries
-no bundle, so its bundle may be as long as [History bundles](#history-bundles) allows.
+where `purpose` is the 26 ASCII bytes `marmot history delivery v1`, `from` and `to` are the two 32-byte slots, and
+`chat` is the chat's raw MLS group id.
 
-**Blossom.** A bundle's blob is its ciphertext, at the address its SHA-256 gives it, which `sealed` already carries. For
-each server, let `server_root` be its base URL with all trailing `/` bytes removed and `hash_hex` the 64-character
-lowercase hexadecimal encoding of that SHA-256. The sender uploads the ciphertext to `server_root || "/upload"` with the
-[Blossom BUD-02](https://github.com/hzrd149/blossom/blob/master/buds/02.md) upload operation; the receiver fetches
-`server_root || "/" || hash_hex` with the [Blossom BUD-01](https://github.com/hzrd149/blossom/blob/master/buds/01.md)
-`GET` operation and adds no extension, query, or fragment, as [encrypted-media.md](./encrypted-media.md) ("Locator
-Kinds") does for its fallback fetch URLs. Whether a device contacts a server is its own policy; non-normative guidance
-is in [../implementation-model.md](../implementation-model.md) ("Network destination safety").
+Under ciphersuite `0x0001` (`X25519`), `sealed` is 115 bytes (`1 + 32` KEM output plus `2 + 80` ciphertext), so bundle
+plaintexts up to `23,552` bytes always fit inline. Under `MLKEM768-X25519` (`0x647a`), `sealed` is 1,204 bytes
+(`2 + 1,120` KEM output plus `2 + 80` ciphertext; `1,608` base64 chars), so bundle plaintexts up to **22,528 bytes
+(`22 KiB`)** always fit inline within the `32,768`-byte envelope; writers under any other KEM MUST verify fit against
+that KEM's actual `sealed` length. A delivery naming `blossom` servers carries no inline `bundle`, so its bundle may
+reach the full `8,388,608`-byte plaintext limit.
+
+**Blossom.** Let `server_root` be a Blossom base URL with all trailing `/` bytes removed and `hash_hex` be the 64
+lowercase hexadecimal characters of `SHA-256(ciphertext)`. Senders upload ciphertext to `server_root || "/upload"` via
+[Blossom BUD-02](https://github.com/hzrd149/blossom/blob/master/buds/02.md); receivers fetch
+`server_root || "/" || hash_hex` via [Blossom BUD-01](https://github.com/hzrd149/blossom/blob/master/buds/01.md) `GET`
+with no extension, query, or fragment (matching [encrypted-media.md](./encrypted-media.md), "Locator Kinds"). Whether a
+device contacts a server is local policy ([../implementation-model.md](../implementation-model.md#network-destination-safety)).
 
 **Sending.**
 
-- After the publish obligation of a device's own Commit succeeds
-  ([../protocol-core/publish-lifecycle.md](../protocol-core/publish-lifecycle.md)), the device owes the chat's history to
-  each sibling whose leaf that Commit adds: a leaf of its own account whose device tag, read against its trusted roster,
-  names a device in that roster ([device-group.md](./device-group.md), "Matching leaves to devices"). It records that it
-  owes the history before it sends any of it. A Commit that adds a sibling to the device group itself owes nothing. An
-  atomic `Remove+Add` replacement Commit under [sibling chat recovery](./sibling-recovery.md) is exempt from this
-  mandatory full-history obligation and is governed by the optional scoped delta rule below.
-- Changing "bring chat history" after linking creates no new history obligation for an already joined chat and
-  does not recreate an obligation forgotten while the setting was off. It governs later sibling Adds and history
-  still owed when it would be sent ([device-group.md](./device-group.md), "Device settings").
-- It sends a history it owes only while the sibling is still a device in its roster whose entry has "bring chat history"
-  on and a history key it can seal to, and only while the device still holds the chat. It checks these when it would
-  send, and forgets the history as soon as one fails; it does not wait for a history key to appear. A sibling it can
-  add carries a tag, and a device writes its history key in the same Commit that first tags its leaf in the device group
-  ([History keys](#history-keys)), so a sibling whose client supports history has one by then.
-- It sends only while its own leaf in the device group carries a device tag that reads as its slot, as for heartbeats
-  ([device-group.md](./device-group.md#heartbeats)); until then the history stays owed.
-- It sends everything it holds of the chat, as [History bundles](#history-bundles) gives it, each bundle in one
-  delivery: inline, split so that each bundle fits a delivery, or through Blossom. It uploads a bundle it sends through
-  Blossom to servers of its own choosing, such as the chat's `blossom-v1` encrypted-media endpoints
-  ([encrypted-media.md](./encrypted-media.md), "Locator Kinds"), and sends the delivery only once the upload to each
-  server it names has succeeded. It does not delete a blob it uploaded: the receiver may fetch it until it drops the
-  delivery, and nothing tells the sender when that is. An event too large to fit any bundle it can send is left out; the
-  rest of the history is sent.
-- A device MAY bound how many deliveries one history takes. When a history needs more, the device either sends the
-  deliveries of its newest bundles, as many as the bound allows, and leaves the older history out, or forgets the
-  history, sending none of it.
-- A bundle whose upload fails, or a delivery whose publication fails without reaching any relay, leaves the history
-  owed, to be sent again. When branch selection withdraws a delivery the device sent
-  ([../protocol-core/convergence.md](../protocol-core/convergence.md)), the history is owed again. A device forgets a
-  history 7 days after the Commit that made it owed, sent or not.
-- A device sends no other history, except that after Commit confirmation a [sibling chat recovery](./sibling-recovery.md) coordinator
-  MAY send one best-effort scoped delta `kind 473` history delivery for the missed interval (relying on `kind 473`'s
-  idempotent event-id deduplication on receipt) ONLY while the requester is a current roster device whose entry has
-  "bring chat history" enabled and a history key it can seal to, the coordinator still holds the chat and its own
-  device-group leaf reads as its slot, and `group_id` is within `1..256` bytes. Optional recovery deltas are
-  best-effort only and do not incur the failed-upload or withdrawn-delivery retry obligation above. There are no
-  receipts and no requests for history.
+- **Preconditions:** A device MUST NOT send history for a Commit that adds a sibling to the device group
+  itself. A device MUST send `kind 473` ONLY when:
+  1. the target sibling is a current roster device whose entry has `"bring chat history"` enabled and a sealable
+     `history_key`;
+  2. the sender still holds the chat and its `group_id` is `1..256` bytes;
+  3. the sender's own device-group leaf carries a device tag reading as its slot ([device-group.md](./device-group.md#heartbeats)); and
+  4. for a Blossom delivery, upload to every server listed in `blossom` has succeeded before the delivery is published.
+- **Who sends:** A device MUST NOT send `kind 473` history except (a) after its own Commit adding a sibling leaf to a
+  chat succeeds publication ([../protocol-core/publish-lifecycle.md](../protocol-core/publish-lifecycle.md)), or (b) as
+  an optional scoped delta after a confirmed [sibling chat recovery](./sibling-recovery.md) `Remove+Add` Commit.
+- **Normal Add path:** After a confirmed Add Commit for a sibling leaf (identified against the trusted roster per
+  [device-group.md](./device-group.md), "Matching leaves to devices"), the adder SHOULD send the chat's history as
+  `kind 473` deliveries (one bundle each, inline or via Blossom) while the preconditions above hold. Changing
+  `"bring chat history"` after linking creates no new obligation for already-joined chats
+  ([device-group.md](./device-group.md), "Device settings").
+- **Bounds, sizing, and retries:** Senders MAY choose inline or Blossom delivery, MAY bound how many deliveries one
+  chat takes (sending newest bundles up to the bound or omitting history), and MAY omit any single event too large to
+  fit a bundle. Senders SHOULD NOT delete uploaded history blobs, because there are no receipts and the sender cannot
+  know when the receiver has fetched them. On failed upload, failed publication, or device-group branch-selection
+  withdrawal of a sent delivery ([../protocol-core/convergence.md](../protocol-core/convergence.md)), the sender SHOULD
+  retry while the obligation remains valid under local retention policy
+  ([../implementation-model.md](../implementation-model.md#history-delivery-and-backup-policy)).
+- **Sibling recovery exemption:** An atomic `Remove+Add` Commit under [sibling chat recovery](./sibling-recovery.md) is
+  exempt from full-history sending; after Commit confirmation, the coordinator MAY send one best-effort scoped delta
+  `kind 473` delivery under the preconditions above, with no retry obligation. There are no receipts or history
+  requests.
 
-**Receiving.** A device reads a history delivery only from the device group it trusts ([device-group.md](./device-group.md),
-"Trust"), and ignores kind `473` in any other group. It drops one unless:
+**Receiving.** A device MUST read `kind 473` ONLY from its trusted device group ([device-group.md](./device-group.md),
+"Trust") and MUST ignore kind `473` in any other group. It MUST drop a delivery unless all of the following hold:
 
-- its content is exactly the encoding above, byte for byte, each member holding a value the table allows: another member
-  order, whitespace, an escaped character, a repeated, missing or extra member, or a value the table does not allow,
-  such as an empty `blossom`, a fifth server, a URL named twice or one that is not normalized, drops it;
-- `to` is its own slot;
-- `from` is another device in its current roster;
-- the leaf that sent it, as that leaf was in the epoch the delivery was sent in, carries a device tag that reads as
-  `from`'s against its current roster ([../app-components/device-tag-v1.md](../app-components/device-tag-v1.md),
-  "Reading tags"). The device reads that leaf from the member state it retains for that epoch
-  ([../protocol-core/retained-history.md](../protocol-core/retained-history.md), "Retained cryptographic material"); a
-  delivery from an epoch whose member state it no longer retains has no readable sender and is dropped, as is one whose
-  sender's `tag_signature_key` in the current roster no longer verifies the tag;
-- `sealed` opens with its history key and the context above to exactly 64 bytes.
+- its `content` matches the exact canonical wire layout and table constraints above byte-for-byte (rejecting altered
+  member order, whitespace, escapes, missing/extra/duplicate members, empty or `> 4` `blossom` URLs, duplicate URLs, or
+  unnormalized URLs);
+- `to` equals the receiver's own slot and `from` is another device in the receiver's current roster;
+- the sending leaf at the delivery's sending epoch (from retained member state per
+  [../protocol-core/retained-history.md](../protocol-core/retained-history.md), "Retained cryptographic material")
+  carries a device tag reading as `from` under the current roster's `tag_signature_key`
+  ([../app-components/device-tag-v1.md](../app-components/device-tag-v1.md), "Reading tags"); if sending-epoch member
+  state is no longer retained or `tag_signature_key` no longer verifies the tag, the delivery MUST be dropped;
+- `sealed` opens under the receiver's private history key and `HistoryDeliveryContextV1` to exactly 64 bytes.
 
-It then takes the bundle's ciphertext: it base64-decodes `bundle`, or fetches the blob from one of the `blossom`
-servers, reading no more than 8,388,624 bytes, the longest bundle's 8,388,608 bytes and its 16-byte tag. It checks
-that the SHA-256 of the ciphertext is the hash it opened, decrypts it with the key it opened, and imports the bundle as
-[History bundles](#history-bundles) gives it. A delivery the device cannot import yet is kept: one for a chat it does
-not hold yet, such as one read before the chat's Welcome, until it joins that chat, and one whose blob it has not
-fetched, until a fetch succeeds. A fetch that fails, or that returns other bytes, is tried again, from any of the
-servers. A kept delivery is imported once it can be if `from` is still a device in the roster then. Every kept delivery,
-whether it waits for its chat or its blob, is dropped 7 days after the device read it, and with it any fetch still to
-try. A device MAY bound how many deliveries it keeps this way, and it MAY fetch a kept delivery's blob before or after
-it joins. A branch selection in the device group that later withdraws a delivery neither undoes its import nor drops it
-while it is kept, as it does not undo small state a device merged ([account-small-state.md](./account-small-state.md#convergence-and-retained-history)); only the sender owes the history again.
+To import, the receiver base64-decodes `bundle` or fetches the blob from a listed `blossom` server (and MUST read at
+most `8,388,624` bytes: `8,388,608`-byte max bundle plus 16-byte AEAD tag), MUST verify that `SHA-256(ciphertext)`
+matches the 32-byte hash opened from `sealed`, decrypts with the opened key, and imports per
+[History bundles](#history-bundles).
 
-**Limits of this version.** History deliveries cover the normal path, the adder sending to the device it adds, and no
-more:
+A receiver SHOULD retain a verified delivery it cannot import yet (for example, before joining the chat or while a
+Blossom fetch is pending), MAY fetch the blob before or after joining, and SHOULD retry failed or hash-mismatched
+fetches against any listed server. Before importing a kept delivery, the receiver MUST re-verify that `from` is still in
+the current roster. A receiver MAY bound the number of kept deliveries and drop them after a local expiry window
+([../implementation-model.md](../implementation-model.md#history-delivery-and-backup-policy)). A device-group branch
+selection that withdraws a delivery MUST NOT undo a completed import and need not drop a kept delivery; only the sender
+treats the delivery as owed again.
 
-- Only the adder sends. A sibling that holds more of the chat, such as one with older messages, sends nothing.
-- There are no receipts. A delivery accepted by a relay but never read, or read only once the device no longer retains
-  the member state of the epoch it was sent in or once the sender's `tag_signature_key` in the current roster no longer
-  verifies its tag, is lost, and so is that history. A sender owes a withdrawn delivery's history again only when it
-  learns of the withdrawal, so one whose record of the delivery is already gone, or that stops before it acts on the
-  withdrawal, loses that history too.
-- A device that a device of another account adds to a chat, or whose entry has no history key or has "bring chat history"
-  off when the history is sent, gets no history. Neither does a chat whose MLS group id is empty or longer than 256 bytes,
-  which no bundle or delivery can name; small state likewise covers only one to 256-byte MLS group ids.
-- A history needs as many deliveries as it has bundles, and the sender may bound them, so a long history can arrive
-  without its oldest messages, or not at all. A sender with no Blossom server to upload to sends no more of a history
-  than fits the inline deliveries it will send. An event too large for any bundle is left out, as is one whose epoch,
-  `created_at` or retention is larger than a bundle number can hold.
-- Blobs are not deleted. A Blossom server keeps each blob it holds, with its size and when it was uploaded and fetched,
-  until the server expires it ([Security considerations](#security-considerations)). A receiver that fetches a blob
-  after its server expired it gets no history from that delivery.
-- An imported attachment key is used only when the device does not hold the media exporter secret of the event's epoch.
-  A device that holds a secret for that epoch from another branch of the chat than the event's opens the file with that
-  secret, not the imported key, and the file does not open.
-- History is owed once the adding Commit's publication succeeds. When branch selection in the chat later withdraws that
-  Commit, the history is still sent; the sibling imports it only if it joins the chat, and drops it 7 days after
-  reading it otherwise.
+**Limits of this version.** Only the adding sibling sends, and there are no receipts or pull requests: a delivery never
+read before sending-epoch state expires, or dropped because a Blossom blob expired before fetch, is lost. Devices added
+by another account, chats with empty or `> 256`-byte MLS group ids, and events exceeding bundle size or integer bounds
+get no history. An imported attachment key is used only when the receiver lacks the epoch's media exporter secret (a
+conflicting local branch's secret takes precedence and fails to open the file). If chat branch selection withdraws the
+adding Commit after publication succeeded, the history may still be sent and is imported only if the sibling joins that
+chat.
 
 ## Continuity across ReInit
 
@@ -324,42 +281,38 @@ MLS `group_id` and restarts epochs at `1`:
 
 ## Convergence and retained history
 
-History deliveries are not group state. As described in [History deliveries](#history-deliveries) ("Sending" and
-"Receiving") and [History bundles](#history-bundles) ("Importing"):
+History deliveries are not group state. Summarizing [History deliveries](#history-deliveries) and
+[History bundles](#history-bundles):
 
-- A branch selection in the device group ([../protocol-core/convergence.md](../protocol-core/convergence.md)) that
-  withdraws a delivery neither undoes its import nor drops it while it is kept; only the sender owes the history again.
-- An imported event is no payload of a branch the receiver holds, so a later branch selection in the chat never
-  withdraws it there.
+- A device-group branch selection ([../protocol-core/convergence.md](../protocol-core/convergence.md)) that withdraws a
+  delivery MUST NOT undo its import and need not drop it while kept; only the sender treats the history as owed again.
+- An imported event is not a payload of a chat branch, so later chat branch selection MUST NOT withdraw it.
 - Reading a delivery requires retained member state for its sending epoch
   ([../protocol-core/retained-history.md](../protocol-core/retained-history.md), "Retained cryptographic material"); a
-  delivery from an epoch whose member state is no longer retained has no readable sender and is dropped.
+  delivery from an unretained epoch has no readable sender and MUST be dropped.
 
 ## Security considerations
 
 - Any device of the account can rewrite another device's `history_key`, including a stolen linked device until it is
   removed. Siblings then seal history meant for that device to a key the stolen device chose, until that device writes
-  its own key back. That history can include chats the stolen device is not in, such as a chat the user kept off a
-  device linked with "add to all my chats" off.
+  its own key back. That history can include chats the stolen device is not in, such as a chat kept off a device linked
+  with `"add to all my chats"` off.
 - A history key is long-lived and never rotates in this version. A device that leaks the private half exposes every
   value sealed to it, past and future, until it writes a new key.
 - A history delivery names the chat by its MLS group id, which is private group security state. Every sibling reads
   every history delivery: it sees that the sender sent the receiver history and which chat it was for (including a chat
-  it is not in, such as an older chat it was not added to when it was linked), but cannot open it. It sees how large an
-  inline bundle is. Of a delivery that names Blossom servers it sees the servers but not the blob's hash, which is
-  sealed with its key; a server that lists the blobs an uploader stored can still show it the blob and its size. A
-  device MUST NOT publish a group id it learned this way through a transport envelope, and a delivery is not evidence
-  that the device is, or may become, a member of that chat.
-- A Blossom server that holds a history blob learns what the upload's authorization says of the uploader, the blob's
-  size, when it was uploaded and fetched, and where each request came from, and keeps the blob until it expires it. The
-  receiver fetches from servers the sender chose, which may be a chat's encrypted-media endpoints that another account's
-  admins set. Only the receiver's history key opens the blob's key.
-- Imported history is as trustworthy as the sibling that sent it. A stolen linked device can send invented events
-  alongside real ones, with any author, time, retention or `grant`, and leave real ones out; the receiver cannot tell
-  them from what the chat's members sent. A `grant` of `true` it invents gives a review label or removal effect on the
-  receiving device, and on each device that device later sends that history to. An attachment key opens only the one
-  file it names, never the rest of that epoch's media.
-- A delivery's `from` is only as good as the sending leaf's device tag, which reads against the `tag_signature_key` in
-  the sender's roster entry. That key is bound to the sender's leaf
-  ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md), "Key binding"), so while a
-  sibling's entry lasts, a stolen linked device cannot make its deliveries read as that sibling's.
+  it is not in), plus inline bundle size or Blossom server URLs (not the blob hash, though a server listing an
+  uploader's blobs may expose the blob and its size). A device MUST NOT publish a group id it learned this way through a
+  transport envelope, and a delivery is not evidence that the device is, or may become, a member of that chat.
+- A Blossom server holding a history blob learns what the upload's authorization says of the uploader, the blob's size,
+  upload/fetch times, and request origins, and retains the blob until it expires it. The receiver fetches from servers
+  the sender chose (which may be a chat's encrypted-media endpoints set by another account's admins). Only the
+  receiver's history key opens the blob's key.
+- Imported history is as trustworthy as the sibling that sent it. A stolen linked device can invent events with any
+  author, time, retention, or `grant`, and omit real ones; an invented `grant` of `true` gives a review label or removal
+  effect on the receiving device and on any device it later exports that history to. An attachment key opens only the
+  one file it names, never the rest of that epoch's media.
+- A delivery's `from` relies on the sending leaf's device tag verified against `tag_signature_key` in the sender's
+  roster entry. Because that key is bound to the sender's leaf
+  ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md), "Key binding"), while a sibling's
+  entry lasts, a stolen linked device cannot forge deliveries that read as that sibling's.

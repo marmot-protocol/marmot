@@ -315,7 +315,7 @@ Once every check passes, the coordinator:
    [Resending a published sibling Welcome](./sibling-welcomes.md#resending-a-published-sibling-welcome) until the newly
    added leaf updates or commits, `Lifetime.not_after` (or `available_until`) passes, the requester's slot is gone, the
    replacement Commit is terminally invalidated (below), or the chat becomes terminal/discarded;
-6. is exempt from mandatory full-history `kind 473` transfer ([history-delivery.md](./history-delivery.md#history-deliveries))
+6. is exempt from full-history `kind 473` transfer ([history-delivery.md](./history-delivery.md#history-deliveries))
    and MAY instead send one best-effort scoped delta `kind 473` delivery only when the requester's current roster entry
    has "bring chat history" enabled and a usable history key, the coordinator still holds the chat with a valid own
    device-group tag, and `group_id` is within `1..256` bytes.
@@ -538,5 +538,5 @@ Use otherwise valid trusted device groups, tagged leaves, and chats unless a cas
    duplicate/unknown JSON members, non-empty `tags`, oversized payloads, expired or `> now + 660` `expires_at`,
    mismatched `null` pairs, or delivery outside the trusted device group. Run recovery on a `0x800d` chat at
    `max_leaves_per_account` (`20`) leaves and verify the single atomic `Remove+Add` Commit succeeds without triggering
-   mandatory full-history `kind 473` transfer. Verify no optional scoped delta `kind 473` is sent when the requester's
+   full-history `kind 473` transfer. Verify no optional scoped delta `kind 473` is sent when the requester's
    roster entry has "bring chat history" off, lacks a usable history key, or `group_id` exceeds `256` bytes.

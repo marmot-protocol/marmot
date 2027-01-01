@@ -172,6 +172,45 @@ sibling chat recovery. The surrounding heuristics are local client policy and do
   start strictly below `probe.epoch` by a local catch-up margin (or a recent window when `probe.epoch` is `null`),
   relying on `kind 473` event-id deduplication.
 
+## History delivery and backup policy
+
+[features/history-delivery.md](./features/history-delivery.md) and
+[features/account-backups.md](./features/account-backups.md) define the wire formats, cryptography, and receiver checks
+for `kind 473` history deliveries, recovery keys, backup archives, and `kind 30078` backup pointers. The surrounding
+timers, retry heuristics, server choices, and user-facing flows are local client policy:
+
+- **Owed history tracking and forget window:** Record owed history before sending. Check preconditions when ready to
+  send without waiting for a `history_key` to appear, forgetting the obligation immediately if `"bring chat history"`
+  is off, the sibling left the roster, or `history_key` is unsealable. Forget any owed history 7 days after the adding
+  Commit, sent or not.
+- **History Blossom server choice and kept-delivery expiry:** Senders choosing Blossom for `kind 473` bundles can
+  prefer the chat's `blossom-v1` encrypted-media endpoints or other configured servers. Receivers should drop kept
+  deliveries (whether waiting for the chat Welcome or a Blossom fetch) 7 days after reading them, cancelling any
+  pending fetches, and may bound kept-delivery count and tune fetch-retry backoff locally.
+- **Imported and restored history presentation:** Clients should not count imported or restored messages as unread, and
+  may optionally indicate which sibling device or backup imported a message.
+- **Recovery-word onboarding, upgrade prompts, and pending roster edits:** Show newly generated recovery words once and
+  require the user to re-enter at least two words at device-chosen positions before committing `AccountEntryV1`. Prompt
+  users whose roster still holds a 32-byte Recovery Key v1 to replace their words and upgrade archives to Recovery Key
+  v2. Display backup state from the selected branch's `AccountEntryV1`; holding words in memory while waiting to
+  commit, retrying, and deferring concurrent `AccountEntryV1` edits while one update is unsettled are local.
+- **Backup scheduling and abandonment:** Treat a backup as due when the pointer lists none or its newest `written_at`
+  is at least 24 hours old, uploading when convenient (for example on Wi-Fi and charging). Record each blob locator
+  before uploading so abandoned backups can be cleaned up, and abandon an unaccepted backup if no relay accepts its
+  pointer within 24 hours of `written_at`.
+- **Condemned-blob deletion timing:** Condemn blobs of dropped backups before publishing the new pointer. Wait at least
+  1 hour after condemning before issuing BUD-02 deletes (narrowing the window where an unreachable relay still holds a
+  newer pointer), retry failed deletes with increasing backoff, and give up 7 days after condemning. A former writer
+  can keep deleting blobs it condemned under the same rules until the account's recovery key changes.
+- **Writer inactivity takeover clock:** Non-writer devices can poll the backup pointer at most daily. Persist across
+  restarts the timestamp when `AccountEntryV1` was first seen naming the current `(backup_writer, recovery_public_key)`
+  pair (resetting whenever either changes), and wait 7 days after both that first-seen time and the newest listed
+  `written_at` before taking over for inactivity.
+- **Restore notifications and partial outcomes:** If a device retains private index metadata for unjoined chats and
+  later joins one, it can notify the user that a backup may hold history and invite them to enter the corresponding
+  recovery words. Report partial or incomplete restores distinctly rather than claiming no backup or complete recovery,
+  and prompt for words again on any later attempt after cancellation or restart.
+
 ## Diagnostics
 
 Logs, errors, metrics, and traces should avoid account ids, group ids, message ids, relay URLs, pubkeys, payloads,
