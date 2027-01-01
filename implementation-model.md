@@ -273,6 +273,44 @@ stock-refill ordering, and local UI notices are client policy:
   its leaf can trigger a duplicate resend; the target drops duplicates because joining already consumed the referenced
   private KeyPackage.
 
+## Sign-in warning and small-state policy
+
+[features/sign-in-detection.md](./features/sign-in-detection.md) and
+[features/account-small-state.md](./features/account-small-state.md) define the wire formats, slot classification and
+announcement rules, deterministic LWW merge semantics, invitation-generation derivation, and security invariants. The
+surrounding UI choreography, prompt timing, dismissal bookkeeping, and local scheduling heuristics are local client
+policy:
+
+- **Sign-in discovery polling and list presentation:** Clients should check the account's KeyPackage slots on startup
+  and periodically while running, and may also trigger a check when a live subscription observes a new account
+  publication. Display each retained unrecognized sign-in with its optional `client` tag, first-seen time, and
+  last-published time, persisting per-device `"Not now"` UI state across restarts so already-listed sign-ins do not
+  re-prompt. Distinguish initial-check sign-ins ("already signed in elsewhere") from later ones ("new sign-in") in
+  prompt copy, display gone sign-ins as "no longer signed in" while preserving non-roster UI answers across
+  disappearance and reappearance, and optionally display which sibling answered or linked a sign-in until dismissed
+  (re-displaying it if branch selection later drops the roster entry).
+- **Previously linked slot context:** When an unrecognized sign-in matches a retained prior made approval in the
+  currently trusted device group that is missing from the settled roster, a client may annotate that row as a current
+  local observation (without labeling known removal or rejection as a lost-link warning) and offer the user a
+  manual check or an explicit local reset followed by fresh pairing.
+- **Compromise warning coalescing and dismissal:** Keep at most one open compromise warning per account, coalescing all
+  unseen `not_me` rejections and unseen foreign valid KeyPackages. Persist seen rejections and seen foreign
+  `KeyPackageRef`s across restarts, retaining each seen foreign `KeyPackageRef` for `7,261,200` seconds (the maximum
+  KeyPackage validity window) so republished copies do not re-trigger the warning, and suppress re-warning if branch
+  selection drops and restores a previously seen rejection. Dismissing the warning marks all currently gathered items as
+  seen on that device only, leaving siblings' warnings unchanged.
+- **Read-position judgment and pinned-chat ordering:** Each client decides from its own transcript which rows (such as
+  edits, synthesized group system rows, or undelivered messages) count as read, renders read state accordingly, and
+  chooses where newly pinned chats appear in its chat list.
+- **Invitation presentation and local policy choreography:** Treat a pending invitation as a client-local confirmation
+  prompt on an already natively joined copy. Apply local presentation policy (such as inviter blocks or explicit archive
+  choices) when rendering or resolving accepted invitations, handle any transient pending-invitation prompt if a sibling
+  Welcome arrives ahead of its `kind 475` `accept` update, and surface blocked-departure Cancel controls locally.
+- **Small-state batching, broadcast timers, and retry reconciliation:** Debounce rapid read-position updates for a few
+  seconds before emitting `kind 475`, track the `(slot, linked_at)` set from the trusted roster when each broadcast
+  begins, run the 24-hour periodic broadcast timer and 1-hour `kind 476` reply rate-limit/coalescing window on the local
+  clock, and schedule retries for failed or withdrawn updates.
+
 ## Diagnostics
 
 Logs, errors, metrics, and traces should avoid account ids, group ids, message ids, relay URLs, pubkeys, payloads,
