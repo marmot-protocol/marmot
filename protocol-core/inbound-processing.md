@@ -53,10 +53,14 @@ that input (e.g. a welcome requires capabilities the client does not support).
 
 Encoding, branch-independent required-signature, and required-feature checks run before convergence. Required MLS
 authentication that needs retained source-epoch or candidate-parent state — including membership-tag or sender-signature
-validation — instead runs while replaying the input against retained source-epoch states. If no state authenticates the
-membership tag, the input remains deferred while its parent may still arrive. Once MLS authentication identifies the
-candidate parent, a failed sender-signature or authorization check is terminal for that input. The candidate-edge and
-terminal-rejection rules are defined in [convergence.md](./convergence.md), "Candidate branches."
+validation — instead runs while replaying the input against retained source-epoch states. If no retained state
+authenticates the membership tag, the input remains deferred only while its authenticated source epoch is at or after
+the retained anchor and inside or ahead of the rollback horizon (inputs older than the retained anchor or outside the
+rollback horizon are `stale` instead; see [retained-history.md#late-commits](./retained-history.md#late-commits)).
+Once MLS authentication identifies the candidate parent, if a Commit's source epoch or that parent's branch `fork_epoch`
+is already outside the rollback horizon, the Commit is immediately `stale` (`stale_epoch`) without replay or
+authorization evaluation; otherwise, a failed sender-signature or authorization check is terminal for that input. The
+candidate-edge and terminal-rejection rules are defined in [convergence.md](./convergence.md), "Candidate branches."
 
 Input naming a group for which the client has no processable group state receives the `unknown_group` category before
 convergence and no convergence disposition. The client cannot authenticate or classify a branch without that state.

@@ -109,10 +109,17 @@ serialization.
 
 ## Crash and restart scenarios
 
-Durability conformance compares a restarted client with an uninterrupted reference given the same subsequent local
-actions and transport outcomes, at complete observer boundaries. The restarted client MAY expose a longer
-`PendingPublish`, `Merging`, `Recovering`, or `Blocked` interval, but after required work completes its snapshot MUST
-equal the reference snapshot. Conformance tests for this contract MUST cover at least these boundaries:
+Durability conformance compares a restarted client with an uninterrupted reference given the same starting
+`high_water_tip_epoch`, retained anchor (modulo conformant pruning outside the rollback horizon), and subsequent local
+actions and transport outcomes, at complete observer boundaries. Observer atomicity, publish safety, local gates,
+terminal effects, and duplicate-effect prevention hold unconditionally across restarts. The restarted client MAY expose
+a longer `PendingPublish`, `Merging`, `Recovering`, or `Blocked` interval, and after required work completes its
+snapshot MUST equal the reference snapshot for every convergence scenario satisfying the guarantees and assumptions in
+[../protocol-core/convergence.md#guarantees-and-assumptions](../protocol-core/convergence.md#guarantees-and-assumptions)
+(no settled pass applies a terminal `Disbanded` or `Reinitialized` transition, and every competing branch remains at or
+after the retained anchor and inside the rollback horizon across settled passes until every selection-relevant input
+affecting its comparison — including late witnesses, branch extensions, and rival branches — has been resolved in a
+settled pass). Conformance tests for this contract MUST cover at least these boundaries:
 
 1. **Prepared, not published:** interrupt after preparation but before any external attempt. Recovery either abandons
    the preparation with the prior canonical state intact or retries the same obligation; pending state is never
@@ -129,13 +136,14 @@ equal the reference snapshot. Conformance tests for this contract MUST cover at 
    one effective output per identity, and completes every required inverse effect. Repeat after an acknowledgement or
    equivalent projection has established observation and verify that restart does not create a second effective output.
 5. **Collecting:** interrupt with eligible admitted input collected and more input retained near each timer boundary.
-   Resetting local timers or changing pass partitioning may delay settlement but, after relevant input closes while
-   competing branches remain at or after the retained anchor and inside the rollback horizon across settled passes
-   ([../protocol-core/convergence.md#guarantees-and-assumptions](../protocol-core/convergence.md#guarantees-and-assumptions)),
-   produces the same canonical snapshot and dispositions as uninterrupted execution.
+   Resetting local timers or changing pass partitioning may delay settlement but, under the convergence closure and
+   horizon assumptions above, produces the same canonical snapshot and dispositions as uninterrupted execution.
 6. **Frozen resolving batch:** interrupt while fixed-point work is incomplete. Recovery either resolves the identical
    batch or wholly recollects its still-eligible input; it never selects from an accidental subset or admits later
-   input into the old frozen batch.
+   input into the old frozen batch. Under the convergence closure and horizon assumptions above, either recovery choice
+   reaches the same canonical snapshot and dispositions as uninterrupted execution (whereas near-horizon pass
+   regrouping is governed by the finite-horizon non-guarantee in
+   [../protocol-core/convergence.md#convergence-policy](../protocol-core/convergence.md#convergence-policy)).
 7. **Selected branch applying:** interrupt after selection at each multi-part apply boundary, including a branch that
    supersedes previously delivered payloads or state notifications, a branch that disbands the group, and a branch
    that reinitializes the group ([../protocol-core/reinit.md](../protocol-core/reinit.md)). Recovery

@@ -20,7 +20,8 @@ Fixes [marmot#594](https://github.com/marmot-protocol/marmot/issues/594),
 [marmot#596](https://github.com/marmot-protocol/marmot/issues/596), and completes the cross-surface follow-ups from
 [marmot#593](https://github.com/marmot-protocol/marmot/pull/593). Changes
 [convergence](./protocol-core/convergence.md), [durability](./protocol-core/durability.md),
-[ReInit](./protocol-core/reinit.md), [application payloads](./foundation/application-messages.md),
+[inbound processing](./protocol-core/inbound-processing.md), [ReInit](./protocol-core/reinit.md),
+[application payloads](./foundation/application-messages.md),
 [canonical encoding](./foundation/canonical-encoding.md), [errors](./foundation/errors.md),
 [conformance](./foundation/conformance.md), [account small state](./features/account-small-state.md), and
 [security considerations](./security-considerations.md).
@@ -28,12 +29,15 @@ Fixes [marmot#594](https://github.com/marmot-protocol/marmot/issues/594),
 Do:
 
 - Treat multi-pass partition-invariance and liveness in [convergence.md](./protocol-core/convergence.md) (and restart
-  equivalence in [durability.md](./protocol-core/durability.md) and [conformance.md](./foundation/conformance.md)) as
-  scoped to inputs whose competing branches remain at or after the retained anchor and within `max_rewind_commits`
-  across settled passes until resolved (with no terminal `Disbanded` or `Reinitialized` transition); near-horizon
-  pass-order sensitivity — where settling one pass raises `high_water_tip_epoch` or switches canonical state so a
-  competing branch exceeds `max_rewind_commits` before a later pass resolves it — is an explicit finite-horizon
-  non-guarantee requiring out-of-band recovery rather than an unconditional partition-invariance claim.
+  snapshot equivalence in [durability.md](./protocol-core/durability.md) and [conformance.md](./foundation/conformance.md))
+  as scoped to clients starting from the same `high_water_tip_epoch` and retained anchor (modulo conformant pruning
+  outside the rollback horizon), with no settled pass applying a terminal `Disbanded` or `Reinitialized` transition,
+  and with every competing branch remaining at or after the retained anchor and within `max_rewind_commits` across
+  settled passes until every selection-relevant input affecting its comparison (including late witnesses, branch
+  extensions, and rival branches) has been resolved in a settled pass; near-horizon pass-order sensitivity — where
+  settling one pass pushes an excluded or already-resolved losing branch past `max_rewind_commits` before all
+  selection-relevant evidence is resolved — is an explicit finite-horizon non-guarantee requiring out-of-band recovery
+  rather than an unconditional partition-invariance claim (observer atomicity across restarts remains unconditional).
 - For unsigned Nostr-shaped Marmot app payloads inside MLS
   ([application-messages.md](./foundation/application-messages.md#encoding),
   [canonical-encoding.md](./foundation/canonical-encoding.md#nostr-shaped-values), and witness validation in
@@ -48,13 +52,16 @@ Do:
   and every staged leaf for `G_new` carries a valid `LeafNode[0x8011]`; non-creator receivers validate only
   Commit-observable fields in Phase 1 on `G_old` (rejecting `0x8009` omission unless `0x8011` is required in
   `ReInit.extensions`, alongside `G_old` all-leaf capability readiness) and enforce per-leaf `LeafNode[0x8011]`
-  presence and validity across `G_new`'s Epoch-1 ratchet tree during Phase-2 `Welcome` join.
+  presence and validity across `G_new`'s Epoch-1 ratchet tree during Phase-2 `Welcome` join (`invalid_encoding` or
+  `invalid_signature`, preserving `KeyPackage` and `resumption_psk_secret`).
 - Complete the [marmot#593](https://github.com/marmot-protocol/marmot/pull/593) cross-surface alignments: keep deferred
-  parentless Commits in [errors.md](./foundation/errors.md#dispositions) restricted to source epochs at or after the
-  retained anchor and inside or ahead of the rollback horizon with outside-horizon `fork_epoch` (and source-epoch)
-  classification preceding authorization; include `high_water_tip_epoch` and the tip-fall/restart and upgrade-backlog
-  scenarios in [conformance.md](./foundation/conformance.md); and measure the periodic small-state rebroadcast trigger
-  in [account-small-state.md](./features/account-small-state.md#broadcasts) from `high_water_tip_epoch` against the
+  parentless inputs in [errors.md](./foundation/errors.md#dispositions) and
+  [inbound-processing.md](./protocol-core/inbound-processing.md#classification) restricted to source epochs at or after
+  the retained anchor and inside or ahead of the rollback horizon with outside-horizon `fork_epoch` (and source-epoch)
+  classification preceding replay, sender-signature, and authorization checks; include `high_water_tip_epoch` and the
+  tip-fall/restart and upgrade-backlog scenarios in [conformance.md](./foundation/conformance.md); and measure the
+  periodic small-state rebroadcast trigger in
+  [account-small-state.md](./features/account-small-state.md#broadcasts) from `high_water_tip_epoch` against the
   canonical epoch at which the last broadcast began.
 
 ## 2027-01-01: KeyPackage publications at most 300 seconds ahead of the device's clock

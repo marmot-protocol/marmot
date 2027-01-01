@@ -21,20 +21,23 @@ weaken this requirement.
 
 For liveness across more than one pass, the relevant input must eventually close within the rollback horizon. Relevant
 input is closed for a group when there is a finite set of valid selection-relevant input and authenticated dependencies,
-no later valid input can extend or change that set, every compared client has acquired the same set, no settled pass
-applies a terminal `Disbanded` or `Reinitialized` transition, and every competing branch in that set remains at or after
-the retained anchor and inside the rollback horizon (`pass_base_epoch - fork_epoch <= max_rewind_commits`, with
-`fork_epoch` recomputed after any branch switch) across every settled pass until the pass that resolves it. Given that
-closure, clients using the same convergence policy that continue executing, retain the required state, revisit deferred
-work, and have sufficient local resources MUST eventually reach equivalent canonical protocol state as defined in
-[../foundation/conformance.md](../foundation/conformance.md).
+no later valid input can extend or change that set, every compared client starts from the same `high_water_tip_epoch`
+and retained anchor (modulo conformant pruning outside the rollback horizon) and acquires the same set, no settled pass
+applies a terminal `Disbanded` or `Reinitialized` transition, and every competing branch in that closed set remains at
+or after the retained anchor and inside the rollback horizon (`pass_base_epoch - fork_epoch <= max_rewind_commits`, with
+`fork_epoch` recomputed after any branch switch) across every settled pass until every selection-relevant input that can
+affect its comparison (including late witnesses, branch extensions, and rival branches) has been resolved in a settled
+pass. Given that closure, clients using the same convergence policy that continue executing, retain the required state,
+revisit deferred work, and have sufficient local resources MUST eventually reach equivalent canonical protocol state as
+defined in [../foundation/conformance.md](../foundation/conformance.md).
 
 This liveness guarantee does not apply during permanent delivery suppression, an unbounded stream of valid
-selection-relevant input, loss beyond the retained-history limits, near-horizon pass partitioning (where settling an
-earlier pass advances `high_water_tip_epoch` or switches canonical state so that a competing branch excluded from that
-pass exceeds `max_rewind_commits` before a later pass resolves it; see "Convergence policy" below), incompatible
-convergence policies, or local resource exhaustion. A client affected by one of those conditions still follows the
-fail-closed safety rules below.
+selection-relevant input, loss beyond the retained-history limits, mismatched starting `high_water_tip_epoch` values,
+near-horizon pass partitioning (where settling an earlier pass advances `high_water_tip_epoch` or switches canonical
+state so that a competing branch — whether excluded from that pass or having already lost it before late witnesses or
+extensions arrive — exceeds `max_rewind_commits` before all selection-relevant evidence affecting its comparison is
+resolved; see "Convergence policy" below), incompatible convergence policies, or local resource exhaustion. A client
+affected by one of those conditions still follows the fail-closed safety rules below.
 
 `Settled` is a local fixed point over the protocol input currently retained and admitted by that client. It is not
 global finality, proof that every transport has finished synchronization, or a promise that later valid input cannot
@@ -143,31 +146,41 @@ unavailability instead leaves the immutable work unapplied and `Blocked`. Input 
 discarded; it belongs to a later pass. The local cutoff controls scheduling and batch membership only. Input arrival
 time, cutoff time, and pass membership MUST NOT enter candidate validity or the branch score.
 
-After relevant input closes under the assumptions above — specifically, while every competing branch in that retained
-input remains at or after the retained anchor and inside the rollback horizon
-(`pass_base_epoch - fork_epoch <= max_rewind_commits`, with `fork_epoch` recomputed after any branch switch) across
-every settled pass until resolved, and no settled pass applies a terminal `Disbanded` or `Reinitialized` transition —
+After relevant input closes under the assumptions above — specifically, starting from the same `high_water_tip_epoch`
+and retained anchor (modulo conformant pruning outside the rollback horizon), with no settled pass applying a terminal
+`Disbanded` or `Reinitialized` transition, and while every competing branch in that closed set remains at or after the
+retained anchor and inside the rollback horizon (`pass_base_epoch - fork_epoch <= max_rewind_commits`, with `fork_epoch`
+recomputed after any branch switch) across every settled pass until every selection-relevant input that can affect its
+comparison (including late witnesses, branch extensions, and rival branches) has been resolved in a settled pass —
 dividing that same retained input across different bounded passes MUST NOT change the eventual canonical result. Input
 excluded by one cutoff remains eligible for a later pass while it stays inside the rollback horizon and at or after the
 retained anchor, until the protocol assigns it a terminal disposition. Implementations MUST NOT use timer tuning or pass
 partitioning to resolve a difference that the deterministic selection rules leave open.
 
 **Finite-horizon non-guarantee (near-horizon pass-order sensitivity):** Partition-invariance is NOT guaranteed when
-competing forks sit near `max_rewind_commits` such that settling one pass pushes another branch outside the rollback
-horizon before the next pass snapshots `pass_base_epoch`. For example, with `max_rewind_commits = 5`, two clients start
-on canonical chain `1` (tip epoch `6`, `high_water_tip_epoch = 6`, retained anchor `1`) and eventually hold the same
-retained branch set `{1, 100, 101}`, where branch `100` has `fork_epoch = 6, tip_epoch = 7` and branch `101` has
-`fork_epoch = 1, tip_epoch = 8`:
+competing forks sit near `max_rewind_commits` such that settling one pass pushes another branch — whether excluded from
+that pass or having lost that pass before late witnesses or extensions arrive — outside the rollback horizon before the
+next pass snapshots `pass_base_epoch`. Two minimal cases illustrate this non-guarantee under `max_rewind_commits = 5`
+starting on canonical chain `1` (tip epoch `6`, `high_water_tip_epoch = 6`, retained anchor `1`):
 
-- if client `c1` settles branch `100` in pass 1 (`6 - 6 = 0 <= 5`), `high_water_tip_epoch` advances to `7`; in pass 2,
-  `pass_base_epoch = 7` makes branch `101` permanently ineligible (`7 - 1 = 6 > 5`, `stale`), so `c1` remains on `100`
-  (tip `7`);
-- if client `c2` settles branch `101` in pass 1 (`6 - 1 = 5 <= 5`), `high_water_tip_epoch` advances to `8` and branch
-  `100`'s `fork_epoch` relative to the new canonical chain is recomputed to `1`; in pass 2, `pass_base_epoch = 8` makes
-  branch `100` permanently ineligible (`8 - 1 = 7 > 5`, `stale`), so `c2` remains on `101` (tip `8`).
+- **Excluded competing branch:** Both clients eventually hold retained branch set `{1, 100, 101}`, where branch `100`
+  has `fork_epoch = 6, tip_epoch = 7` and branch `101` has `fork_epoch = 1, tip_epoch = 8`. If client `c1` settles
+  branch `100` in pass 1 (`6 - 6 = 0 <= 5`), `high_water_tip_epoch` advances to `7`; in pass 2, `pass_base_epoch = 7`
+  makes branch `101` permanently ineligible (`7 - 1 = 6 > 5`, `stale`), so `c1` remains on `100` (tip `7`). If client
+  `c2` settles branch `101` in pass 1 (`6 - 1 = 5 <= 5`), `high_water_tip_epoch` advances to `8` and branch `100`'s
+  `fork_epoch` relative to the new canonical chain is recomputed to `1`; in pass 2, `pass_base_epoch = 8` makes branch
+  `100` permanently ineligible (`8 - 1 = 7 > 5`, `stale`), so `c2` remains on `101` (tip `8`).
+- **Late evidence for an already-resolved losing branch:** Branch `A` (`fork_epoch = 6, tip_epoch = 7`) and branch `B`
+  (`fork_epoch = 1, tip_epoch = 7`, with a witness quorum at one of its epochs `2..7`) both have raw depth `6` from
+  split `1`, and without witnesses `A` wins on `tip_priority`. If client `c1` resolves `{A, B}` in pass 1 before `B`'s
+  witnesses arrive, both branches are eligible, `A` wins, and `high_water_tip_epoch` advances to `7`, making `B`
+  permanently ineligible (`7 - 1 = 6 > 5`) before its witnesses arrive in pass 2; `c1` stays on `A`. If client `c2`
+  resolves `{A, B}` together with `B`'s witnesses in one pass, `B` wins on effective depth (`6 + 1 = 7` vs. `6`), and
+  `A`'s `fork_epoch` is recomputed to `1`, making `A` permanently ineligible (`7 - 1 = 6 > 5`); `c2` stays on `B`.
 
-Both clients become quiescent with identical retained inputs and retained anchor `1`, yet remain permanently split;
-bounded-horizon convergence does not heal such a split (recovery requires out-of-band rejoin or repair).
+In both cases, both clients become quiescent with identical retained inputs and retained anchor `1`, yet remain
+permanently split; bounded-horizon convergence does not heal such a split (recovery requires out-of-band rejoin or
+repair).
 
 After a bounded pass settles in `Stable`, the client MUST give one already-queued local group-state intent one
 preparation attempt against the selected canonical state before it begins another convergence pass solely because more
@@ -350,8 +363,9 @@ Because `high_water_tip_epoch` never decreases, the rollback horizon never moves
   most `max_witness_override_depth` above the selected tip;
 - losing branches count, so clients that start from the same `high_water_tip_epoch` and resolve the same branches end at
   the same `high_water_tip_epoch` however passes divide those branches, provided each branch is eligible in the pass that
-  first resolves it. A branch that a cutoff leaves out can still fall outside the horizon, and become `stale`, when that
-  pass settles (the finite-horizon non-guarantee in "Guarantees and assumptions" and "Convergence policy");
+  first resolves it. A branch that a cutoff leaves out — or a losing branch that ages out before late witnesses or
+  extensions arrive — can still fall outside the horizon, and become `stale`, when that pass settles (the
+  finite-horizon non-guarantee in "Guarantees and assumptions" and "Convergence policy");
 - conformant pruning under [retained-history.md](./retained-history.md#pruning) releases only states whose own epoch
   satisfies `high_water_tip_epoch - epoch > max_rewind_commits`, so no conformantly pruned state can ever re-enter the
   rollback horizon, and two clients starting from the same `high_water_tip_epoch` and retained anchor that differ only

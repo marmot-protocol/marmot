@@ -70,6 +70,13 @@ whitespace, and MUST NOT reject an otherwise-valid payload solely because its ou
 re-encoding. The outer JSON object is neither hashed nor signed directly — event-id verification hashes only the
 canonical NIP-01 preimage array, while MLS authenticates the plaintext bytes as opaque application data.
 
+Conformance cases: taking the valid kind `1210` JSON object in "Group system events (kind 1210)" below and serializing
+the same six members in a different key order (for example `content` first and `id` last) with added spaces and newlines
+MUST be accepted with the same verified `id` (`126e47076e4d0a75ed260b279c33ed433acd764fc80e2de2e0315a64116d1f52`) and
+count as a valid app-payload witness; adding a `"sig"` member, adding an unknown top-level member (such as `"extra":1`),
+repeating any top-level key (such as two `"kind"` members), or altering `"id"` by one hex character MUST each be
+rejected (`invalid_encoding`).
+
 Decoders do not police inner tag names. Tags carry application content; the active transport binding builds the outer envelope's routing tags from group state, never from the inner event, so an inner tag never affects delivery (see [../protocol-core/group-messaging.md](../protocol-core/group-messaging.md), "App payloads").
 
 If a future message kind needs binary content, canonical JSON, or another encoding rule, that rule belongs in the

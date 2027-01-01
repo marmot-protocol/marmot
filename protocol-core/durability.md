@@ -58,14 +58,16 @@ A restart MUST NOT, by itself, change the canonical protocol-state projection de
 [../foundation/conformance.md](../foundation/conformance.md), change an input disposition, clear a local protocol gate,
 make unresolved outbound work successful, or make an application effect disappear.
 
-For convergence, given the same retained authenticated inputs and dependencies, a restarted client that continues
-executing MUST reach the same canonical protocol-state projection and dispositions as uninterrupted execution under
-the guarantees and assumptions in [convergence.md](./convergence.md#guarantees-and-assumptions). This requirement
-includes restart that changes local timer deadlines, pass partitioning, work ordering, or device speed: provided
-competing branches remain at or after the retained anchor and inside the rollback horizon across settled passes until
-resolved (and no settled pass applies a terminal `Disbanded` or `Reinitialized` transition), those differences MAY delay
-an outcome or cause a different safe intermediate pass, but they MUST NOT change the eventual result after relevant
-input closes.
+For convergence, given the same starting `high_water_tip_epoch`, retained anchor (modulo conformant pruning outside the
+rollback horizon), and retained authenticated inputs and dependencies, a restarted client that continues executing MUST
+reach the same canonical protocol-state projection and dispositions as uninterrupted execution under the guarantees and
+assumptions in [convergence.md](./convergence.md#guarantees-and-assumptions). This requirement includes restart that
+changes local timer deadlines, pass partitioning, work ordering, or device speed: provided no settled pass applies a
+terminal `Disbanded` or `Reinitialized` transition and every competing branch remains at or after the retained anchor
+and inside the rollback horizon across settled passes until every selection-relevant input affecting its comparison
+(including late witnesses, branch extensions, and rival branches) has been resolved in a settled pass, those differences
+MAY delay an outcome or cause a different safe intermediate pass, but they MUST NOT change the eventual result after
+relevant input closes.
 
 If the client cannot yet reconstruct a required fact, it MUST keep the affected transition unapplied and outbound work
 blocked. For convergence work, temporary unavailability has the `Blocked` status; publish work remains in its current

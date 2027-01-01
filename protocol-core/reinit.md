@@ -198,7 +198,17 @@ surviving members join at Epoch 1 and catch up on Epoch `>= 2` commits per step 
      `G_new`'s Epoch-1 ratchet tree: whenever `ReInitInfo.new_extensions` requires `0x8011` (including when `0x8009` was
      omitted), every non-blank leaf in `G_new` MUST carry a valid `LeafNode[0x8011]` per
      [../app-components/account-identity-proof-v3.md#deterministic-mls-validation](../app-components/account-identity-proof-v3.md#deterministic-mls-validation),
-     failing closed and preserving the `KeyPackage` and `resumption_psk_secret` if any leaf fails.
+     rejecting with `invalid_encoding` (missing or malformed required leaf component) or `invalid_signature` (invalid
+     leaf-proof signature) without entering convergence and preserving the `KeyPackage` and `resumption_psk_secret` if
+     any leaf fails.
+
+Conformance cases for `0x8009` omission: (a) a Phase-1 `ReInit` Commit on `G_old` that omits `0x8009` without requiring
+`0x8011` in `ReInit.extensions` MUST be rejected (`authorization_failed`); (b) a Phase-1 `ReInit` Commit on `G_old` that
+omits `0x8009` while requiring `0x8011` (with every `G_old` leaf advertising `0x8011` support) MUST NOT be rejected by
+non-creator receivers merely because staged `C_new` offers are not Commit-visible; and (c) a Phase-2 `G_new` Epoch-1
+`Welcome` whose `GroupContext` requires `0x8011` without `0x8009` and whose ratchet tree contains a non-blank leaf
+missing or carrying an invalid `LeafNode[0x8011]` MUST fail closed (`invalid_encoding` or `invalid_signature`),
+preserving the local `KeyPackage` and `resumption_psk_secret`.
 4. **Atomic installation:** Upon step 10–12 commit of [joining.md](./joining.md#receiving-flow):
    - atomically store `G_new` canonical state, **transferring** the consumed `KeyPackage`'s `LeafNode` private keys
      (HPKE encryption key and leaf signature key) into active `G_new` group state (where post-join self-update rotates
@@ -299,4 +309,5 @@ in `B`'s position keeps `resumption_psk_secret` and `O2` past `T1`, installs `G_
 | `duplicate` | `(new_group_id, welcome_digest)` in `accepted_reinit_welcomes` | `—` | Idempotent no-op |
 | `ReInitPredecessorMismatch` | Mismatch on `(old_group_id, old_group_epoch)`, suite, version, `0x8010`, `primary_creator`, or `GroupInfo.signer`; Epoch-1 `ReInit` `Welcome` for `Disbanded`/`Unrecoverable`/past-horizon `Stable` or unknown `G_old`; or external non-`ReInit` `Welcome` (any epoch `>= 1`) matching active unjoined `ReInitInfo` or `Disbanded` `G_old` | `authorization_failed` | Fail closed at admission; preserve `KeyPackage`, private keys, `resumption_psk_secret` |
 | `ReInitLeafMismatch` | Leaf count, `ReInitLeafProofV1` signature, identity, or 1-to-1 bijection failure | `authorization_failed` | Fail closed at admission; preserve `KeyPackage`, private keys, `resumption_psk_secret` |
+| Required leaf component failure | Missing/malformed required leaf component (e.g., `LeafNode[0x8011]` when `ReInitInfo.new_extensions` requires `0x8011`) or invalid leaf-proof signature on `G_new` Epoch-1 tree | `invalid_encoding` / `invalid_signature` | Fail closed at admission; preserve `KeyPackage`, private keys, `resumption_psk_secret` |
 | `unknown_group` | Inbound packet for terminal `Reinitialized` `G_old` | `unknown_group` | Drop / ignore |

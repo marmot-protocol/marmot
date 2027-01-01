@@ -56,9 +56,13 @@ reserved for input admitted to convergence that can no longer affect the group.
 
 Some MLS authentication, including membership-tag or sender-signature checks, requires retained source-epoch or
 candidate-parent state. Those checks run during convergence candidate construction, not in the branch-independent
-admission gate. If no retained state authenticates the membership tag, the input remains deferred while its parent may
-still arrive. Once that authentication identifies the candidate parent, a failed sender-signature or other terminal MLS
-authentication check is `invalid_signature` and receives no convergence disposition.
+admission gate. If no retained state authenticates the membership tag, the input remains deferred only while its source
+epoch is at or after the retained anchor and inside or ahead of the rollback horizon (inputs older than the retained
+anchor or outside the rollback horizon are `stale` instead; see
+[../protocol-core/retained-history.md#late-commits](../protocol-core/retained-history.md#late-commits)). For an
+in-horizon candidate parent identified by membership-tag authentication (and whose branch `fork_epoch` is not already
+outside the rollback horizon), a failed sender-signature or other terminal MLS authentication check is
+`invalid_signature` and receives no convergence disposition.
 
 Authorization can depend on the prior group state. A Commit's authorization is therefore evaluated against the
 candidate parent identified by parent-dependent MLS authentication during candidate construction, not as one
