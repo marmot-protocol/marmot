@@ -2,46 +2,45 @@
 
 Status: draft.
 
-A backup keeps an account's history for when every device that holds it is gone. Backups are sealed to the account's
-recovery key, which is separate from the account's signing key: holding the signing key, or being a linked device, does
-not open a backup. This version specifies the recovery key, how the account's devices keep it, how the account's
-backup writer writes backups and lists them in the account's backup pointer, and on-demand history restore for chats
-the restoring device currently belongs to. Restoring archived small state and broader disaster recovery are not
-specified yet.
+A backup preserves an account's history for when no device holding it remains. Backups are sealed to the account's
+recovery key, separate from the account signing key: holding the signing key or being a linked device does not open a
+backup. This document specifies the recovery key, how devices track its public encoding, how the backup writer writes
+archives and updates the backup pointer, and on-demand history restore for chats the restoring device currently belongs
+to. Restoring archived small state and broader disaster recovery are not specified yet.
 
-The non-normative direction is described in [../ideas/account-sync.md](../ideas/account-sync.md). Related features cover
-small-state sync ([account-small-state.md](./account-small-state.md)) and sibling history delivery
-([history-delivery.md](./history-delivery.md)), which owns the [History bundles](./history-delivery.md#history-bundles)
-format that backup archives reuse.
+Local client policy — such as recovery-word confirmation and upgrade prompts, backup scheduling, takeover clocks,
+condemned-blob delete delays and retries, and restore UI notifications — is non-normative and lives in
+[../implementation-model.md](../implementation-model.md#history-delivery-and-backup-policy). The non-normative
+direction is in [../ideas/account-sync.md](../ideas/account-sync.md). Related features cover small-state sync
+([account-small-state.md](./account-small-state.md)) and sibling history delivery
+([history-delivery.md](./history-delivery.md)), which owns [History bundles](./history-delivery.md#history-bundles).
 
 ## Surfaces
 
-- Feature: [device-group.md](./device-group.md), which defines the device group, when a device trusts one, and its
-  roster; [history-delivery.md](./history-delivery.md) (history bundle format and Blossom upload/fetch conventions); and
+- Feature: [device-group.md](./device-group.md) (trusted device group and roster);
+  [history-delivery.md](./history-delivery.md) (history bundle format and Blossom upload/fetch conventions); and
   [account-small-state.md](./account-small-state.md) (small-state items and update content encoding).
-- App component: [../app-components/device-roster-v1.md](../app-components/device-roster-v1.md), whose account entry
-  carries the account's recovery key and backup writer ([The account's recovery key](#the-accounts-recovery-key)).
-- Transport: [../transports/nostr.md](../transports/nostr.md) ("Backup pointer"), which carries the account's backup
-  pointer ([Backup pointer](#backup-pointer)) as a `kind 30078` event.
+- App component: [../app-components/device-roster-v1.md](../app-components/device-roster-v1.md) (`AccountEntryV1`:
+  `recovery_public_key` and `backup_writer`).
+- Transport: [../transports/nostr.md](../transports/nostr.md) ("Backup pointer"), carrying the backup pointer as a
+  `kind 30078` event.
 - Protocol core: [../protocol-core/convergence.md](../protocol-core/convergence.md),
   [../protocol-core/publish-lifecycle.md](../protocol-core/publish-lifecycle.md), and
   [../protocol-core/reinit.md](../protocol-core/reinit.md).
 
 ## Recovery key
 
-An account recovery key uses **Recovery Key v2** whenever backups are newly enabled or recovery words are replaced,
-while **Recovery Key v1** is retained for restoring 12-word v1 backups and for accounts whose current roster still
-carries an existing 32-byte v1 `recovery_public_key`. A client selects the version from the user's word count (`24`
-words for v2; `12` words for v1) during restore, and from the roster's `recovery_public_key` encoding when reading or
-writing backups; if the roster still holds a 32-byte v1 key, a writer keeps writing v1 backups until the user replaces
-the words, and clients SHOULD prompt replacement to upgrade archives to v2.
+Clients MUST generate **Recovery Key v2** whenever backups are newly enabled or recovery words are replaced, and MUST
+support **Recovery Key v1** for restoring 12-word v1 backups and continuing backups while the roster still carries an
+existing 32-byte v1 `recovery_public_key`. Clients select the version from the user's word count (`24` words for v2;
+`12` words for v1) during restore, and from the roster's `recovery_public_key` encoding when reading or writing backups.
 
 ### Recovery Key v2 (current profile)
 
 A v2 recovery key is **24 words** from the English word list of
-[BIP-39](https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki): `256` bits of entropy and their `8`-bit
-checksum, encoded as BIP-39 encodes them. A device generates the `32`-byte entropy from a cryptographically secure random
-source. Never accept a user-chosen password: offline attackers can test guesses against the public backup archive.
+[BIP-39](https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki): `256` bits of entropy from a cryptographically
+secure random source and their `8`-bit checksum, encoded as BIP-39 encodes them. Clients MUST NOT accept a user-chosen
+password: offline attackers can test guesses against the public backup archive.
 
 The words derive an HPKE key pair ([RFC 9180](https://www.rfc-editor.org/rfc/rfc9180)) parameterized by an explicit
 HPKE `(kem_id, kdf_id, aead_id)` tuple using IANA HPKE integer identifiers (`uint16` big-endian):
@@ -134,20 +133,18 @@ tagged_pk = 0x02 || u16_be(kem_id) || u16_be(kdf_id) || u16_be(aead_id) || pk_by
 For default `MLKEM768-X25519` (`1,216`-byte `pk_bytes`), `tagged_pk` is **`1,223` bytes** (`1 + 2 + 2 + 2 + 1,216`).
 In `recovery_public_key`: exactly `32` bytes encodes a legacy v1 raw X25519 public key; otherwise, a valid v2 encoding
 begins with `0x02` followed by `u16_be(kem_id) || u16_be(kdf_id) || u16_be(aead_id) || pk_bytes`. Any other byte
-sequence is treated as an unsealable hint (`device-roster-v1.md`).
+sequence is treated as an unsealable hint ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md)).
 
-To seal a value to a v2 recovery key, a device uses `EncryptWithLabel`
+To seal a value to a v2 recovery key, a device MUST use `EncryptWithLabel`
 ([RFC 9420](https://www.rfc-editor.org/rfc/rfc9420), section 5.1.3) under that key's `(kem_id, kdf_id, aead_id)` with
-the public key `pk_bytes`, label `"Marmot Backup"`, and `BackupKeyContextV1` with `purpose = "marmot backup v2"` (`16`
-ASCII bytes).
+`pk_bytes`, label `"Marmot Backup"`, and `BackupKeyContextV1` with `purpose = "marmot backup v2"` (`16` ASCII bytes).
 
 ### Recovery Key v1 (legacy restore and unreplaced v1 keys)
 
 A v1 recovery key is 12 words from the English word list of
-[BIP-39](https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki): 128 bits of entropy and their 4-bit checksum,
-encoded as BIP-39 encodes them. Newly enabled or replaced recovery keys no longer generate 12-word v1 words; this
-section defines v1 for restoring 12-word legacy backups and continuing backups under an existing unreplaced 32-byte v1
-`recovery_public_key`.
+[BIP-39](https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki): 128 bits of entropy and their 4-bit checksum.
+Clients MUST NOT generate 12-word v1 keys for newly enabled or replaced backups; this section defines v1 for restoring
+12-word legacy backups and continuing backups under an existing unreplaced 32-byte v1 `recovery_public_key`.
 
 The words derive an HPKE key pair ([RFC 9180](https://www.rfc-editor.org/rfc/rfc9180)) under DHKEM(X25519,
 HKDF-SHA256), the KEM of ciphersuite `0x0001`:
@@ -158,9 +155,8 @@ ikm      = HKDF-Expand(prk, info = "marmot recovery key pair", L = 32)
 (sk, pk) = DeriveKeyPair(ikm)
 ```
 
-HKDF is HKDF-SHA256 ([RFC 5869](https://www.rfc-editor.org/rfc/rfc5869)), and the salt and info are their ASCII bytes.
-`entropy` is the 16 bytes the words encode, not BIP-39's seed, and there is no passphrase. `DeriveKeyPair` is that
-KEM's (RFC 9180, section 7.1.3). Test vectors:
+HKDF is HKDF-SHA256 ([RFC 5869](https://www.rfc-editor.org/rfc/rfc5869)), ASCII salt and info, `entropy` is the 16 raw
+bytes (not BIP-39's seed, no passphrase), and `DeriveKeyPair` is RFC 9180 section 7.1.3. Test vectors:
 
 ```text
 words:   abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about
@@ -176,88 +172,63 @@ sk:      8570ead0cc10c1ae63c6357959fdb15996475dabe3b781c4ebecdacb2015ef83
 pk:      9076c238afd9311184e7dda595f7d42f5c73b48bff561e88482c4435d5cb5f10
 ```
 
-In v1, `recovery_public_key` holds the raw 32-byte X25519 `pk`. To seal a value to a v1 recovery key, a device uses
-`EncryptWithLabel` ([RFC 9420](https://www.rfc-editor.org/rfc/rfc9420), section 5.1.3) with the recovery key's public
-half as the public key, the label `"Marmot Backup"`, and `BackupKeyContextV1` with `purpose = "marmot backup v1"`, under
-the HPKE of ciphersuite `0x0001`.
+In v1, `recovery_public_key` holds the raw 32-byte X25519 `pk`. To seal to a v1 recovery key, a device MUST use
+`EncryptWithLabel` ([RFC 9420](https://www.rfc-editor.org/rfc/rfc9420), section 5.1.3) under ciphersuite `0x0001` with
+`pk`, label `"Marmot Backup"`, and `BackupKeyContextV1` with `purpose = "marmot backup v1"`.
 
-For both v1 and v2, the sealed value is the `HPKECiphertext` that `EncryptWithLabel` returns, encoded as in RFC 9420. It
-opens with `DecryptWithLabel`, the same label and context, and the private half the words derive. A sealed value that
-has bytes after its `HPKECiphertext`, or that does not open, is dropped. The label keeps a value sealed for a backup from
-opening as history ([history-delivery.md](./history-delivery.md#history-keys)), and the other way round.
+For both v1 and v2, the sealed value is the RFC 9420 `HPKECiphertext` opened with `DecryptWithLabel`, the same label
+and context, and the derived private half; receivers MUST drop any sealed value with trailing bytes or that fails to
+open. The `"Marmot Backup"` label keeps values domain-separated from history deliveries
+([history-delivery.md](./history-delivery.md#history-keys)).
 
-Devices keep only the public half (or tagged public key). A device derives the private half only while the user's words
-are in hand, to open a backup. It MUST NOT write the words, the entropy or the private half to persistent storage of any
-kind, and MUST NOT send them anywhere.
+Devices retain only the public encoding. A device MUST derive the private half only while the user's words are in hand,
+MUST NOT write the words, entropy, or private half to persistent storage of any kind, and MUST NOT send them anywhere.
 
 ## The account's recovery key
 
-The account's recovery key is the `recovery_public_key` of the account entry in its device group's roster
-([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md)), and `backup_writer` names, by slot,
-the one device that writes the account's backups. While the account entry has no `recovery_public_key`, backups are
-off.
+In a trusted device group, `AccountEntryV1` ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md))
+carries `recovery_public_key` and `backup_writer` (by slot). While `recovery_public_key` is absent, backups are off.
 
-When enabling backups or replacing recovery words, a client generates **Recovery Key v2** (24 words, default
-`MLKEM768-X25519` / `HKDF-SHA384` / `ChaCha20Poly1305`) and stores `tagged_pk` in `recovery_public_key`.
+- **Enabling or replacing words:** A device derives `tagged_pk` for a newly generated Recovery Key v2 and MUST commit a
+  roster update whose only operation sets `AccountEntryV1` with `recovery_public_key = tagged_pk`. If the prior entry
+  had no `recovery_public_key` or no `backup_writer`, the update MUST set `backup_writer` to this device's slot;
+  otherwise it MUST preserve the existing `backup_writer`. Once committed (or persisted locally for a standalone
+  device) or abandoned, the device MUST discard the words, entropy, and private half.
+- **Turning backups off:** A device MUST commit a single-operation `AccountEntryV1` update with neither
+  `recovery_public_key` nor `backup_writer` (or forget its local key if standalone). Existing backups stay on Blossom
+  until expired; re-enabling requires new v2 words.
+- **Standalone device (no trusted device group):** A device trusting no device group ([device-group.md](./device-group.md),
+  "Trust") retains its `recovery_public_key` locally across restarts. When creating a device group, it MUST populate the
+  founding roster's `AccountEntryV1` with that key and itself as `backup_writer`. When joining a device group, it MUST
+  keep the joined roster's `AccountEntryV1` unchanged (never overwriting it with a local pre-group key). Once it trusts
+  the device group, it discards its standalone copy.
+- **Compare-and-set (CAS):** Every `AccountEntryV1` update replaces the entry whole. A device MUST compute the update
+  from the `AccountEntryV1` it read and MUST NOT commit it if `AccountEntryV1` at the tip of the selected branch
+  ([../protocol-core/convergence.md](../protocol-core/convergence.md)) differs from the entry it read.
+- **Retries on branch withdrawal:** A device MAY re-commit a dropped `AccountEntryV1` update ONLY when branch selection
+  drops the Commit that carried it and the CAS check still matches. It MUST NOT re-commit an `AccountEntryV1` change
+  merely because the selected roster differs from a prior local user choice (which could undo another device's
+  turn-off).
 
-A device turns backups on, or replaces the words, in four steps:
-
-1. It generates new words and shows them to the user once.
-2. The user types back at least two of them, at positions the device picks, to show they were written down. The device
-   goes on only if they match.
-3. It derives the public half and writes it as the account entry's `recovery_public_key`, in a roster update whose
-   only operation sets the account entry. When the entry has no `recovery_public_key`, the update also names this
-   device as `backup_writer`; otherwise it keeps the `backup_writer` the entry names, or names this device if it names
-   none. A device that trusts no device group keeps the public half instead, in place of any it kept (below).
-4. Once the update is committed, or the public half kept, it forgets the words, the entropy and the private half.
-
-A device that trusts no device group ([device-group.md](./device-group.md), "Trust") keeps the public half itself,
-across restarts, as the account's recovery key; new words replace it, and none of the rules below for roster updates
-apply until the device trusts a device group. When it creates a device group, the founding roster's account entry holds
-that key and names this device as `backup_writer`. When it joins one instead, the roster's account entry stands,
-whatever it holds, since a roster with no key may be one whose backups the user turned off. Either way, once the device
-trusts the device group it forgets the key it kept, and the roster's account entry is the account's recovery key from
-then on.
-
-An update that sets the account entry replaces it whole, so the account entry changes only by compare-and-set: the
-update is computed from the entry as the device read it, and a device MUST NOT commit it on a roster whose account
-entry, at the tip of the selected branch ([../protocol-core/convergence.md](../protocol-core/convergence.md)), is not
-the one it read. Otherwise an update from a stale read would undo newer words another device wrote.
-
-A device turns backups off with an update that sets the account entry to hold neither `recovery_public_key` nor
-`backup_writer`, under the same rule. No device writes backups while they are off, and turning them on again takes new
-words, in the four steps above. Backups already written stay until they are deleted. A device that trusts no device
-group turns backups off by forgetting the key it keeps.
-
-A device commits an update that sets the account entry again only when branch selection drops the Commit that carried
-it, and only under the same compare-and-set; never because the roster does not hold what the user chose: a roster with
-no key looks the same before backups were turned on and after they were turned off again, so committing a change again
-on what the roster holds could undo another device's turn-off. A device shows backups as the account entry of the
-selected roster holds them now. How a device holds the words while it cannot commit their update, retries, and holds
-back its other changes to the account entry while one of its updates is unsettled is local to it.
-
-Two limitations are known. An update that branch selection drops and the compare-and-set then refuses, or whose
-publication fails ([../protocol-core/publish-lifecycle.md](../protocol-core/publish-lifecycle.md)), is lost, and the
-user makes the change again: after a fork the rule above may commit an earlier change again and refuse a later one,
-and a device shows the account entry of the branch selected now, even while branch selection could still pick
-another. And the compare-and-set compares values: when branch selection drops an update turning
-backups on, and the winning branch turns backups on with other words and off again before the device reads it, the
-entry holds no key, as it did when the device read it, and the update is committed again.
+*Note on CAS limits:* An `AccountEntryV1` update whose Commit is withdrawn and fails CAS (or fails publication,
+[../protocol-core/publish-lifecycle.md](../protocol-core/publish-lifecycle.md)) is lost; value-based CAS can also
+re-apply a dropped enable if a winning branch enabled with other words and then turned backups off again.
 
 ## Backup archives
 
-A backup is a set of blobs on [Blossom](https://github.com/hzrd149/blossom) servers, each at the SHA-256 of its bytes:
+A backup is a set of blobs on [Blossom](https://github.com/hzrd149/blossom) servers, each addressed by its SHA-256:
 
-- one bundle blob for each history bundle ([history-delivery.md](./history-delivery.md#history-bundles)) of each chat the backup holds;
-- at most one small-state blob, holding only `read`, `pin`, `mute` and `archive` items ([account-small-state.md](./account-small-state.md#items));
-- one head, holding the backup's id, its archive key sealed to the recovery key, and its encrypted index, which lists
-  every other blob.
+- one bundle blob per history bundle ([history-delivery.md](./history-delivery.md#history-bundles)) of each backed-up chat;
+- at most one small-state blob (`read`, `pin`, `mute`, and `archive` items only,
+  [account-small-state.md](./account-small-state.md#items));
+- one head carrying the backup id, the archive key sealed to the recovery key, and the encrypted index listing every
+  other blob.
 
-**Keys.** The writer generates a fresh 16-byte backup id and a fresh 32-byte archive key for each backup, from a
+**Keys.** The writer MUST generate a fresh 16-byte backup id and a fresh 32-byte archive key per backup from a
 cryptographically secure random source.
 
 - For **Recovery Key v2**, keys derive with `HKDF-SHA384` ([RFC 5869](https://www.rfc-editor.org/rfc/rfc5869)) from the
-  archive key and the tagged public key `tagged_pk` (`0x02 || u16_be(kem_id) || u16_be(kdf_id) || u16_be(aead_id) || pk_bytes`):
+  archive key and `tagged_pk`:
 
 ```text
 archive prk     = HKDF-SHA384-Extract(salt = "marmot backup v2", IKM = archive key)
@@ -267,7 +238,8 @@ index prk       = HKDF-SHA384-Extract(salt = "marmot backup index v2", IKM = tag
 index key       = HKDF-SHA384-Expand(index prk, info = backup id, L = 32)
 ```
 
-  Test vectors, for an archive key of `0x01` repeated 32 times, `tagged_pk` from the first v2 recovery-key vector (`tagged_sha: 9f94c4bcdedd802be34a04fe5d2995eb6e370850b868a95a5555d7aaddcc5994`), and a backup id of `0x02` repeated 16 times:
+  Test vectors (archive key = `0x01` × 32, `tagged_pk` from the first v2 recovery-key vector with
+  `tagged_sha: 9f94c4bcdedd802be34a04fe5d2995eb6e370850b868a95a5555d7aaddcc5994`, backup id = `0x02` × 16):
 
 ```text
 blob key 0:      b09cf74af599bad05cb8929d06443f8cc6e75207e76c30790e6a044887f5dfa9
@@ -276,8 +248,8 @@ small-state key: e82fc16ed215907ffc31a7539f159ee8fd33a122d52cb35dae582512151338c
 index key:       8602d6a2d6010ffb8c847d0379a77f2bd89e946e295fcbcdd33eb85df59a0aea
 ```
 
-- For **Recovery Key v1**, the blob keys derive from the archive key, and the index key from the raw 32-byte X25519
-  `pk` and the backup id, with `HKDF-SHA256` ([RFC 5869](https://www.rfc-editor.org/rfc/rfc5869)):
+- For **Recovery Key v1**, keys derive with `HKDF-SHA256` ([RFC 5869](https://www.rfc-editor.org/rfc/rfc5869)) from the
+  archive key, raw 32-byte X25519 `pk`, and backup id:
 
 ```text
 archive prk     = HKDF-Extract(salt = "marmot backup v1", IKM = archive key)
@@ -287,11 +259,7 @@ index prk       = HKDF-Extract(salt = "marmot backup index v1", IKM = pk)
 index key       = HKDF-Expand(index prk, info = backup id, L = 32)
 ```
 
-In both versions, quoted salts and infos are ASCII bytes, the backup id and `nonce` are raw bytes, and `uint32(n)` is
-four big-endian bytes. Each key encrypts one value only, and every encryption below other than the archive key's seal
-uses ChaCha20-Poly1305 ([RFC 8439](https://www.rfc-editor.org/rfc/rfc8439)) with a nonce of 12 zero bytes. Legacy v1
-test vectors, for an archive key of `0x01` repeated 32 times, the public half of the first v1 recovery-key vector, and a
-backup id of `0x02` repeated 16 times:
+  Legacy v1 test vectors (archive key = `0x01` × 32, `pk` from the first v1 recovery-key vector, backup id = `0x02` × 16):
 
 ```text
 blob key 0:      b3491be68bcd1393f68892cf51e46650f231cd91bf118e0a62a7cfa974e51a73
@@ -300,63 +268,62 @@ small-state key: 3f775330af21efc398c027d0fbc8775c6a0d521293c1be67bd73e1febb9dfc5
 index key:       18da5e74bcd81f43d7e6639dfcc464515f380d6ce016496e07597f2a78ff6ffa
 ```
 
-**Bundle blobs.** Bundle blob `n` is one history bundle, encoded and encrypted as [History bundles](./history-delivery.md#history-bundles)
-gives it, but under blob key `n` in place of a fresh key. Bundle blobs are numbered from `0` in the order the index
-lists them. A chat's bundles cover consecutive stretches, as splitting gives them.
+Quoted salts and infos are ASCII bytes, backup id is 16 raw bytes, and `uint32(n)` is 4 big-endian bytes. Each derived
+key encrypts one value only, using ChaCha20-Poly1305 ([RFC 8439](https://www.rfc-editor.org/rfc/rfc8439)) with a
+12-zero-byte nonce.
 
-**Small-state blob.** This blob contains only the writer's `read`, `pin`, `mute` and `archive` items. Invitation
-decisions are excluded and remain retained/rebroadcast by the kind-475 rules. It encrypts `{"v":1,"items":[...]}`, as an
-update's content is written
-([account-small-state.md](./account-small-state.md#messages)) but without its 32,768-byte limit, under the small-state key with the 28 ASCII bytes of
-`marmot backup small state v1` as associated data (this associated-data string is shared by both v1 and v2 archives,
-which use distinct HKDF keys). That plaintext is at most 8,388,608 bytes long; a writer whose small-state blob plaintext
-would be longer writes no backup. A backup whose writer holds no `read`, `pin`, `mute` or `archive` item has no
-small-state blob, even if it holds invitation decisions.
+**Bundle blobs.** Bundle blob `n` is one history bundle encoded and encrypted per
+[History bundles](./history-delivery.md#history-bundles), using `blob key n` in place of a fresh random key. Bundle
+blobs are numbered sequentially from `0` in index order across all chats.
 
-**Index.** The index is one UTF-8 JSON object, encoded with the rules of a bundle's encoding: no object repeats a member
-name, every number is a decimal integer from 0 to 9007199254740991 without leading zeros, and the writer writes it
-without whitespace, with its members in the order shown.
+**Small-state blob.** Contains only the writer's `read`, `pin`, `mute`, and `archive` items; invitation decisions MUST
+NOT be included. The writer MUST encrypt `{"v":1,"items":[...]}` (encoded per
+[account-small-state.md](./account-small-state.md#messages) without the `32,768`-byte limit, max plaintext `8,388,608`
+bytes) under `small-state key` with the 28 ASCII bytes `marmot backup small state v1` as associated data (shared by v1
+and v2, which derive distinct keys). A writer with none of those four item kinds MUST omit the small-state blob; a
+writer whose small-state plaintext would exceed `8,388,608` bytes MUST NOT write the backup.
+
+**Index.** One UTF-8 JSON object encoded under the bundle JSON rules (no duplicate keys, canonical decimal integers
+`0..9007199254740991` without leading zeros; writers MUST emit without whitespace in table order):
 
 | Member        | Value |
 | ------------- | ----- |
 | `v`           | `1` |
 | `written_at`  | when the writer started the backup, in seconds since the Unix epoch |
-| `writer`      | the writer's slot ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md)), as 64 lowercase hexadecimal characters |
-| `small_state` | the small-state blob's locator, below; absent when the backup has none |
-| `chats`       | one object below for each chat the backup holds, each chat once, in any order |
+| `writer`      | writer's slot ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md)), as 64 lowercase hexadecimal characters |
+| `small_state` | small-state blob locator below; absent when the backup has none |
+| `chats`       | array of chat objects below, each chat once, in any order |
 
 | Member  | Value |
 | ------- | ----- |
-| `chat`  | the chat's MLS group id, as in a bundle |
-| `blobs` | one or more bundle blobs, each one object below, in chat order |
+| `chat`  | chat's MLS group id, as in a bundle |
+| `blobs` | one or more bundle blob locators below, in chat order |
 
 | Member    | Value |
 | --------- | ----- |
-| `from`    | the bundle's `from` |
-| `to`      | the bundle's `to` |
-| `expires` | when every event in the bundle has expired: the greatest `created_at` plus `retention` over its events, capped at 9007199254740991, and `0` when it has no events; absent when an event's `retention` is `0` or it has none, so the blob never expires |
-| `sha256`  | the SHA-256 of the blob, as 64 lowercase hexadecimal characters |
-| `size`    | the blob's length in bytes, from 1 to 8,388,624 |
-| `server`  | the Blossom server that holds the blob, as its base URL, valid as a history delivery's `blossom` server is ([history-delivery.md](./history-delivery.md#history-deliveries)) |
+| `from`    | bundle's `from` position |
+| `to`      | bundle's `to` position |
+| `expires` | greatest `created_at + retention` across the bundle's events (capped at `9007199254740991`, `0` if empty); absent when any event has `retention == 0` or no retention |
+| `sha256`  | SHA-256 of the blob, as 64 lowercase hexadecimal characters |
+| `size`    | blob byte length, `1..8,388,624` |
+| `server`  | Blossom server base URL holding the blob, valid per [history-delivery.md](./history-delivery.md#history-deliveries) |
 
-The small-state blob's locator is an object with the same `sha256`, `size` and `server`. The index is encrypted under
-the index key with the 22 ASCII bytes of `marmot backup index v1` as associated data (this associated-data string is
-shared by both v1 and v2 archives, which use distinct HKDF keys). It has no length bound of its own: the head that
-carries it does.
+The `small_state` locator carries `sha256`, `size`, and `server` with the same rules. The writer MUST encrypt the index
+under `index key` with the 22 ASCII bytes `marmot backup index v1` as associated data (shared by v1 and v2). Its length
+is bounded indirectly by the head limit below.
 
-**Head.** The head is one UTF-8 JSON object with exactly these members, in this order, without whitespace, at most
-8,388,608 bytes long:
+**Head.** One UTF-8 JSON object of at most `8,388,608` bytes, emitted without whitespace in table order (a writer whose
+head would exceed `8,388,608` bytes MUST NOT write the backup):
 
 | Member  | Value |
 | ------- | ----- |
 | `v`     | `2` for Recovery Key v2; `1` for Recovery Key v1 |
-| `id`    | the backup id, as 32 lowercase hexadecimal characters |
-| `key`   | the archive key sealed to the recovery key, below, in standard base64 with padding ([RFC 4648, section 4](https://www.rfc-editor.org/rfc/rfc4648#section-4)) |
-| `index` | the encrypted index, in standard base64 with padding |
+| `id`    | backup id, as 32 lowercase hexadecimal characters |
+| `key`   | archive key sealed to the recovery key below, in standard base64 with padding ([RFC 4648, section 4](https://www.rfc-editor.org/rfc/rfc4648#section-4)) |
+| `index` | encrypted index, in standard base64 with padding |
 
-A writer whose head would be longer writes no backup.
-
-`key` is the archive key sealed to the recovery key ([Recovery key](#recovery-key)) with the context
+`key` MUST be the 32-byte archive key sealed to the recovery key ([Recovery key](#recovery-key)) with the Marmot
+binary-profile context ([../foundation/canonical-encoding.md](../foundation/canonical-encoding.md)):
 
 ```text
 struct {
@@ -366,41 +333,35 @@ struct {
 } BackupKeyContextV1;
 ```
 
-in the Marmot binary profile ([../foundation/canonical-encoding.md](../foundation/canonical-encoding.md)): `purpose` is
-the 16 ASCII bytes of `marmot backup v2` (for `v = 2`) or `marmot backup v1` (for `v = 1`), `id` is the backup id's 16
-bytes, and `index_hash` is the 32-byte SHA-256 of the encrypted index. The context binds the archive key to its head and
-its index, so an index that is altered or taken from another backup leaves the archive key sealed. Blob keys are derived
-per backup and per number, so a blob taken from another backup, or from another place in this one, does not decrypt.
+where `purpose` is the 16 ASCII bytes `marmot backup v2` (for `v = 2`) or `marmot backup v1` (for `v = 1`), `id` is the
+16-byte backup id, and `index_hash` is the 32-byte SHA-256 of the encrypted index.
 
-**Reading.** Anyone holding the public half (or tagged public key) derives the index key and reads the index: which chats
-a backup holds, their stretches, and where every blob is. Only the words open the archive key, and with it any blob. A
-device fetches a head or a blob from its locator's server, reading no more than the locator's `size`, and drops it unless
-its SHA-256 and length match its locator, as a history delivery's receiver fetches and checks a blob
-([history-delivery.md](./history-delivery.md#history-deliveries), "Blossom"). It drops a head that breaks the encoding above other than in
-layout, whose `v` does not match the recovery key version (`2` or `1`), whose `id` is not the id its pointer entry
-names, or whose index does not decrypt or breaks the encoding above other than in layout, as a bundle's receiver does
-([history-delivery.md](./history-delivery.md#history-bundles)). The head itself is not encrypted: its `key` is sealed and its `index` encrypted.
+**Reading.** Anyone holding the public encoding (`tagged_pk` or v1 `pk`) can derive `index key` and read the index; only
+the recovery words open `key` and the archive blobs. When fetching a head or blob from its locator's `server`
+([history-delivery.md](./history-delivery.md#history-deliveries), "Blossom"), a reader MUST read at most `size` bytes
+and MUST drop the response unless its exact byte length and SHA-256 match the locator. A reader MUST drop a head whose
+JSON violates the schema above (other than whitespace or member order), whose `v` does not match the recovery key
+version (`2` or `1`), whose `id` differs from the pointer entry, or whose `index` fails decryption or violates the index
+schema (other than whitespace or member order).
 
 ## Backup pointer
 
-The account's backup pointer under a recovery key lists the backups the account keeps under that key, so a device that
-holds the key's public encoding finds them. Each recovery key has its own pointer: new words start a new one, and the
-old pointer and its backups stay where they are.
+Each recovery key has its own backup pointer listing up to 16 backups under that key (new words start a new pointer;
+older pointers and backups remain untouched).
 
-The pointer is one UTF-8 JSON object, `{"v":2,"backups":[...]}` (Recovery Key v2) or `{"v":1,"backups":[...]}`
-(Recovery Key v1), encoded with the index's rules. `backups` holds at most 16 entries, newest first by `written_at`,
-each id once:
+The pointer plaintext is one UTF-8 JSON object `{"v":2,"backups":[...]}` (v2) or `{"v":1,"backups":[...]}` (v1), encoded
+under the index's JSON rules. `backups` MUST hold at most 16 entries, ordered newest first by `written_at`, with unique
+`id` values:
 
 | Member       | Value |
 | ------------ | ----- |
-| `id`         | the backup id, as 32 lowercase hexadecimal characters |
-| `written_at` | the index's `written_at` |
-| `head`       | the head's locator, as the small-state blob's is in the index, with a `size` of at most 8,388,608 |
+| `id`         | backup id, as 32 lowercase hexadecimal characters |
+| `written_at` | index's `written_at` |
+| `head`       | head locator (`sha256`, `size`, `server`), with `size` in `1..8,388,608` |
 
-A pointer's address and the key its content is encrypted under derive from `tagged_pk` with `HKDF-SHA384` (Recovery Key
-v2) or the raw 32-byte X25519 `pk` with `HKDF-SHA256` (Recovery Key v1), an exception to the rule that delivery
-addresses are not derived from keys ([../foundation/identity.md](../foundation/identity.md), "Delivery addressing is
-separate"):
+The pointer's address and encryption key derive from `tagged_pk` with `HKDF-SHA384` (v2) or raw 32-byte X25519 `pk`
+with `HKDF-SHA256` (v1) — an explicit exception to [../foundation/identity.md](../foundation/identity.md) ("Delivery
+addressing is separate"):
 
 ```text
 # Recovery Key v2 (HKDF-SHA384):
@@ -416,12 +377,11 @@ pointer key = HKDF-Expand(pointer prk, info = "marmot backup pointer key" || non
 content     = base64(nonce || ChaCha20-Poly1305(pointer key, nonce = 12 zero bytes, pointer))
 ```
 
-`nonce` is 32 fresh bytes from a cryptographically secure random source for each pointer the writer encrypts, so each
-pointer key is used once. The associated data is `marmot backup pointer v2` (24 ASCII bytes, for `v = 2`) or
-`marmot backup pointer v1` (24 ASCII bytes, for `v = 1`), and `base64` is standard base64 with padding. The content is at
-most 57,344 bytes long, which 16 entries always fit, and well under what a relay with default limits takes.
+`nonce` MUST be 32 fresh bytes from a cryptographically secure random source per published pointer. Associated data is
+the 24 ASCII bytes `marmot backup pointer v2` (`v = 2`) or `marmot backup pointer v1` (`v = 1`), and `base64` is
+standard base64 with padding. `content` MUST be at most `57,344` bytes.
 
-Test vectors, for a `nonce` of `0x03` repeated 32 times:
+Test vectors (`nonce` = `0x03` × 32):
 
 ```text
 # Recovery Key v2 (tagged_pk from the first v2 recovery-key vector):
@@ -433,173 +393,113 @@ address:     ca91082df78442521072c16b0ac389d309233ec3aaca978e900e0077f06c7c58
 pointer key: 6ff7b6daf27f4a3077211f77a649015e7b970dd3a181880df03248fffbb2829b
 ```
 
-A device drops a pointer whose content is longer than 57,344 bytes, does not decrypt, or breaks the encoding above other
-than in layout, as the index's reader does: among others, a `v` not matching the key version (`2` or `1`), more than 16
-entries, an id listed twice, an entry listed before a newer one, or a head locator that breaks the rules above for it.
-The Nostr transport carries the pointer ([../transports/nostr.md](../transports/nostr.md), "Backup pointer").
+A reader MUST drop any pointer whose `content` exceeds `57,344` bytes, fails decryption, or violates the schema above
+(other than whitespace or member order), including mismatched `v`, more than 16 entries, duplicate `id`, an entry
+listed before a newer `written_at`, or an invalid `head` locator. The Nostr transport carries the pointer as `kind 30078`
+([../transports/nostr.md](../transports/nostr.md), "Backup pointer").
 
 ## Writing backups
 
-**The writer.** The device the account entry names as `backup_writer` writes the account's backups under its
-`recovery_public_key` ([The account's recovery key](#the-accounts-recovery-key)). A device that trusts no device group
-writes them under the key it keeps. No other device writes backups, and none does while backups are off. Under a key
-nothing can be sealed to ([Recovery key](#recovery-key)), the writer writes no backup.
+**The writer.** A device MUST NOT write backups unless it is the device named by `backup_writer` in its trusted roster
+(or trusts no device group and holds a local `recovery_public_key`), and MUST NOT write backups while backups are off
+(`recovery_public_key` absent) or when `recovery_public_key` is unsealable ([Recovery key](#recovery-key)).
 
-**When.** A backup is due once the newest backup the pointer lists is at least 24 hours old by its `written_at`, or the
-pointer lists none. The writer writes a due backup when it finds it convenient, such as on Wi-Fi and charging for a
-phone. A writer that cannot write, for example with no Blossom server to upload to, writes nothing.
+**Cadence and content.** The writer SHOULD write backups periodically when a Blossom server is reachable
+([../implementation-model.md](../implementation-model.md#history-delivery-and-backup-policy)). A writer MUST NOT
+include the device group, invitation decisions, or chats whose MLS group id is empty or exceeds `256` bytes. Otherwise,
+it SHOULD include all held chats (as [History bundles](./history-delivery.md#history-bundles)) and all held `read`,
+`pin`, `mute`, and `archive` small-state items, and MAY bound bundles per chat (keeping newest bundles and omitting
+older history).
 
-**A backup's content.** A backup holds every chat the writer holds other than its device group, each with the bundles
-[History bundles](./history-delivery.md#history-bundles) gives for it, and every `read`, `pin`, `mute` and `archive` item the writer holds.
-Invitation decisions are excluded ([Backup archives](#backup-archives), "Small-state blob"). The writer MAY bound how
-many bundles one chat takes; it then keeps the newest bundles and leaves the older history out. A chat whose MLS group
-id no bundle can name, or for which History bundles gives no bundle, is left out.
+**Publish steps.**
 
-**Steps.** A device writes a backup in this order:
+1. **Fetch pointer first:** Before building a new pointer, the writer MUST complete a full pointer fetch
+   ([../transports/nostr.md](../transports/nostr.md), "Backup pointer"). It MUST NOT publish a pointer if no relay
+   answered in full or if the newest fetched pointer was dropped (doing so could erase existing backup entries).
+2. **Upload blobs before publishing pointer:** The writer MUST upload all bundle blobs, the optional small-state blob,
+   and the head via [BUD-02](https://github.com/hzrd149/blossom/blob/master/buds/02.md)
+   ([history-delivery.md](./history-delivery.md#history-deliveries), "Blossom") before publishing the pointer that
+   references them. When authorizing BUD-02 uploads or deletes, a writer SHOULD use a
+   [BUD-11](https://github.com/hzrd149/blossom/blob/master/buds/11.md) token signed by the account identity so a later
+   writer can delete superseded blobs.
+3. **Re-check writer authority:** Immediately before publishing the pointer, the writer MUST re-verify that it is still
+   `backup_writer` under the same `recovery_public_key`; otherwise it MUST abort and publish nothing.
+4. **Pointer publication and durability:** Pointer `created_at` monotonicity follows
+   [../transports/nostr.md](../transports/nostr.md) ("Backup pointer"). A backup counts once at least one relay accepts
+   its pointer (or a subsequent full fetch already lists it). Until accepted, the writer MAY republish the same backup
+   on a freshly built pointer without re-uploading blobs. A writer MUST NOT persist the plaintext archive key across
+   restarts; an upload interrupted before its head completes starts fresh with a new archive key.
 
-1. It fetches the pointer under the key. It stops when no relay answered the fetch in full
-   ([../transports/nostr.md](../transports/nostr.md), "Backup pointer"), since a pointer built without a full answer
-   would drop every backup listed in one it did not see, and when it drops the newest pointer it fetched
-   ([Backup pointer](#backup-pointer)).
-2. It uploads each bundle blob, then the small-state blob if any, then the head, each to a Blossom server of its choosing
-   with the [BUD-02](https://github.com/hzrd149/blossom/blob/master/buds/02.md) upload operation, as for a history
-   delivery ([history-delivery.md](./history-delivery.md#history-deliveries), "Blossom"). It authorizes each upload, as each delete below,
-   with a [BUD-11](https://github.com/hzrd149/blossom/blob/master/buds/11.md) token signed by the account identity, so
-   a later writer can delete what an earlier one uploaded. Before it uploads a blob, it records the blob and the server,
-   so a backup that never counts has its blobs deleted (below).
-3. It builds the new pointer: the new backup and the other backups the fetched pointer lists, kept by retention
-   (below).
-4. Before it publishes, it condemns the blobs of each listed backup the new pointer drops (below).
-5. It checks that it is still the writer under the same key. If not, it abandons the backup and publishes nothing.
-6. It publishes the pointer. The backup counts only once a relay accepts it. Until one does, nothing is dropped, and
-   the device publishes the same backup again in a later pass, building the pointer again from a new fetch, without
-   uploading it again. A backup the fetched pointer already lists counts, since a relay accepted it though its
-   acknowledgement was lost, and the pass publishes nothing for it. A backup no relay accepted within 24 hours of its
-   `written_at` is abandoned.
+**Retention.** The new pointer MUST list at most 16 backups ordered newest first by `written_at`. Among the new backup
+and those listed in the fetched pointer (breaking equal `written_at` ties by greater `id`), a writer SHOULD retain:
 
-While the writer holds a backup that no relay has accepted and it has not abandoned, it publishes that backup again in
-place of writing a new one. A device does not keep the archive key: when a backup is cut short before its head is
-uploaded, by a restart or otherwise, it is abandoned, and the next one starts again.
+- the newest two backups;
+- every older backup whose head it cannot fetch or read;
+- every older backup holding, for some chat, a non-expired stretch (current time not past `expires`) starting earlier in
+  chat order than every non-expired stretch held for that chat by newer retained backups (treating unreadable newer
+  heads as holding no stretch);
 
-**Retention.** Of the new backup and the backups the fetched pointer lists, ordered newest first by `written_at` and,
-of two written at the same time, the one with the greater id first, the new pointer keeps:
+dropping any remainder oldest first (comparing indexes only) to stay within 16 entries.
 
-- the newest two;
-- each older one whose head the device cannot fetch or read;
-- each older one that holds, for some chat, a stretch not yet expired that starts earlier in chat order than every
-  stretch not yet expired that the newer backups it keeps hold for that chat; when they hold none, any stretch of that
-  chat not yet expired counts.
+**Deleting.** A device MUST NOT delete any blob still referenced by a backup in the latest full-fetched pointer, and
+MUST NOT delete blobs belonging to a `recovery_public_key` that is no longer the account's current recovery key
+(backups under replaced words or written before backups were turned off remain untouched). A writer MAY delete blobs of
+backups dropped by a pointer it built (the head and, if readable, blobs named in its index) or of abandoned uploads via
+BUD-02 delete, after confirming through a full pointer fetch that no listed backup references them. Local delete grace
+delays, backoff, and give-up windows are defined in
+[../implementation-model.md](../implementation-model.md#history-delivery-and-backup-policy).
 
-A stretch has expired once the current time is past its `expires`. A newer backup whose head the device cannot read
-counts as holding no stretch, so it never lets an older one be dropped. The pointer keeps at most 16 and drops the
-rest, oldest first. Retention compares indexes only, never what the blobs hold.
+**Takeover.** A device trusting no device group MUST NOT take over. While backups are on in a trusted device group,
+another device SHOULD take over when `backup_writer` is absent, not in `devices`, or `leaving`, and MAY take over after
+a full pointer fetch shows sustained writer inactivity (giving a newly appointed writer time to complete its first
+backup; see [../implementation-model.md](../implementation-model.md#history-delivery-and-backup-policy)). Takeover MUST
+use an `AccountEntryV1` roster update setting this device's slot as `backup_writer` with the same `recovery_public_key`
+under the compare-and-set rule ([The account's recovery key](#the-accounts-recovery-key)).
 
-**Deleting.** A device deletes only blobs it condemned:
-
-- the blobs of a backup a pointer it builds drops: its head and, when it read the backup's index, every blob the index
-  names;
-- the blobs it recorded for a backup it abandons.
-
-It deletes a condemned blob with the BUD-02 delete operation, no sooner than an hour after condemning it, and only in a
-pass that fetched the pointer in full, as in step 1, when that pointer lists no backup the blob belongs to. A blob of a
-backup the fetched pointer lists, such as one another writer kept, is no longer condemned. A delete that fails is tried
-again, waiting longer each time, and given up 7 days after the blob was condemned. A device that stopped writing still
-deletes what it condemned, under the same rule. It forgets, without deleting, every blob it condemned under a key that
-is no longer the account's recovery key: backups under replaced words, or written before backups were turned off, stay
-until their servers expire them.
-
-**Takeover.** While backups are on, a device of the device group that is not the writer:
-
-- takes over at once when `backup_writer` names no slot, a slot no device in the roster's `devices` holds, or one whose
-  status is `leaving`;
-- fetches the pointer at most daily and, after a fetch that a relay answered in full, takes over when 7 days have passed
-  since the time this device first saw the account entry name this writer for this key and, when the pointer lists any
-  backup, since the newest `written_at` it lists. The first time keeps a device from taking over before a new writer's
-  first backup. A device keeps that time across restarts, and starts it again whenever the entry names another writer or
-  key.
-
-It takes over with a roster update that sets the account entry to the key it read with itself as `backup_writer`,
-under the compare-and-set rule of [The account's recovery key](#the-accounts-recovery-key), so of two devices that take
-over at once, one stands. A device that trusts no device group never takes over.
-
-**Limits of this version.**
-
-- Every backup holds everything again, up to the writer's bound per chat, uploaded in full each day.
-- Each blob is on one server. A server that loses a blob loses that stretch in that backup, though an older backup
-  kept for it may still hold it.
-- A backup cut short starts again from the beginning, so a device that never stays up long enough never finishes one.
-- While a takeover settles, the old writer may still write a backup. Of two writers' pointers, the relays keep the
-  later one, and the other writer's backup is not listed; its blobs stay until their server expires them.
-- A relay that holds a newer pointer but does not answer the fetch can let a device delete blobs that pointer lists.
-  The hour between condemning and deleting narrows that window; it does not close it.
-- Replacing every write relay with relays that never received the pointer reads as no pointer: the next pointer lists
-  only the new backup, and the older backups, though not deleted, are no longer listed.
-- Deletes are best effort: a server that refuses one keeps the blob until it expires it.
-- New words, turning backups off, or a device that kept a key joining another device's group leave the old pointer and
-  its backups where they are. No device deletes them.
-- A pointer this version cannot open stops writing under that key until the words are replaced.
-- A dropped backup whose index the device cannot read has only its head condemned; its other blobs stay until their
-  server expires them.
-- `written_at` is the writer's clock, and a takeover is judged by the deciding device's clock.
-- Attachment files are not backed up, only their keys, so old media depends on its servers keeping the files.
-- Retention compares stretches, not messages: a message deleted since an older backup was written does not keep that
-  backup.
-- Retention keeps at most 16 backups. Past that, the oldest is dropped even when it is the last to hold some stretch.
+**Limits of this version.** Backups are full per-write uploads (up to per-chat bounds), each blob lives on one server,
+attachment files are not backed up (only their keys), and retention caps at 16 entries comparing stretches rather than
+individual messages. Deletes are best effort and never touch backups under old keys; an unread dropped index leaves
+only its head known for deletion. While a takeover settles, two writers may race and relays keep the later pointer.
+Replacing all write relays with empty ones causes the next pointer to drop unlisted older entries; a newer pointer this
+version cannot open halts writing under that key until words are replaced.
 
 ## Restoring history from backups
 
-A user can ask a device to restore history with recovery words at any time, including while other devices are online.
-The device selects the recovery key version from the word count (`24` English BIP-39 words select Recovery Key v2;
-`12` words select Recovery Key v1), derives the recovery key as in [Recovery key](#recovery-key) (for v2, checking
-supported HPKE suites starting with `(0x647a, 0x0002, 0x0003)`), reads the account's pointer under that key
-([Backup pointer](#backup-pointer)), and opens listed archives under [Backup archives](#backup-archives). It considers
-all listed backups: an older backup may hold history the newest one does not. It processes them in the exact order
-the pointer lists them, newest first by `written_at`, preserving their listed order when timestamps are equal. Within
-each backup it processes selected history blobs in their original global index order. Existing insert-only and
-first-imported-authority rules still apply; a subsequently processed backup never replaces a held event or its kept
-`grant`. The transport's completed discovery rules still apply ([../transports/nostr.md](../transports/nostr.md),
-"Backup pointer"); an incomplete discovery is not an empty pointer.
+A user may restore history with recovery words at any time, including while other devices are online.
 
-Restore imports history only for a chat the restoring device currently belongs to through its own MLS leaf. Another
-device of the same account being a member is not enough. The device checks this for the chat named by the blob's
-index entry before fetching the blob and again as part of applying it. No membership change for that chat is processed
-between the second check and the import, so leaving or removal during a fetch prevents the import. An unknown,
-unjoined, removed, disbanded or unreadable chat takes no restored history. The device group takes none. A backup never
-grants membership, creates an MLS group, joins a chat, re-adds a device or authorizes any of those actions.
-
-A reader retains the global blob number `n` assigned by [Backup archives](#backup-archives) before filtering chats.
-It applies that section's "Reading" size and SHA-256 checks, then opens each selected history blob under blob key `n`
-as "Bundle blobs" specifies. The index entry's `chat` is the carrying chat for the importing rules in
-[History bundles](./history-delivery.md#history-bundles): the reader drops the whole blob if its decrypted bundle names another chat. The
-membership checks and import apply to that same index-entry chat, not a different chat named by the decrypted data.
-It applies the existing content validation, retention, attachment-key, authority-verdict and insert-only rules there.
-Held events remain as they are; restoring history does not mark it read, move the read position or create unread
-counts. Restored events count as held history for later history bundles, including sibling deliveries and backups,
-subject to the existing export exclusions and backup size limits. It records the source as a backup, not as a verified sending device. The archive authenticates its bytes under the key, not its
-claimed writer, historical authors or their membership and authority; see [Security considerations](#security-considerations).
-Restored content does not become a live device-group event or an MLS membership instruction.
-
-This version restores history only. It does not apply the archive's small-state snapshot: read positions, pins,
-mutes, archive choices and invitation decisions remain unchanged. A reader may skip that optional blob without
-changing any history blob's global number. Restoring with older words leaves the account's current recovery key and
-writer unchanged and never enables backups. Each older key's pointer remains independent, as in
-[Backup pointer](#backup-pointer).
-
-A device may keep private index metadata for a chat it cannot restore yet. That metadata is availability information,
-not a transcript, membership or a transport route. Group ids learned this way remain private group security state:
-the rule against publishing them in [Security considerations](#security-considerations) still applies, even though
-the recovery key's public half opens the index. If the device later actually joins such a chat, it tells the user
-that a backup may hold history and that the user can supply the corresponding words again. It does not join or
-request a re-add because an index names the chat, and it does not need proof that other devices lack its history.
-
-Words, their entropy, the private recovery key, the plaintext archive key and any keys derived from that archive key
-are held in memory only for the restore operation. A device MUST NOT write their plaintext values to persistent
-storage, logs, debug output or diagnostics, or send those plaintext values off the device. This does not prohibit the
-sealed, encrypted archive key in a head or the encrypted blobs specified in [Backup archives](#backup-archives).
-Cancellation or closing the device ends the operation and releases its retained secret material; no secret-backed
-cursor or secret is persisted for automatic resumption, and another attempt asks for the words again. A failed blob
-or cancellation does not undo valid history already imported. The device reports an incomplete or partial restore rather than claiming no backup or complete recovery. This flow does not restore a
-whole account from nothing or expose transcripts of chats the restoring device has not joined.
+- **Key selection and discovery:** The restoring device MUST select Recovery Key v2 for `24` English BIP-39 words
+  (checking supported HPKE suites starting with `(0x647a, 0x0002, 0x0003)`) or v1 for `12` words, derive the key per
+  [Recovery key](#recovery-key), and discover the pointer under [../transports/nostr.md](../transports/nostr.md)
+  ("Backup pointer") — an incomplete discovery is NOT an empty pointer.
+- **Processing order:** The device SHOULD consider all listed backups (an older backup may hold history a newer one
+  omits) and MUST process them in the exact order the pointer lists them (newest first by `written_at`, preserving
+  listed order on ties), processing selected history blobs within each backup in their original global blob index order
+  `n` (`0, 1, ...`) retained before chat filtering.
+- **Membership gate:** Restore MUST import history ONLY for chats the restoring device currently belongs to through its
+  own MLS leaf (a sibling's membership is insufficient). The device MUST verify own-leaf membership for the index
+  entry's `chat` before fetching each blob and again atomically when applying it, with no intervening membership change
+  for that chat. It MUST NOT import into unknown, unjoined, removed, disbanded, or unreadable chats, nor into the device
+  group. A backup MUST NOT grant membership, create an MLS group, join a chat, re-add a device, or authorize any of
+  those actions.
+- **Validation and import:** For each selected blob, the reader MUST apply [Backup archives](#backup-archives)
+  ("Reading") size and SHA-256 checks, decrypt under `blob key n`, and import using the index entry's `chat` as the
+  carrying chat under [History bundles](./history-delivery.md#history-bundles) (dropping the blob if the decrypted
+  bundle names another chat). Insert-only, retention, attachment-key, `grant` authority, and non-read-position-advancing
+  rules apply identically: later backups never overwrite held events or kept `grant` verdicts. Restored events count as
+  held history for subsequent exports. The device MUST record their source as backup (not a verified sending device),
+  and restored content MUST NOT become a live device-group event or MLS membership instruction.
+- **Scope:** This version restores history only and MUST NOT apply the small-state blob (readers MAY skip fetching it
+  without changing any history blob's global number `n`). Restoring with older words MUST NOT modify the account's
+  current `recovery_public_key` or `backup_writer` and MUST NOT enable backups.
+- **Unjoined-chat index metadata:** A device MAY retain private index availability metadata locally for unjoined chats.
+  Group ids learned from an index remain private group security state: a device MUST NOT publish them through a
+  transport envelope ([Security considerations](#security-considerations)) and MUST NOT join or request a re-add
+  because an index names a chat.
+- **Secret hygiene and partial restore:** Recovery words, entropy, private recovery key, plaintext archive key, and keys
+  derived from the archive key MUST be held in memory only for the restore operation and MUST NOT be written to
+  persistent storage, logs, debug output, or diagnostics, or sent off-device (this does not restrict the sealed key in a
+  head or encrypted blobs). Cancellation or shutdown MUST release all retained secret material and MUST NOT persist any
+  secret-backed resume cursor. A failed blob or cancellation MUST NOT undo valid history already imported.
 
 ## Continuity across ReInit
 
@@ -614,38 +514,29 @@ MLS `group_id` and restarts epochs at `1`:
 ## Security considerations
 
 - Any device of the account can replace the recovery key and name itself as `backup_writer`, including a stolen linked
-  device until it is removed. Backups written after that are sealed to words its holder chose, until a device of the
-  user replaces the words again. Backups already written stay sealed to the words they were sealed to.
-- Any device of the account can turn backups off, including a stolen linked device until it is removed. No backups are
-  written until a device of the user turns them on again.
-- The recovery key's public half is in the roster, so every device ever in the device group, a removed one included,
-  can seal a value to it. Only the words open one.
-- The words are the one secret that opens backups. Anyone who sees them can open every backup sealed to them, so a
-  device shows them only while the user writes them down, and never stores them. Legacy v1's 128 bits of entropy put a
-  classical offline search out of reach, whereas v2's 256 bits of entropy preserve at least a 128-bit Grover margin
-  under a hybrid post-quantum KEM (`MLKEM768-X25519`) and `HKDF-SHA384` archive/index/pointer derivation against
-  harvest-now-decrypt-later attacks on public backup archives.
-- Anyone who holds the recovery key's public half finds the account's backup pointer and reads it and every backup's
-  index: which chats the account's backups hold, by MLS group id, which stretches of each, when each backup was
-  written, by which device, how large each blob is and where it is. That is every device ever in the device group,
-  a removed one included. Only the words open a bundle, the small state or the archive key. A device MUST NOT publish
-  a group id it learned from an index through a transport envelope, as for small state
-  ([account-small-state.md](./account-small-state.md#security-considerations)).
-- Only the account signs a pointer, but any device of the account can, a stolen or former one included while it holds
-  the account's signing key. It can publish a pointer that drops backups, so later writers stop listing them. It can
-  also list a backup it wrote, whose history a restore would import as it imports a sibling's
-  ([history-delivery.md](./history-delivery.md#security-considerations)). Because the pointer's
-  address is public, the signing key alone also lets its holder publish a newer pointer there that no device can open:
-  devices drop it, and no backup is written under that key until the words are replaced ("Limits of this version" under
-  [Writing backups](#writing-backups)). It still cannot read an index or a backup. Indexes and heads are not
-  authenticated to their writer: one that also holds the public half can list a backup whose index claims the stretches
-  real backups hold, so a writer's retention drops those and deletes their blobs. The account's signing key alone
-  already lets its holder delete the account's blobs from the servers.
-- Any device of the account can make itself the backup writer by taking over, including a stolen linked device until
-  it is removed; it then decides what backups hold. A takeover needs no proof that the writer is gone: a device that
-  claims the writer is quiet decides that itself.
-- A Blossom server that holds a backup's blobs learns what the upload's and the delete's authorization say of the
-  account, each blob's size, and when it was uploaded, fetched and deleted. It reads a head's backup id, which is
-  random. A backup is written about once a day, so a
-  server sees a daily burst of uploads from the account, about as large as its history. It cannot open a blob, and it
-  cannot read an index without the public half.
+  device until it is removed. Subsequent backups are sealed to words its holder chose until the user replaces the words
+  again; earlier backups stay sealed to the words they were sealed to.
+- Any device of the account can turn backups off, including a stolen linked device until it is removed; no backups are
+  written until the user re-enables them.
+- Because `recovery_public_key` is in the roster, every device ever in the device group (removed ones included) can seal
+  to it, but only the words open a backup.
+- The words are the sole secret opening backups: anyone who sees them can open every backup sealed to them. Legacy v1's
+  128 bits of entropy resist classical offline search; v2's 256 bits of entropy preserve at least a 128-bit Grover
+  margin under a hybrid post-quantum KEM (`MLKEM768-X25519`) and `HKDF-SHA384` derivation against harvest-now-decrypt-later
+  attacks on public archives.
+- Anyone holding `recovery_public_key` (including removed devices) can derive the pointer address, read the pointer, and
+  read every backup's index (MLS group ids, stretches, `written_at`, `writer`, blob sizes, and server URLs), though not
+  any bundle, small state, or archive key. A device MUST NOT publish a group id learned from an index through a
+  transport envelope ([account-small-state.md](./account-small-state.md#security-considerations)).
+- Any holder of the account signing key (including a stolen or former device) can publish pointers that drop backups,
+  list attacker-written backups (whose history restore treats like untrusted sibling history,
+  [history-delivery.md](./history-delivery.md#security-considerations)), publish an undecryptable newer pointer that
+  halts writing under that key until words are replaced, or delete the account's blobs from Blossom servers. Indexes and
+  heads are not authenticated to their claimed `writer`: a signing-key holder that also knows `recovery_public_key` can
+  list a fake index claiming stretches held by real backups so retention drops the real ones.
+- Any device of the account can take over as `backup_writer` without proving the prior writer is gone, including a
+  stolen linked device until removed.
+- A Blossom server holding backup blobs learns what upload/delete authorization reveals about the account, each blob's
+  size, upload/fetch/delete timing, and the random backup id in a head. Periodic backup uploads (typically daily) reveal
+  periodic bursts roughly proportional to archive size, though the server cannot open blobs or read an index without
+  `recovery_public_key`.
