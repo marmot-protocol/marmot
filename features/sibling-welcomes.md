@@ -181,7 +181,8 @@ bytes `00` through `3f` in ascending order, the prefixes are `20` and `4040` (he
   roster's `linked_by` device under the same tag verification as private sibling messages, and whose `link` matches the
   original confirmed `KeyPackageRef` (even if the device later announced a fresh public KeyPackage). Receivers MUST
   ignore expired pages (`expires_at`). Version 1 senders MUST use at most a 7-day report lifetime; receivers checking a
-  future deadline MUST allow at least 1 hour of clock skew above that 7-day limit.
+  future deadline MUST allow exactly 1 additional hour of clock skew above that 7-day limit and MUST ignore pages dated
+  beyond it.
 - **`closed` count:** `closed` counts the approver's non-quarantined chats outside the inventory and not already holding
   the new device that take no same-account Add (lacking `0x800d`, lacking valid sibling-Welcome relays, or already at
   `max_leaves_per_account`). A chat at `max_leaves_per_account` that already holds the new device belongs in the
@@ -218,14 +219,18 @@ made" record exists, and if the approver later undoes the link, ordinary
   ordinary branch selection resolves concurrent Adds.
 - **Welcome and history:** The Welcome MUST travel through [Sibling Welcomes](#sibling-welcomes). History follows from
   the device whose own confirmed Add added the sibling under [history-delivery.md](./history-delivery.md#history-deliveries).
-- **Opt-out:** Turning "add to all my chats" off MUST stop starting further automatic gap-fill Adds and MUST NOT remove
-  existing leaves (already-admitted Adds follow [Device settings](./device-group.md#device-settings); founding Adds
-  under [Creating a chat](#creating-a-chat) are unaffected).
+- **Opt-out and invitation-decision recheck:** Turning "add to all my chats" off MUST stop starting further automatic
+  gap-fill Adds and MUST NOT remove existing leaves (already-admitted Adds follow
+  [Device settings](./device-group.md#device-settings); founding Adds under [Creating a chat](#creating-a-chat) are
+  unaffected). When a winning invitation decision changes a chat's automatic-Add eligibility, the device MUST reconsider
+  existing opt-in Add eligibility for that chat even without an MLS epoch change
+  ([Invitation decisions](./account-small-state.md#invitation-decisions); this resumes only existing opt-in work and
+  creates no new Add obligation).
 
 This best-effort flow guarantees neither fairness nor eventual filling, defines no automatic duplicate-leaf cleanup (the
 pre-link untagged-leaf limit above still applies), and with "add to all my chats" off leaves missed invitations waiting
-for a re-invite. Local recheck triggers, per-chat isolation, pending-operation waits, and claim-cache retention belong
-in [../implementation-model.md#sibling-welcome-and-stock-policy](../implementation-model.md#sibling-welcome-and-stock-policy).
+for a re-invite. Other local recheck triggers, per-chat isolation, pending-operation waits, and claim-cache retention
+belong in [../implementation-model.md#sibling-welcome-and-stock-policy](../implementation-model.md#sibling-welcome-and-stock-policy).
 
 ## Gap-fill claims (kind 458)
 
@@ -430,11 +435,12 @@ any valid hand-off carrying `1` to `20` `MLSMessage` entries.
   halfway) or needs more than it holds, rate-limiting retries to at most once an hour independently per
   `(sibling, ciphersuite)`. Each request (initial or repeated) MUST be a fresh Marmot app event with a distinct `id`
   (using a later `created_at` than the previous request for that ciphersuite) so the sibling does not deduplicate it.
-- A device SHOULD answer each valid request (at most once per Marmot app event `id`) by issuing `want` new private
-  KeyPackages of the requested ciphersuite (`0x0001` for `v: 1`; `ciphersuite` for `v: 2`) across as many hand-offs as
-  the batch cap calls for (or as allowed at cap under [Issuing](#issuing)). Earlier packages of that ciphersuite stop
-  counting toward its stock while keeping their key material until consumed, expired, or the requester's slot is gone;
-  other ciphersuites are unaffected. There are no receipts; lost hand-offs are repaired by the next request.
+- A device SHOULD answer each valid request by issuing `want` new private KeyPackages of the requested ciphersuite
+  (`0x0001` for `v: 1`; `ciphersuite` for `v: 2`) across as many hand-offs as the batch cap calls for (or as allowed at
+  cap under [Issuing](#issuing)), and MUST NOT answer the same request (by its Marmot app event `id`) more than once.
+  Earlier packages of that ciphersuite stop counting toward its stock while keeping their key material until consumed,
+  expired, or the requester's slot is gone; other ciphersuites are unaffected. There are no receipts; lost hand-offs are
+  repaired by the next request.
 
 ### Receiving
 
@@ -450,7 +456,8 @@ MUST ignore both kinds in any other group. It MUST drop a message unless:
   `tag_signature_key` ([../app-components/device-tag-v1.md](../app-components/device-tag-v1.md), "Reading tags").
 
 A device MUST drop a `v: 2` request for an unsupported or malformed `ciphersuite` without answering. Messages from an
-untagged leaf (e.g., before post-join self-update) are dropped and not counted.
+untagged leaf (e.g., before post-join self-update) are dropped and not counted; the sender SHOULD send them again once
+its leaf is tagged.
 
 A receiver MUST drop an entire hand-off unless every KeyPackage in it:
 
@@ -676,8 +683,10 @@ off "add to all my chats" does not cancel repair of an already-admitted Add, and
 no new KeyPackage, and creates no new history obligation ([history-delivery.md](./history-delivery.md#history-deliveries)).
 
 - **Heartbeat-driven repair (`SHOULD`):** When a carrier's publication is first accepted, the sender SHOULD durably
-  record that time by its own clock (keeping the latest accepted time across restarts; a carrier with no accepted target
-  records nothing, and a Welcome with no recorded time is not repaired). The sender SHOULD resend the retained Welcome
+  record that time by its own clock (keeping the latest accepted time across restarts). A carrier whose publication
+  obligation ends with no accepted target MUST record nothing and MUST leave the Welcome's state unchanged: an initial
+  delivery remains owed, and a repair remains due. A previously published Welcome with no recorded acceptance time (such
+  as one published before the client supported repair) is not repaired. The sender SHOULD resend the retained Welcome
   once the target's last heartbeat activity ([Heartbeats](./device-group.md#heartbeats)) is at least `600` seconds after
   that recorded time. For `SiblingWelcomeV4`, the sender SHOULD check and re-upload the identical blob if any endpoint
   lost it.

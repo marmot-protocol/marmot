@@ -260,13 +260,13 @@ stock-refill ordering, and local UI notices are client policy:
   chats matching the complete inventory (including chats added by another sibling), does not report completion while an
   inventory is incomplete or unavailable, and surfaces `closed`, missing reports, opt-out, unlink, expiry, and history
   import separately from completion.
-- **Gap-fill triggers and isolation:** A device can recheck chats for missing linked siblings at app open, after a chat
-  or device-group membership change, after a roster eligibility change, when private KeyPackages arrive, when a held
-  claim expires, or when a winning invitation decision changes automatic-Add eligibility (resuming existing opt-in work
-  without creating new obligations). A blocked or unreadable chat should not stall work on other chats, and a pending or
-  settling operation in either group holds the claim or Add until settled. Because `kind 458` claims are advisory and
-  best-effort, repeated claims by a lower slot that cannot reach a chat's relays can keep another sibling deferring
-  beyond one 10-minute lifetime.
+- **Gap-fill triggers and isolation:** Beyond the required recheck on a winning invitation-decision change
+  ([features/sibling-welcomes.md#filling-a-missing-chat](./features/sibling-welcomes.md#filling-a-missing-chat)), a
+  device can recheck chats for missing linked siblings at app open, after a chat or device-group membership change,
+  after a roster eligibility change, when private KeyPackages arrive, or when a held claim expires. A blocked or
+  unreadable chat should not stall work on other chats, and a pending or settling operation in either group holds the
+  claim or Add until settled. Because `kind 458` claims are advisory and best-effort, repeated claims by a lower slot
+  that cannot reach a chat's relays can keep another sibling deferring beyond one 10-minute lifetime.
 - **Sibling Welcome resend timing and duplicates:** Heartbeats are sent roughly once an hour, so a 600-second
   heartbeat-driven resend can fire up to an hour after the target comes back (plus any clock skew when the target's
   clock runs behind the sender's). A late heartbeat, a fast target clock, or a target that joined without yet updating
