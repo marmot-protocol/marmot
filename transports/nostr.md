@@ -1095,13 +1095,13 @@ follow an explicit policy).
 Clients SHOULD use separate relay sessions for account-plane traffic and group-plane traffic so that sharing a relay
 URL does not automatically link ephemeral group traffic to the account identity.
 
-A client MUST NOT silently NIP-42 authenticate a session that carries group-plane traffic using the Marmot account key,
-and MUST NOT silently send group-plane traffic on any session over which account-key `AUTH` has been sent (whether
-accepted, pending, or rejected). If a relay requires NIP-42 `AUTH` for group-plane traffic, the client MAY authenticate
-a group-plane session with a separately scoped or unlinked credential supported by that relay, use another permitted
-relay from `marmot.transport.nostr.routing.v1`, or authenticate with the Marmot account key (or reuse a session on which
-account-key `AUTH` was sent) only under an explicit user or application policy that accepts account-to-group
-linkability.
+A client MUST NOT silently NIP-42 authenticate a session that carries or has carried group-plane traffic using the
+Marmot account key, and MUST NOT silently send group-plane traffic on any session over which account-key `AUTH` has been
+sent (whether accepted, pending, or rejected). If a relay requires NIP-42 `AUTH` for group-plane traffic, the client MAY
+authenticate a group-plane session with a separately scoped or unlinked credential supported by that relay, use another
+permitted relay from `marmot.transport.nostr.routing.v1`, or authenticate with the Marmot account key (or reuse a
+session on which account-key `AUTH` was sent) only under an explicit user or application policy that accepts
+account-to-group linkability.
 
 Refusing or failing relay authentication is a transport availability outcome. It does not waive the per-target attempt
 obligation for other permitted relays in "[Publish targets and acknowledgements](#publish-targets-and-acknowledgements)",
