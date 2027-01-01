@@ -6,15 +6,14 @@ An account signed in on several devices keeps a hidden Marmot group that holds o
 The device group carries the account's device roster as group state, so every device agrees on which devices are
 linked, which sign-ins were rejected, and in which order those decisions were made. It never appears as a chat.
 
-The non-normative direction is described in [../ideas/multi-device.md](../ideas/multi-device.md). This document covers
-the device group itself: what makes a group one, its link profile, creation, trust, linking, explicit local reset,
-hiding it from chat UI, leaf-to-device matching, device removal, sign-out, roster settings and labels, heartbeats, and
-inactive siblings. Local UX notices, prompt dismissal, retry backoff, and scheduling bookkeeping live in
-[../implementation-model.md](../implementation-model.md#device-group-lifecycle-policy). Related multi-device feature
-documents cover sibling chat admission, post-link chat inventory, gap filling, private KeyPackages, and sibling
-Welcomes ([sibling-welcomes.md](./sibling-welcomes.md)); detecting and answering new sign-ins, slot announcements,
-foreign KeyPackages, and rejections ([sign-in-detection.md](./sign-in-detection.md)); small-state messages
-([account-small-state.md](./account-small-state.md)); sibling chat history
+This document covers the device group itself: what makes a group one, its link profile, creation, trust, linking,
+explicit local reset, hiding it from chat UI, leaf-to-device matching, device removal, sign-out, roster settings and
+labels, heartbeats, and inactive siblings. Local UX notices, prompt dismissal, retry backoff, and scheduling
+bookkeeping live in [../implementation-model.md](../implementation-model.md#device-group-lifecycle-policy). Related
+multi-device feature documents cover sibling chat admission, post-link chat inventory, gap filling, private
+KeyPackages, and sibling Welcomes ([sibling-welcomes.md](./sibling-welcomes.md)); detecting and answering new sign-ins,
+slot announcements, foreign KeyPackages, and rejections ([sign-in-detection.md](./sign-in-detection.md)); small-state
+messages ([account-small-state.md](./account-small-state.md)); sibling chat history
 ([history-delivery.md](./history-delivery.md)); and sibling chat recovery
 ([sibling-recovery.md](./sibling-recovery.md)).
 

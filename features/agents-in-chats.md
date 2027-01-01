@@ -1,8 +1,7 @@
 # Agents in chats v1
 
 Status: adopted. It was written from what [MDK](https://github.com/marmot-protocol/mdk) (at `5c90c1e61`) and the
-[marmot-agents](https://github.com/marmot-protocol/marmot-agents) core send and read, and moves the agent carrier
-from [the idea document](../ideas/agents-in-chats.md) into the specification. The
+[marmot-agents](https://github.com/marmot-protocol/marmot-agents) core send and read. The
 [subagent threads](#extension-items-in-subagent-threads) section stays non-normative until the specification defines
 threads.
 

@@ -18,7 +18,7 @@ trade-offs, and open questions. They are not spec text.
 - Normative spec documents may link to an idea only as non-normative context, never to delegate a rule to it.
 - Keep open questions explicit. When a question is settled and the rule moves into an owning surface, remove it from
   the idea document in the same change.
-- Figures live in a directory named after the idea document (for example `multi-device/`). Use SVG with light and dark
+- Figures live in a directory named after the idea document (for example `<idea-name>/`). Use SVG with light and dark
   styles and no external fonts or scripts.
 
 ## Verification

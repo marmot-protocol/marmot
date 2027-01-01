@@ -12,9 +12,6 @@ The roster holds nothing about the other groups the account's devices are in. Wh
 device is carried by that leaf's own device tag ([device-tag-v1.md](./device-tag-v1.md)), so joining a group, leaving
 one, or replacing a leaf there never changes the roster.
 
-The non-normative direction this component serves is described in [../ideas/multi-device.md](../ideas/multi-device.md)
-and [../ideas/account-sync.md](../ideas/account-sync.md).
-
 ## Registry
 
 - Component id: `0x800e`

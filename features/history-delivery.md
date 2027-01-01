@@ -8,9 +8,8 @@ even though deliveries travel through the device group that every sibling reads.
 
 Local policy — such as forget/retention clocks, Blossom server selection, retry scheduling, and unread or attribution
 presentation — is non-normative and lives in
-[../implementation-model.md](../implementation-model.md#history-delivery-and-backup-policy). The non-normative
-direction is in [../ideas/account-sync.md](../ideas/account-sync.md). Related features cover small-state sync
-([account-small-state.md](./account-small-state.md)) and account backups
+[../implementation-model.md](../implementation-model.md#history-delivery-and-backup-policy). Related features cover
+small-state sync ([account-small-state.md](./account-small-state.md)) and account backups
 ([account-backups.md](./account-backups.md)), which reuse [History bundles](#history-bundles).
 
 ## Surfaces
