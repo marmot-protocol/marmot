@@ -380,21 +380,27 @@ The device that decided a user removal (or a sibling removal triggered by `leavi
 primary publication slot and every derived secondary suite slot belonging to it (`derive_suite_slot(slot, cs)` for each
 supported registered secondary ciphersuite `cs != 0x0001`, plus any other derived secondary slot of `slot` it observed
 published for the account) via transport slot deletion (on Nostr,
-[../transports/nostr.md](../transports/nostr.md), "Slot deletion"). This is the sole case where a device deletes slots
-it did not create ([../foundation/key-packages.md](../foundation/key-packages.md), "Devices and publication slots"):
+[../transports/nostr.md](../transports/nostr.md), "Slot deletion"). For a device in a device group, this is the sole
+case where it deletes slots it did not create
+([../foundation/key-packages.md](../foundation/key-packages.md#devices-and-publication-slots); outside a device group,
+[../foundation/key-packages.md#stopping-publication](../foundation/key-packages.md#stopping-publication) also permits
+retiring user-selected lost slots):
 
 - It MUST send the deletions only once its device-group state is settled and no longer lists the slot as a device
   (whether `removed` is still present, dropped, or removed by failed-link undo after the user decided).
-- It MUST stamp each deletion as far ahead of its clock as it would date an own publication
-  ([../foundation/key-packages.md](../foundation/key-packages.md), "A publication the device did not make").
+- It MUST stamp each deletion 300 seconds ahead of its clock, read in whole seconds — the most a device dates a
+  publication of its own ([../foundation/key-packages.md](../foundation/key-packages.md#refreshing-a-slot)) — so each
+  deletion covers publications stamped from a removed device's slightly fast clock.
 - It SHOULD retry until the transport accepts each deletion.
 - If branch selection later drops the removal, it MUST re-commit the removal and, once settled and unlisted again,
   re-delete the primary and derived secondary slots.
 - No other device MAY delete those slots, and inactivity removals ([Inactive devices](#inactive-devices)) MUST NOT
   delete slots.
 
-Slot deletion is best-effort cleanup, not revocation: relays or inviters holding an earlier KeyPackage can still use it
-until its `Lifetime` ends.
+Slot deletion covers only publications dated at or before the deletion's timestamp; it does not cover a publication dated
+after that time (such as one the removed device publishes later, or one it made earlier with a clock running more than
+300 seconds ahead of the deciding device's). It is best-effort cleanup, not revocation: relays or inviters holding an
+earlier KeyPackage can still use it until its `Lifetime` ends.
 
 ### Devices the roster no longer lists
 

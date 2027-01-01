@@ -13,6 +13,25 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2027-01-01: KeyPackage publications at most 300 seconds ahead of the device's clock
+
+Pull request: [marmot#541](https://github.com/marmot-protocol/marmot/pull/541) (fixes
+[marmot#473](https://github.com/marmot-protocol/marmot/issues/473)). Changes
+[foundation/key-packages.md](./foundation/key-packages.md#refreshing-a-slot) and
+[features/device-group.md](./features/device-group.md#the-removed-devices-slot).
+
+Do:
+
+- A device MUST NOT date a KeyPackage publication of its own more than 300 seconds ahead of its clock, read in whole
+  seconds. Before, the text spoke of how far ahead a device would date its own publication but gave no number.
+- A device can outrank a publication in its own slot that it did not make only when that publication is dated less
+  than 300 seconds ahead of the device's clock (read in whole seconds). One dated 300 seconds or more ahead cannot be
+  outranked; the device may still ask the transport to delete it by its identifier.
+- The device that decided a sibling's removal stamps the deletion of each of that sibling's slots 300 seconds ahead
+  of its clock (read in whole seconds). Before, how much those deletions covered depended on the client. A publication
+  dated after them, such as one the removed device made with a clock running more than 300 seconds ahead, is still not
+  covered.
+
 ## 2027-01-01: Enforce device-group single-Add shape, roster field authorship, `not_me` immutability, and pairing answer safeguards
 
 Fixes [marmot#519](https://github.com/marmot-protocol/marmot/issues/519) (folding in
