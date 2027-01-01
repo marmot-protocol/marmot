@@ -79,8 +79,7 @@ device group has both from its Welcome, but tags first in the UpdatePath of its 
 LeafNode, in a KeyPackage or in another group, until a Commit of its own in the device group is on its selected branch
 of that group: if its link then fails, the devices that applied its Add clean up after its slot, and a chat leaf it had
 tagged would be removed with it ([../features/device-group.md](../features/device-group.md), "A link that is not taken
-up"). A device moving to another device group keeps tagging under its original group until the move is made, as below.
-From then on:
+up"). From then on:
 
 - it MUST put a tag in the LeafNode of every KeyPackage it creates, whether it publishes the KeyPackage or hands it to a
   sibling, except one it creates to confirm a link, which carries none
@@ -95,14 +94,6 @@ From then on:
 The Commit that adds a device to the device group sets its entry's `tag_signature_key` to the signature key of the leaf
 it adds ([device-roster-v1.md](./device-roster-v1.md), "Key binding"). The device's first Commit there replaces that
 leaf with one tagged under that key. From that Commit on, its leaf in the device group reads as its own.
-
-During a [move between device groups](../features/device-group.md#moving-between-device-groups), the first own
-Commit in the confirmed destination uses that destination's roster, whose entry for it the destination's Add set, to
-tag its UpdatePath, although the original group remains trusted until Made. This permits no other use of the destination
-roster before that point. After Made, the sole old moved-status Commit preserves the original leaf's signature key
-and preserves or produces a valid old-roster tag instead of retagging it from the destination. These sender exceptions do not change tag validation
-or let old roster material authenticate a leaf under the destination roster. Ordinary KeyPackages and other new leaf
-updates use the currently trusted roster.
 
 A device whose own leaf in a group carries no tag that reads as its own SHOULD replace that leaf with a tagged one. This
 happens when it joined through a KeyPackage created before it could tag, or when the leaf predates the link. If it can

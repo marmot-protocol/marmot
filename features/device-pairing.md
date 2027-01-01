@@ -59,8 +59,8 @@ Holding the account key never authenticates a device. Only the code compared on 
 ## Roles
 
 The **new device** is the device whose user asks to link it to the account's other devices. It has published a
-KeyPackage into its own publication slot and either has no trusted device group or is
-[moving](./device-group.md#moving-between-device-groups). It starts the
+KeyPackage into its own publication slot and has no trusted device group (including after an
+[explicit local reset](./device-group.md#explicit-local-reset)). It starts the
 session, commits to its key first and reveals it last. In Matrix's terms, it is the accepting device.
 
 An **existing device** is any other device of the account, whether or not it has a device group yet. Every existing
