@@ -1087,20 +1087,27 @@ This binding distinguishes two transport planes:
 - **Group-plane traffic:** kind `445` group-message publications and reads (including event-id confirmation queries),
   and `#h` subscriptions and backfill.
 
+Outbound ephemeral kind `1059` gift wraps addressed to other accounts (such as Welcomes and push-notification triggers)
+belong to neither plane; clients SHOULD avoid sending them on an account-authenticated session or sharing a group-plane
+session with them.
+
 Clients SHOULD use separate relay sessions for account-plane traffic and group-plane traffic so that sharing a relay
 URL does not automatically link ephemeral group traffic to the account identity.
 
-A client MUST NOT silently NIP-42 authenticate a group-plane session (`kind 445` publication or read, or `#h`
-subscription/backfill) using the Marmot account key. If a relay requires NIP-42 `AUTH` for group-plane traffic, the
-client MAY authenticate with a separately scoped or unlinked credential supported by that relay, use another permitted
-relay from `marmot.transport.nostr.routing.v1`, or authenticate with the Marmot account key only under an explicit user
-or application policy that accepts account-to-group linkability.
+A client MUST NOT silently NIP-42 authenticate a session that carries group-plane traffic using the Marmot account key,
+and MUST NOT silently send group-plane traffic on a session already authenticated with that key. If a relay requires
+NIP-42 `AUTH` for group-plane traffic, the client MAY authenticate a group-plane session with a separately scoped or
+unlinked credential supported by that relay, use another permitted relay from `marmot.transport.nostr.routing.v1`, or
+authenticate with (or reuse a session authenticated with) the Marmot account key only under an explicit user or
+application policy that accepts account-to-group linkability.
 
-Refusing or failing relay authentication is a transport availability outcome. It MUST NOT mutate authenticated MLS
-group state, rewrite signed routing state (`marmot.transport.nostr.routing.v1`), or alter message validity or branch
-selection.
+Refusing or failing relay authentication is a transport availability outcome. It does not waive the per-target attempt
+obligation for other permitted relays in "[Publish targets and acknowledgements](#publish-targets-and-acknowledgements)",
+and it MUST NOT mutate authenticated MLS group state, rewrite signed routing state (`marmot.transport.nostr.routing.v1`),
+or alter message validity or branch selection.
 
-Metadata boundary: separating relay sessions prevents direct account-key disclosure to a relay via connection identity
-or session reuse, but it does not provide anonymity or prevent correlation by IP address, timing, shared relay
-operators, or global network observers (see
+Metadata boundary: separating sessions and withholding account-key authentication on group-plane sessions prevents
+direct account-key disclosure to a relay via connection identity or session reuse (except where explicit policy permits
+account-key authentication), but it does not provide anonymity or prevent correlation by IP address, timing, shared
+group-plane sessions or reused credentials across groups, shared relay operators, or global network observers (see
 [protocol threat model](../security-considerations.md#t1-network-observation-discovery-and-traffic-correlation)).
