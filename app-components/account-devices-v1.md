@@ -127,8 +127,12 @@ whose resulting state breaks it is invalid and creates no candidate edge
 ([../protocol-core/convergence.md](../protocol-core/convergence.md), "Candidate branches").
 
 A client that wants to add a device to an account that already has `max_leaves_per_account` leaves removes one of that
-account's leaves in the same Commit or an earlier one. Leaves on competing branches are never counted together: each
-candidate branch is checked on its own states, and convergence selects one branch.
+account's leaves in the same Commit or an earlier one. When an active admin adds a newly discovered KeyPackage of
+another existing member account that is already at `max_leaves_per_account`, an add-only Commit is invalid, so the
+client either combines the Add with a confirmed Remove of an existing leaf of that account or reports the limit without
+adding ([../protocol-core/joining.md#adding-a-new-device-of-an-existing-member](../protocol-core/joining.md#adding-a-new-device-of-an-existing-member)).
+Leaves on competing branches are never counted together: each candidate branch is checked on its own states, and
+convergence selects one branch.
 
 The value is fixed for this component id, and a different cap needs a new component id. Every member enforces it, so
 clients that enforced different values would disagree on which Commits are valid and fork; the value is never changed by
@@ -161,7 +165,9 @@ validation rules above are the only receiver checks this component adds.
   account that its user approved. A valid credential and account identity proof naming the account do not authenticate
   a device, and neither does publication under the account's key: anyone who holds the account's signing key can
   produce both. This document does not define how a client authenticates a device's KeyPackage. A client that has no
-  such authentication does not commit same-account Adds.
+  such authentication does not commit same-account Adds. (An active admin adding a newly discovered KeyPackage of
+  another existing member account is not a same-account Add and follows
+  [../protocol-core/joining.md#adding-a-new-device-of-an-existing-member](../protocol-core/joining.md#adding-a-new-device-of-an-existing-member).)
 - A committer MUST NOT drop or leave out a group requirement so that a device's KeyPackage qualifies for a
   same-account Add. A device that does not support what the group requires is not added until it does.
 - The founding Add Commit of a new group is exempt from the first rule above. Its creator MAY add KeyPackages of its own
@@ -169,8 +175,10 @@ validation rules above are the only receiver checks this component adds.
   inviter adds another account's. A KeyPackage published by someone holding the account's key can then join the new
   group, which is the risk every inviter of a new group already accepts; the rule above protects groups that already
   have members and history.
-- A client SHOULD commit a same-account Remove only to carry out its user's decision to remove that device, a request
-  from the device being removed, such as signing out
+- A client SHOULD commit a same-account Remove only to carry out its user's decision to remove that device (including
+  an explicit user-confirmed removal of unattributable other leaves of the account under
+  [../protocol-core/member-departure.md#confirmed-leaf-scoped-removal](../protocol-core/member-departure.md#confirmed-leaf-scoped-removal),
+  which MUST NOT happen by default), a request from the device being removed, such as signing out
   ([../protocol-core/member-departure.md](../protocol-core/member-departure.md), "Removal by another device of the same
   account"), an authorized sibling chat recovery grant ([../features/sibling-recovery.md](../features/sibling-recovery.md)),
   or the cleanup after a device whose slot is gone for it

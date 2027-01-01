@@ -45,6 +45,31 @@ means removing all of its leaves:
 - A device whose own leaf is removed realizes its removal even when another device of the same account stays in the
   group ("Realizing removal" below).
 
+### Confirmed leaf-scoped removal
+
+A sender that removes a specific lost or replaced leaf of a multi-device account — whether an active admin removing
+another account's leaf (alone or combined with an Add under
+[joining.md#adding-a-new-device-of-an-existing-member](./joining.md#adding-a-new-device-of-an-existing-member)) or a
+member device removing another leaf of its own account — follows these sender-safety rules. Receivers still apply only
+ordinary authorization and MLS rules; no new receiver check is added.
+
+- **Exact leaf binding:** The user's explicit confirmation MUST identify the target leaf by its account identity, its
+  leaf signature public key, and its leaf index in the epoch the user observed. Before staging or publishing the
+  Remove Commit, the client MUST verify that the current canonical state still holds that exact leaf (same account
+  identity and leaf signature public key) at that leaf index; if that index is now blank or holds a different leaf,
+  the client MUST reject the stale target rather than removing a different leaf.
+- **Preserving account and admin standing:** Removing a confirmed leaf while another leaf of that account remains in
+  the resulting epoch (including a replacement leaf added in the same Commit) keeps the account a member and keeps its
+  `admins` entry unchanged if it is an active admin
+  ([../app-components/admin-policy-v1.md#active-admins](../app-components/admin-policy-v1.md#active-admins)).
+- **Unattributable leaves:** A leaf that cannot be positively attributed to a lost device MUST NOT be treated as lost
+  or removed by default. Where an optional feature automates cleanup using positive device attribution, unattributable
+  leaves stay in place. By contrast, a restored device that is already a member of a group and cannot attribute its
+  own account's other current leaves MAY, when authorized to remove them (as an active admin or under
+  `marmot.group.account-devices.v1`), offer an explicit user-confirmed removal of its account's other leaves in that
+  group only after telling the user that this removes every other installation of the account from that group, with
+  each target bound to its observed `(account identity, leaf signature public key, leaf index)` above.
+
 ## Behavior
 
 A current member MAY create a SelfRemove proposal for itself.

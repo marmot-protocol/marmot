@@ -13,6 +13,36 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2027-01-01: Tier-3 admin device re-add, confirmed leaf removal, and restored-device slot retirement
+
+Fixes [marmot#531](https://github.com/marmot-protocol/marmot/issues/531) and
+[marmot#532](https://github.com/marmot-protocol/marmot/issues/532). Changes
+[Welcomes](./protocol-core/joining.md#adding-a-new-device-of-an-existing-member),
+[Member departure](./protocol-core/member-departure.md#confirmed-leaf-scoped-removal),
+[Account devices](./app-components/account-devices-v1.md#sender-rules),
+[KeyPackages](./foundation/key-packages.md#stopping-publication),
+[Nostr transport](./transports/nostr.md#slot-deletion),
+[threat model T4/SC-013/SC-027](./security-considerations.md#t4-device-account-key-and-reusable-keypackage-compromise),
+and [implementation model](./implementation-model.md#tier-3-single-device-recovery-policy).
+
+Do:
+
+- Require explicit user confirmation bound to each exact candidate KeyPackage (`KeyPackageRef` and active transport
+  publication identifier — on Nostr, the verified `kind 30443` event `id`) before an active admin adds a newly
+  discovered KeyPackage of another existing member account to an existing group (`MUST NOT` add automatically or add an
+  unapproved candidate/subset), and encourage out-of-band confirmation (`SHOULD`). Combine with Removes of that
+  account's existing leaves only when each removal target is explicitly confirmed, and respect `max_leaves_per_account`
+  when `0x800d` is required (`MUST NOT` attempt an add-only Commit at the cap).
+- For confirmed leaf-scoped removal (by an active admin or by a restored device removing unattributable other leaves of
+  its own account after explicit user confirmation that every other installation in the group will be removed), bind
+  each target to its observed `(account identity, leaf signature public key, leaf index)` and reject stale targets if
+  that index is now blank or holds a different leaf (`MUST`); never treat an unattributable leaf as lost by default.
+- Permit a restored device outside a device group (`MAY`) to emit existing `kind 5` `a`-tag slot deletion requests for
+  other slots of its account explicitly selected as lost (never its own slots, `MUST NOT` delete automatically, and
+  `MUST NOT` use this exception when in a device group), setting each request's `created_at` to — and never later than
+  — the observed publication's `created_at` in that slot so later unseen publications remain selectable. Zero wire
+  formats, event kinds, or receiver checks change.
+
 ## 2027-01-01: Identity-separated relay sessions for Nostr group transport
 
 Pull request: [marmot#591](https://github.com/marmot-protocol/marmot/pull/591) (fixes

@@ -764,7 +764,10 @@ value are all equal, comparing the `d` value as exact bytes. For one `(author, k
 newest valid event by `created_at`, with lower event id as the deterministic tie-breaker when timestamps are equal.
 Across different `d` slots, each valid event is a separate candidate KeyPackage. Candidate ranking then follows
 [../foundation/key-packages.md](../foundation/key-packages.md). A candidate's publication time, which that document
-uses for freshness and ranking, is the `created_at` of its current event.
+uses for freshness and ranking, is the `created_at` of its current event, and its transport publication identifier (used
+for legacy `kind 444` `e` tags and for binding user confirmation when adding a peer's new KeyPackage under
+[../protocol-core/joining.md#adding-a-new-device-of-an-existing-member](../protocol-core/joining.md#adding-a-new-device-of-an-existing-member))
+is its verified `kind 30443` event `id`.
 
 An `(author, kind, d)` slot is the KeyPackage publication slot defined in
 [../foundation/key-packages.md](../foundation/key-packages.md) ("Devices and publication slots"). A device creates its
@@ -796,14 +799,27 @@ candidate that selection would otherwise add.
 ### Slot deletion
 
 A device deletes its own slots ([../foundation/key-packages.md](../foundation/key-packages.md), "Stopping publication"),
-or, as the device that decided a sibling's removal, that sibling's slots
-([../features/device-group.md](../features/device-group.md), "The removed device's slot"), with
+as the device that decided a sibling's removal deletes that sibling's slots
+([../features/device-group.md](../features/device-group.md), "The removed device's slot"), or, when not in a device
+group, retires other slots of its account that its user explicitly selected as lost
+([../foundation/key-packages.md#stopping-publication](../foundation/key-packages.md#stopping-publication)), with
 [NIP-09](https://github.com/nostr-protocol/nips/blob/master/09.md) deletion requests: one kind `5` event per deleted
 slot (`d_primary` and every derived secondary slot `d_secondary` for that device), authored by the account, each
 carrying exactly one `a` tag and exactly one `k` tag, each with exactly one value. The `a` value is the slot's
 address, `30443:<author>:<d>`, where `<author>` is the lowercase hex account identity and `<d>` is that slot's `d` value.
 The `a` tag carries no relay hint. The `k` value is `30443`. A device deleting multiple slots sends one request per
 slot. Each request is published to the same write-capable relay set as the account's KeyPackages.
+
+When a device not in a device group retires user-selected lost slots under
+[../foundation/key-packages.md#stopping-publication](../foundation/key-packages.md#stopping-publication), it emits one
+request in that exact `a`-tag form per selected slot (including a separate request for each observed paired derived
+secondary slot of a selected primary slot, and never for its own slots), setting each request's `created_at` to the
+`created_at` of the publication the user observed in that slot (it MUST NOT date the request later than that observed
+`created_at`). That bound ensures
+the request covers the observed publication without covering any strictly later publication in that slot that the user
+did not see (even one that reached another relay first). Receiver and wire rules are unchanged: an inviter still
+applies the `a`-tag coverage rules below, a publication in that slot with a strictly later `created_at` remains
+selectable, and an inviter that never saw the deletion request still selects the KeyPackage until its `Lifetime` ends.
 
 That shape binds senders. A receiver accepts deletion requests the way NIP-09 does, because relays delete events on the
 same terms whatever shape the request has. A deletion request applies directly to a slot `d` when it is a valid signed
@@ -823,8 +839,8 @@ Deletion is cleanup, not revocation. A relay can ignore the request and keep ser
 not seen the request can still select the KeyPackage until its `Lifetime` ends.
 
 A deletion request, like a KeyPackage event, is authenticated only to the account. Nothing in it shows which device sent
-it, so a receiver cannot check the rule that a device deletes only its own slot or the slot of a sibling whose removal
-it decided; that rule binds senders. A device-bound proof on deletion requests would not close the gap: anyone who can
+it, so a receiver cannot check the rule that a device deletes only its own slot, the slot of a sibling whose removal
+it decided, or a user-selected lost slot outside a device group; that rule binds senders. A device-bound proof on deletion requests would not close the gap: anyone who can
 sign as the account can already publish a newer event into any of its slots, which replaces that slot's KeyPackage just
 as completely. Telling a device's own publications apart from other publications under the same account is left to
 features that track the account's devices.

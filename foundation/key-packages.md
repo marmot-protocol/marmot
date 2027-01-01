@@ -129,8 +129,8 @@ Each device follows these slot ownership rules:
 - a device MUST NOT publish a KeyPackage of ciphersuite `cs` into a secondary slot derived for another ciphersuite, MUST
   NOT publish `0x0001` into a derived secondary slot, and MUST NOT generate a second unrelated random slot for its
   account;
-- a device MUST NOT publish into, replace, or delete any primary or secondary slot it did not create, unless a feature
-  document explicitly allows it.
+- a device MUST NOT publish into, replace, or delete any primary or secondary slot it did not create, unless this
+  document ("Stopping publication" below) or a feature document explicitly allows it.
 
 Because `derive_suite_slot` takes only the random `d_primary` and the public `uint16` ciphersuite id, a secondary slot
 reveals no account, leaf, hardware, or label material beyond linking that device's slots to one logical device (which is
@@ -223,6 +223,18 @@ device group unlinked publishes nothing more and does not delete them: the devic
 device decides to sign out, before it deletes its slots. It ends when the sign-out finishes, after which the device is
 signed out, or when the device abandons it, after which it is neither signing out nor signed out.
 
+A device that is not in a device group MAY delete other primary or secondary slots of its own account that its user
+has explicitly selected as lost, using the active transport binding's slot-deletion mechanism (and never its own
+primary or derived secondary slots). It MUST NOT delete another slot automatically or without explicit per-slot user
+selection, and MUST date each slot's deletion request at — and MUST NOT date it later than — the publication timestamp
+the user observed in that slot, so the request cannot cover a strictly later unseen publication in that slot. A device
+that is in a device group MUST NOT use this exception and uses device-group removal instead
+([../features/device-group.md](../features/device-group.md), "The removed device's slot"). Because anyone holding the
+account signing key can already emit such deletion requests, this exception adds no new protocol capability; a
+still-running lost device can publish again into its slot until the user moves off the account key, and slot deletion
+does not remove that device's leaves from existing groups
+([../protocol-core/member-departure.md#confirmed-leaf-scoped-removal](../protocol-core/member-departure.md#confirmed-leaf-scoped-removal)).
+
 Deletion asks the transport to stop serving the KeyPackages. It does not revoke them: a copy that a transport keeps
 serving remains a valid candidate until its `Lifetime.not_after`. A device that has signed out no longer accepts Welcomes,
 so it MAY delete the private key material of its KeyPackages at once under the early-deletion rule below.
@@ -312,7 +324,10 @@ still equivalent are ordered by the deterministic content-derived tie-breaker de
 transport binding owns any transport-specific replacement, address, and tie-breaking rules.
 
 An inviter that selects only one KeyPackage for an account still produces a valid group. The account's other devices
-are then not members of that group until they are added separately.
+are then not members of that group until they are added separately (by another account's active admin under
+[../protocol-core/joining.md#adding-a-new-device-of-an-existing-member](../protocol-core/joining.md#adding-a-new-device-of-an-existing-member),
+or by a sibling device under
+[../app-components/account-devices-v1.md#sender-rules](../app-components/account-devices-v1.md#sender-rules)).
 
 Candidate freshness is only a KeyPackage selection input. It MUST NOT create group state and MUST NOT override decoded
 KeyPackage validity, account identity proof validity, capability compatibility, or transport author binding.

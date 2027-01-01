@@ -326,6 +326,34 @@ policy:
   begins, run the 24-hour periodic broadcast timer and 1-hour `kind 476` reply rate-limit/coalescing window on the local
   clock, and schedule retries for failed or withdrawn updates.
 
+## Tier-3 single-device recovery policy
+
+When a user loses their only device and restores their account key on a new device without a surviving device group,
+[protocol-core/joining.md#adding-a-new-device-of-an-existing-member](./protocol-core/joining.md#adding-a-new-device-of-an-existing-member),
+[protocol-core/member-departure.md#confirmed-leaf-scoped-removal](./protocol-core/member-departure.md#confirmed-leaf-scoped-removal),
+[foundation/key-packages.md#stopping-publication](./foundation/key-packages.md#stopping-publication), and
+[transports/nostr.md#slot-deletion](./transports/nostr.md#slot-deletion) define the normative sender-safety and
+timestamp contracts. The surrounding prompting scope, picker UX, and confirmation copy are local client policy:
+
+- **DM-first prompting and candidate presentation:** Clients should start by surfacing peer-device replacement prompts
+  in two-member direct chats (where both accounts are admins and a contact's single-device loss stalls the chat) while
+  deferring automatic prompts in larger groups until user demand warrants them; the underlying Commit rules remain the
+  same for every group. When presenting a newly discovered candidate KeyPackage, explain that publication under the
+  contact's account key does not prove which physical device generated it, encourage out-of-band confirmation with the
+  contact, and bind the confirmation action to the exact candidate(s) displayed.
+- **Leaf-picker and leaf-limit UX:** When offering to remove a replaced leaf alongside or after an Add, show whatever
+  safe local context helps the user distinguish leaves (such as observed epoch/leaf metadata) without claiming
+  cryptographic device attribution for opaque device tags. If the target account is already at `max_leaves_per_account`
+  in a group requiring `0x800d`, guide the user to confirm a combined Add+Remove (or remove an old leaf first) or
+  report the limit cleanly. For a newly re-added device offering "remove my other devices from this chat", explain
+  plainly that this removes every other installation of the account from that chat before executing.
+- **Restored-device slot-picker choreography:** When a restored device outside a device group lets its user retire lost
+  KeyPackage slots, list the account's other current slots (grouping paired derived secondary slots with their primary
+  slot where visible) with each slot's publication timestamp and clear copy explaining that the client cannot verify
+  which physical device created each slot. Never preselect any slot, never include the device's own slot(s) in the
+  picker, keep selection strictly per-slot (choosing one slot does not select others), and warn the user explicitly
+  when relay discovery was incomplete.
+
 ## Diagnostics
 
 Logs, errors, metrics, and traces should avoid account ids, group ids, message ids, relay URLs, pubkeys, payloads,
