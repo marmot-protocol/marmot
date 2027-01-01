@@ -22,7 +22,7 @@ At minimum, a client needs retained state for:
 - the current canonical tip;
 - each canonical epoch `e` at or after the client's creation, join, or verified-repair epoch that is inside the rollback
   horizon (`high_water_tip_epoch - e <= max_rewind_commits`, where `high_water_tip_epoch` is the monotone high-water
-  canonical tip epoch defined in [convergence.md](./convergence.md#eligibility));
+  tip epoch defined in [convergence.md](./convergence.md#eligibility));
 - any staged local commit waiting for publish confirmation;
 - any candidate parent state whose epoch is inside the rollback horizon
   (`high_water_tip_epoch - epoch <= max_rewind_commits`) — including non-canonical states of losing branches together
@@ -70,16 +70,18 @@ Late commits are judged by their authenticated MLS source epoch `commit_source_e
 2. **At or after the retained anchor, but outside the rollback horizon
    (`commit_source_epoch >= retained_anchor` and `high_water_tip_epoch - commit_source_epoch > max_rewind_commits`)** —
    for example, when the client has not yet pruned: the commit MUST receive a `stale` disposition (`stale_epoch`), MUST
-   NOT be replayed into an eligible branch, and MUST NOT trigger `MissingRetainedAnchor` or `Unrecoverable`.
+   NOT be replayed for any purpose, even while its parent state is still retained, and MUST NOT trigger
+   `MissingRetainedAnchor` or `Unrecoverable`.
 3. **At or after the retained anchor and inside or ahead of the rollback horizon
    (`commit_source_epoch >= retained_anchor` and `high_water_tip_epoch - commit_source_epoch <= max_rewind_commits`),
    with required retained states intact**:
    - if a retained state passes parent-dependent MLS authentication, the commit MAY be replayed as a candidate edge
-     during convergence;
+     during convergence, unless that state's branch has a `fork_epoch` outside the rollback horizon, in which case the
+     commit is `stale` (`stale_epoch`);
    - if no retained state passes parent-dependent MLS authentication — because the parent commit for that branch has not
-     yet arrived, or `commit_source_epoch` is ahead of the canonical tip — the commit remains `deferred` under
-     [convergence.md](./convergence.md#candidate-branches) and
-     [inbound-processing.md](./inbound-processing.md#deferred-input) until its parent arrives or
+     yet arrived or is itself `stale`, or `commit_source_epoch` is ahead of the canonical tip — the commit remains
+     `deferred` under [convergence.md](./convergence.md#candidate-branches) and
+     [inbound-processing.md](./inbound-processing.md#deferred-input) until its parent state becomes available or
      `high_water_tip_epoch - commit_source_epoch > max_rewind_commits` expires it as `stale`.
 4. **At or after the retained anchor and inside the rollback horizon, when required retained state is unavailable from
    storage**:
@@ -88,6 +90,9 @@ Late commits are judged by their authenticated MLS source epoch `commit_source_e
    - if the required retained state is permanently missing or corrupt and no verified repair path is available,
      convergence MUST report `MissingRetainedAnchor` (`deferred` / `missing_history`), leave canonical group state
      unchanged, and move the local group to `Unrecoverable`.
+
+A commit that was not replayed before its source epoch or `fork_epoch` left the rollback horizon creates no candidate
+state. Its descendants stay `deferred` under case 3 until their own source epochs expire, on eager and lazy pruners alike.
 
 State released by conformant pruning always has an epoch outside the monotone rollback horizon
 (`high_water_tip_epoch - epoch > max_rewind_commits`) and cannot re-enter it after a witness-boosted tip fall. A commit
@@ -131,7 +136,7 @@ group's rollback horizon (`high_water_tip_epoch - epoch > max_rewind_commits`).
 
 Non-canonical candidate states whose own epoch is still inside `high_water_tip_epoch - epoch <= max_rewind_commits`
 remain retained (with their branch's `fork_epoch`, without retaining cryptographic material from pruned ancestors) until
-their own epoch leaves the rollback horizon, so late children extending a permanently ineligible branch receive the same
+their own epoch leaves the rollback horizon, so a late child of such a state receives the same
 `stale` (`stale_epoch`) disposition on both eager and lazy pruners. Because the rollback horizon is measured from the
 monotone `high_water_tip_epoch`, conformant pruning never releases a state inside the rollback horizon and whether or
 when a client runs conformant pruning does not change branch selection or convergence dispositions.

@@ -29,9 +29,10 @@ Do:
   and to `max(high_water_tip_epoch, new_canonical_tip_epoch)` when a confirmed local Commit is applied, and retained or
   reconstructed across restarts; never decrease it on a witness-boosted tip fall or advance it during candidate replay,
   unapplied staging, or from invalid/outside-horizon input.
-- On upgrade from an implementation that did not persist `high_water_tip_epoch`, initialize it to the maximum
-  `tip_epoch` across the current canonical branch and all currently retained valid eligible candidate branches (without
-  opening a convergence pass).
+- On upgrade from an implementation that did not persist `high_water_tip_epoch`, initialize it to the highest
+  `tip_epoch` among the current canonical branch and the losing branches already resolved by an earlier settled pass
+  that remain eligible from the current canonical tip, excluding unresolved retained input (such as a queued backlog or
+  interrupted pass) and any branch whose prior resolution cannot be established, without opening a convergence pass.
 - Snapshot `pass_base_epoch` from `high_water_tip_epoch` and measure the rollback horizon, losing-branch eligibility,
   deferred Commit expiry, minimum retained history, conformant pruning, delivery app-payload retention, and `ReInit`
   Welcome deferral horizon from `high_water_tip_epoch` instead of the current canonical tip.
@@ -39,13 +40,15 @@ Do:
   (`high_water_tip_epoch - epoch > max_rewind_commits`), keeping in-horizon non-canonical candidate states (with their
   branch's `fork_epoch`, without pruned ancestor secrets) until their own epoch ages out so eager and lazy pruners
   assign identical branch selections and convergence dispositions.
+- Never replay a Commit whose source epoch is outside the rollback horizon for any purpose (even while its parent state
+  is still retained), so unmaterialized descendants stay `deferred` until their own source epochs expire on eager and
+  lazy pruners alike; recompute `fork_epoch` for retained branches whenever canonical state switches branches.
 - Classify late Commits unambiguously by `(commit_source_epoch, retained_anchor, high_water_tip_epoch)`: advance
   `retained_anchor` only through conformant pruning (never storage loss), report `stale` (`BeyondAnchor` /
   `stale_epoch`) for commits older than `retained_anchor` (including conformantly pruned epochs) and `stale`
-  (`stale_epoch`) for epochs outside `high_water_tip_epoch - max_rewind_commits`, defer only intact in-horizon/future
-  epochs at or after `retained_anchor` whose parent has not arrived, and reserve `MissingRetainedAnchor` /
-  `Unrecoverable` strictly for permanent storage loss or corruption of required retained state inside the rollback
-  horizon.
+  (`stale_epoch`) for epochs outside `high_water_tip_epoch - max_rewind_commits`, defer in-horizon/future epochs at or
+  after `retained_anchor` whose parent state is unavailable, and reserve `MissingRetainedAnchor` / `Unrecoverable`
+  strictly for permanent storage loss or corruption of required retained state inside the rollback horizon.
 
 ## 2027-01-01: Tier-3 admin device re-add, confirmed leaf removal, and restored-device slot retirement
 
