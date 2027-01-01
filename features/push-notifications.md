@@ -126,7 +126,7 @@ or if the recovered `TokenPlaintext` fails the 1,024-byte `platform` or `token_l
 
 #### Token encryption v2 derivation test vector
 
-Using the `1,216`-byte `MLKEM768-X25519` public key from [account-sync.md](./account-sync.md#recovery-key-v2-current-profile)
+Using the `1,216`-byte `MLKEM768-X25519` public key from [account-backups.md](./account-backups.md#recovery-key-v2-current-profile)
 (`pk_sha256 = ee20511931146eba686eda55417051ab6b4fc46ba9cdb64e76d85059065fcb67`) as `server_kem_pk`, `kem_id = 0x647a`,
 and `server_pubkey = 2f8bde4d1a07209355b4a7250a5c5128e88b84bddc619ab7cba8d569b240efe4`:
 

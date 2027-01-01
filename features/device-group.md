@@ -12,9 +12,9 @@ it and which chats the device that linked it adds it to, how clients keep it out
 notice a new sign-in, how each device announces the KeyPackages it publishes, what a device does when its own slot holds
 a KeyPackage it did not make, how devices hand each other private KeyPackages, how the Welcome for an add that uses one
 reaches its sibling, how the user removes a device and what the removed device does, how a device signs out or moves
-between device groups, and how each device shows its siblings to its user. [account-sync.md](./account-sync.md)
-specifies the small-state messages devices exchange in the group, and the history deliveries a device sends a sibling
-it adds to a chat. This document
+between device groups, and how each device shows its siblings to its user. [account-small-state.md](./account-small-state.md)
+specifies the small-state messages devices exchange in the group, and [history-delivery.md](./history-delivery.md)
+specifies the history deliveries a device sends a sibling it adds to a chat. This document
 also defines [gap filling](#filling-a-missing-chat) and its advisory [claims](#gap-fill-claims-kind-458). The original adder also
 [repairs a published sibling Welcome](#resending-a-published-sibling-welcome) that was lost.
 
@@ -399,7 +399,7 @@ these requirements decide whether the device can carry out that Add.
   pending or failed outcome is not a verdict on an entry whose `linked_by` names another device: that device's later
   link stands under its own approver. This is the same ownership condition that controls undoing a failed link.
 - Before starting a new automatic Add from an existing admission, apply the current-generation decline hold in
-  [Invitation decisions](./account-sync.md#invitation-decisions). It does not recall admitted or signed traffic,
+  [Invitation decisions](./account-small-state.md#invitation-decisions). It does not recall admitted or signed traffic,
   alter receiver validity, or block a separate new founding admission.
 - The target has not left the chat itself. A device that applies a Commit removing a leaf that reads as the target's
   slot through that leaf's own SelfRemove ([../protocol-core/member-departure.md](../protocol-core/member-departure.md))
@@ -407,7 +407,7 @@ these requirements decide whether the device can carry out that Add.
   there until a leaf that reads as the target's slot is in the chat again. The record lasts only for this device's
   current membership of the chat: a device that rejoins the chat through a new Welcome, as after a new invitation of the
   account, starts without it. That SelfRemove is how a user leaving the chat on that device looks to its siblings
-  ([Invitation decisions](./account-sync.md#invitation-decisions), "Leaving"). A device that never applied that Commit,
+  ([Invitation decisions](./account-small-state.md#invitation-decisions), "Leaving"). A device that never applied that Commit,
   such as one that joined the chat later, does not know the target left. If it joined through a new invitation of the
   account, adding the target is intended: the target then answers that invitation like its siblings. If it joined under
   a generation the user did not leave, because the account was in the chat under more than one generation and the user
@@ -451,7 +451,7 @@ race and ordinary branch selection applies.
   new device out of no chat. An Add already admitted follows [Device settings](#device-settings). The setting does not
   exclude the device from a new chat's founding Add ([Creating a chat](#creating-a-chat)).
 
-Each Add's history follows as [account-sync.md](./account-sync.md) gives it ("History deliveries"), when the new
+Each Add's history follows as [history-delivery.md](./history-delivery.md) gives it ("History deliveries"), when the new
 device's entry has "bring chat history" on. What the approving device shows its user about the chats it skips is not
 specified. The approving device can retry a skipped chat under this direct flow while it is still adding and the chat
 can take the Add. Any eligible holder can also cover a missing membership through
@@ -531,7 +531,7 @@ are separate from successful completion. Inventory messages are advisory and gra
 A device SHOULD check its chats for a missing linked sibling at open, after a membership change in a chat or its device
 group, after a relevant roster eligibility change, when a sibling hands it private KeyPackages it was waiting for, when
 a claim that held back its attempt expires, and when a winning invitation decision changes the affected chat's automatic
-Add eligibility ([Invitation decisions](./account-sync.md#invitation-decisions)), even without an MLS epoch change. That
+Add eligibility ([Invitation decisions](./account-small-state.md#invitation-decisions)), even without an MLS epoch change. That
 recheck resumes only existing opt-in work, never creates a new Add obligation. It considers a sibling only while the
 selected trusted roster lists it as `active` or `inactive`, with "add to all my chats" on, and it applies [Private
 sibling Add admission](#private-sibling-add-admission), which decides whether its leaf is ready. An inactive
@@ -561,7 +561,7 @@ For each eligible sibling and chat:
   lexicographic comparison of the 32-byte slots. It then checks the current roster, readiness, private KeyPackage and
   selected tree again. A claim never authorizes an Add.
 - It sends the Welcome through [Sibling Welcomes](#sibling-welcomes). History follows from the device whose own
-  confirmed Add added the sibling, under [account-sync.md](./account-sync.md#history-deliveries).
+  confirmed Add added the sibling, under [history-delivery.md](./history-delivery.md#history-deliveries).
 
 An expired claim lets another device try. A device MAY forget claims across restart: they reduce competing attempts
 but are not exclusive ownership, and a lost claim, simultaneous attempts or different observed claim sets can still
@@ -749,7 +749,7 @@ The device retains enough facts to repeat each import, skip or expiry after rest
 Folding its own local rejection choices into the destination MUST NOT first give a carried rejection a fresh time.
 
 Small-state items, invitation winners and their versions stay unchanged. Destination activation broadcasts them and
-requests its siblings' state under [account-sync.md](./account-sync.md#starting); it neither starts their versions
+requests its siblings' state under [account-small-state.md](./account-small-state.md#starting); it neither starts their versions
 over nor imports an old account snapshot. Moving creates no retrospective history offer or backfill.
 
 ### Leaving the old device group
@@ -1000,7 +1000,7 @@ belongs to which device. Each linked device tags its leaves instead
 ([../app-components/device-tag-v1.md](../app-components/device-tag-v1.md)), and a device that holds the roster reads
 those tags in the groups it is in. No roster commit records anything about other groups, so joining a group, leaving
 one, or replacing a leaf there never commits to the device group. Small-state messages
-([account-sync.md](./account-sync.md)) do name other groups, by MLS group id; that document's security considerations
+([account-small-state.md](./account-small-state.md)) do name other groups, by MLS group id; that document's security considerations
 cover what this discloses.
 
 - A device's tag signature key is the signature key of its leaf in the device group, and it keeps the private key to
@@ -1313,7 +1313,7 @@ secondary slot as belonging to the device under [Evidence](#evidence).
   first commits an AppDataUpdate that sets its own entry, with every other field unchanged and `announced_key_package`
   naming the KeyPackage. The exceptions: that update MAY also bring the device's own `client` and `platform` current
   ([Labels, clients and platforms](#labels-clients-and-platforms)), and MAY set the device's own `history_key`
-  ([account-sync.md](./account-sync.md), "History keys").
+  ([history-delivery.md](./history-delivery.md), "History keys").
 - The device publishes only once that Commit is part of the group state it holds. A Commit that fails, or that a
   branch selection drops, leaves the entry as it was, so the device announces again before it publishes.
 - A device that cannot announce, for example because the device group's relays are unreachable, does not publish to its
@@ -1605,7 +1605,7 @@ struct {
 } SiblingWelcomeV1;
 ```
 
-Invitation-decision sync ([account-sync.md](./account-sync.md#invitation-decisions)) also defines:
+Invitation-decision sync ([account-small-state.md](./account-small-state.md#invitation-decisions)) also defines:
 
 ```text
 struct {
@@ -1658,7 +1658,7 @@ struct {
   than its own account.
 - `confirmed` is `1` when the sender's copy is confirmed (founded, or its invitation accepted) and the copy has no
   invitation generation. It is `0` whenever `invitation_generation` is present: that generation's shared decision
-  settles the new copy ([account-sync.md](./account-sync.md#invitation-decisions)).
+  settles the new copy ([account-small-state.md](./account-small-state.md#invitation-decisions)).
 
 `inviter` and `confirmed` are the sending sibling's assertion about its own copy, like the inherited generation; the MLS
 Welcome they arrive with is authored by the receiver's own account ([Receiving forwarded
@@ -1732,7 +1732,7 @@ the Welcome is sent, the Welcome can carry facts that no longer hold: for a Welc
 pending invitation stays one the receiver's user can answer, and a stale `confirmed` `1` stays a locally confirmed copy.
 
 Before it prepares an Add of a chat whose copy is confirmed and has an original generation but holds no invitation
-decision for it, the sender does what [account sync](./account-sync.md#invitation-decisions) requires for that case.
+decision for it, the sender does what [account small state](./account-small-state.md#invitation-decisions) requires for that case.
 Before it prepares an Add of a chat whose copy holds a decision for its original generation, it waits until its last
 broadcast was made for that sibling and it has sent an update carrying the decision since, as the same
 section requires, whether the Add
@@ -1819,7 +1819,7 @@ Welcome again under the following rules; this repair creates no new Add and cons
 `SiblingWelcomeV4` SHOULD check and re-upload the identical blob if any endpoint lost it. The old-chat gap-filling
 setting governs starting new automatic Adds ([Filling a missing chat](#filling-a-missing-chat)); turning it off does not
 cancel a Welcome from an already admitted Add. Resending creates no new history offer or backfill obligation
-([account-sync.md](./account-sync.md#history-deliveries), "History deliveries").
+([history-delivery.md](./history-delivery.md#history-deliveries), "History deliveries").
 
 - When a carrier's publication is first accepted, the sender records that time by its own clock, and keeps the latest
   such time for the Welcome across restarts. A carrier whose publication obligation ends with no accepted target records
@@ -1915,7 +1915,7 @@ issuer deletes its private key material and its record of the hand-off along wit
 A device joins only from a sibling Welcome whose app payload was delivered to it
 ([../protocol-core/convergence.md](../protocol-core/convergence.md), "Applying the selected branch"). Once joining has
 consumed the KeyPackage, the join stands: a branch selection that later withdraws that payload does not undo it, as a
-withdrawn update does not undo small state ([account-sync.md](account-sync.md), "Convergence and retained history").
+withdrawn update does not undo small state ([account-small-state.md](./account-small-state.md), "Convergence and retained history").
 
 A KeyPackage handed over again at the cap ([Issuing](#issuing)) goes to the same sibling, so the record still names the
 slot that holds it.
@@ -1941,7 +1941,7 @@ the others from the state it commits to, rather than restore values from an earl
   Turning the setting off does not cancel that Add or make it invalid. Its history is governed separately by
   "bring chat history" below.
 - "Bring chat history" governs future sibling Adds and histories still owed, as
-  [account-sync.md](./account-sync.md) ("History deliveries") defines. Turning it on creates no new obligation for a
+  [history-delivery.md](./history-delivery.md) ("History deliveries") defines. Turning it on creates no new obligation for a
   chat the device already joined and does not restore history forgotten while it was off.
 - "Keep while inactive" prevents removal for inactivity ([Inactive devices](#inactive-devices)). It does not prevent
   the `inactive` mark, cancel a user-decided removal or the device's sign-out, or change its status.

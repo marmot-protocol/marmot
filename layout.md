@@ -69,7 +69,9 @@ transports/
   quic.md
 features/
   README.md
-  account-sync.md
+  account-small-state.md
+  history-delivery.md
+  account-backups.md
   content-moderation.md
   device-group.md
   encrypted-media.md

@@ -176,9 +176,9 @@ defined in [../transports/nostr.md](../transports/nostr.md).
 | `461`   | Sibling Welcome                     | Marmot app payload                  | [device-group.md](../features/device-group.md)          |
 | `462`   | ReInit KeyPackage request           | Marmot app payload                  | [group-reinit.md](../features/group-reinit.md#reinit-keypackage-request-kind-462) |
 | `463`   | ReInit KeyPackage offer             | Marmot app payload                  | [group-reinit.md](../features/group-reinit.md#reinit-keypackage-offer-kind-463) |
-| `473`   | History delivery                    | Marmot app payload                  | [account-sync.md](../features/account-sync.md)          |
-| `475`   | Small-state update                  | Marmot app payload                  | [account-sync.md](../features/account-sync.md)          |
-| `476`   | Small-state broadcast request       | Marmot app payload                  | [account-sync.md](../features/account-sync.md)          |
+| `473`   | History delivery                    | Marmot app payload                  | [history-delivery.md](../features/history-delivery.md)  |
+| `475`   | Small-state update                  | Marmot app payload                  | [account-small-state.md](../features/account-small-state.md) |
+| `476`   | Small-state broadcast request       | Marmot app payload                  | [account-small-state.md](../features/account-small-state.md) |
 | `477`   | Post-link chat inventory            | Marmot app payload                  | [device-group.md](../features/device-group.md#post-link-chat-inventory-kind-477) |
 | `478`   | Account PQ identity seed transfer   | Marmot app payload                  | [account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md#account-seed-transfer-kind-478) |
 | `479`   | Sibling chat recovery               | Marmot app payload                  | [sibling-recovery.md](../features/sibling-recovery.md)  |

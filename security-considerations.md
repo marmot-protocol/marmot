@@ -220,7 +220,7 @@ sender's private device-approval decision. No device has superior account author
 
 A current device-group member can also originate or rebroadcast a known invitation-generation decline, including for a
 chat it is not in: matching local copies request their own ordinary Leave and hold new automatic sibling Adds under
-[invitation decisions](features/account-sync.md#invitation-decisions). A maximum-version decline cannot be superseded
+[invitation decisions](features/account-small-state.md#invitation-decisions). A maximum-version decline cannot be superseded
 by a legal later acceptance; removing its sender does not undo retained state. Native departure/consent checks still
 apply, and unrelated generations are not an account-wide removal target. Retained generations have no expiry or
 count limit: a malicious linked device can fabricate generations to enlarge stored state and rebroadcast work, with
@@ -698,7 +698,7 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 - **Normative owners:** [Account devices](app-components/account-devices-v1.md#sender-rules), [Account
   devices](app-components/account-devices-v1.md#security-considerations), [Member
   departure](protocol-core/member-departure.md#accounts-with-several-devices), [Invitation
-  decisions](features/account-sync.md#invitation-decisions).
+  decisions](features/account-small-state.md#invitation-decisions).
 - **Verification status:** Unverified — candidate check: exercise sibling persistence, same-account shape
   restrictions, cap boundaries, founding exceptions and loss of activation on another branch.
 
@@ -844,7 +844,7 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 - **Normative owners:** [Identity](foundation/identity.md#account-identity-proof), [Account proof
   v2](app-components/account-identity-proof-v2.md), [Account
   devices](app-components/account-devices-v1.md#sender-rules),
-  [Backups](features/account-sync.md#security-considerations).
+  [Backups](features/account-backups.md#security-considerations).
 - **Verification status:** Unverified — candidate check: check that account-key possession alone is not
   described as approved-device proof, and document the distinct recovery authorities rather than assuming a leaf
   update repairs account theft.
@@ -871,7 +871,7 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   under v2.
 - **Normative owners:** [Retained history](protocol-core/retained-history.md#retained-cryptographic-material),
   [Durability](protocol-core/durability.md#recoverable-protocol-facts), [Message
-  retention](app-components/message-retention-v1.md#validation), [Backups](features/account-sync.md#backups).
+  retention](app-components/message-retention-v1.md#validation), [Backups](features/account-backups.md).
 - **Verification status:** Unverified — candidate check: inventory backup contents and replay restored work
   against durability rules; physical erasure and backup confidentiality need platform evidence.
 
@@ -1156,7 +1156,7 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 - **Residual risk:** Hashing ciphertext does not prevent repeated-object or IP/timing correlation; an insider or
   stolen media key can reveal plaintext.
 - **Normative owners:** [Encrypted media v2](features/encrypted-media.md#validation), [Group
-  image](app-components/group-blossom-image-v1.md#image-bytes), [Backups](features/account-sync.md#writing-backups).
+  image](app-components/group-blossom-image-v1.md#image-bytes), [Backups](features/account-backups.md#writing-backups).
 - **Verification status:** Unverified — candidate check: replace, suppress and correlate blob responses in a
   declared observer model; functional hash checks are not a privacy proof.
 
