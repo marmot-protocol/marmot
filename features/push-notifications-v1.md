@@ -7,7 +7,11 @@ superseded by draft [`marmot-push-v2`](./push-notifications.md); see
 Security context: [protocol threat model](../security-considerations.md#t10-notification-service-and-platform-trust).
 
 This document freezes the legacy `marmot-push-v1` wire format, classical `secp256k1` token encryption, local-only kind
-`451` owner proofs, 4-tuple record key, and `1,084`-byte trigger chunk rules. Shared push behavior, notification server
+`451` owner proofs, 4-tuple record key, and `1,084`-byte trigger chunk rules. While `marmot-push-v2` remains `draft`,
+v1-only clients MAY continue emitting adopted `marmot-push-v1` in groups that do not require `0x8011` and outside a
+PQ-only local policy; upgraded clients follow the coexistence, fallback, and dual-removal rules in
+[push-notifications.md#coexistence-anti-downgrade-and-migration-from-v1](./push-notifications.md#coexistence-anti-downgrade-and-migration-from-v1).
+Shared push behavior, notification server
 discovery/relay rules, the 1,024-byte `TokenPlaintext` layout, per-`(group_id, member_id)` token fingerprints, record
 ordering/tombstone/race semantics, token distribution (snapshot, announce, repair, mixed versions), trigger
 replay/retention/padding hygiene, advisory validation boundaries, and v1/v2 coexistence and anti-downgrade rules are

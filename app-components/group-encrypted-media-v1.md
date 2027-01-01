@@ -9,7 +9,7 @@ Status: `legacy-read-only` (frozen legacy component superseded by
 - Component id: `0x8008`
 - Name: `marmot.group.encrypted-media.v1`
 - Location: GroupContext `app_data_dictionary`
-- Default requirement: required for new app groups under a media-capable application profile; optional otherwise
+- Default requirement: none; new groups use [`marmot.group.encrypted-media.v2`](./group-encrypted-media-v2.md) (`0x800b`)
 - Owning feature: [encrypted-media-v1.md](../features/encrypted-media-v1.md)
 
 ## State
@@ -109,8 +109,8 @@ parent state.
 Only an active admin MAY commit removal of this component.
 
 This component MUST NOT be removed while it is listed as required in GroupContext `app_components`. Under a media-capable
-legacy application profile it is required for new app groups, so removing it from such a group is invalid. A group whose
-profile does not require encrypted media MAY omit it.
+legacy application profile, existing legacy groups require it, so removing it from such a group while still required is
+invalid. A group whose profile does not require encrypted media MAY omit it.
 
 ## Migration
 

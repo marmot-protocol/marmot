@@ -58,15 +58,20 @@ canonical encoding convention rather than defining a new Welcome carrier, unless
 example, harvest-now-decrypt-later metadata protection or active-copy replacement isolation) or a transport/size
 boundary requires one:
 
-- Binary Welcome envelopes and binary app-payload carriers use the
+- External transport Welcome envelopes follow the outer framing defined by their transport binding (carrying
+  MLS-encoded `MLSMessage` bytes unchanged per [canonical-encoding.md](./canonical-encoding.md#scope)); any
+  Marmot-owned inner binary payload structure uses the
+  [Marmot binary profile](./canonical-encoding.md#marmot-binary-profile).
+- Binary in-group app-payload carriers (such as `SiblingWelcomeV1`–`V4`) use the
   [Marmot binary profile](./canonical-encoding.md#marmot-binary-profile) (TLS Presentation Language with QUIC
   variable-length prefixes), encoded as standard padded RFC 4648 base64 when placed in a text field.
 - JSON-framed app-payload carriers use UTF-8 JSON with standard padded RFC 4648 base64 for binary MLS/signature blobs
   and lowercase hexadecimal for fixed-length identifiers, while still using the Marmot binary profile for any signed or
   hashed preimage ([canonical-encoding.md](./canonical-encoding.md#tuple-and-preimage-boundaries)).
 - Welcomes that exceed a transport binding's inline event-size threshold SHOULD use the external ratchet-tree reference
-  mechanism ([../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md)) inside the existing
-  carriers rather than defining a separate large-Welcome carrier.
+  mechanism ([../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md#choosing-the-tree-source))
+  inside the existing carriers whenever every KeyPackage added by the Commit advertises support for it (staying inline
+  otherwise), rather than defining a separate large-Welcome carrier.
 
 ## Redundant delivery
 
