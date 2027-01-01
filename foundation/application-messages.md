@@ -135,9 +135,11 @@ therefore may edit that account's message. A client receiving a kind `1009` from
 edit. An event imported from a sibling's history ([../features/history-delivery.md](../features/history-delivery.md), "History
 bundles") has no MLS sender in the chat; its account is the one its `pubkey` names. A client MAY retain accepted edit events for history while rendering only the selected overlay.
 
-Among eligible edits of the same target message (those that pass decoding, receiver authentication, the author-account
-check above — including same-account sibling devices — and the client's current converged and retained input set), a
-client projecting kind `1009` edits MUST select the winning overlay deterministically as follows:
+Among eligible edits of the same target message (those that pass decoding, the authorship rules above — MLS receiver
+authentication for live chat messages, or the history-import authorship rules for imported sibling-history events —
+the author-account check against the target message, including same-account sibling devices, and the client's current
+converged and retained input set), a client projecting kind `1009` edits MUST select the winning overlay
+deterministically as follows:
 
 1. Select the edit with the greatest inner app-event `created_at`.
 2. If multiple distinct eligible edits share that greatest `created_at`, select the edit with the lowest canonical

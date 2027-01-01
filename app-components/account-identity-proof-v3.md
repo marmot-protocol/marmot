@@ -192,8 +192,8 @@ chat. The device then refreshes its leaf in that chat as above, so the chat's me
 
 Every device but the founder thus converges on the key of the device that linked it, and so, link by link, on the
 founder's. If the linking device leaves the device group before the device has its key, the device keeps its own key
-and passes it on to the devices it links: the account then has more than one key, and peers see each as a key
-substitution.
+and passes it on to the devices it links: the account then has more than one key, and peers that already pinned
+another key for the account see each unpinned key as a key substitution.
 
 Until a newly linked device holds the account's key, private KeyPackages it issues would add it to chats under its own
 key, which members who already pinned the account ([Pre-compromise peer pinning](#pre-compromise-peer-pinning-outside-mls-validation))
@@ -328,10 +328,15 @@ proof. No confirmation can make an invalid proof valid or override a required ch
 ### First observation and confirmation
 
 - **First observation (unpinned account):** A client's first verified observation of an unpinned peer account — one
-  KeyPackage selection batch for that account or one ratchet-tree scan when creating or joining a group — records every
-  distinct verified `pq_pubkey` that observation shows for that account, independent of leaf or candidate order. A peer
-  whose devices have not yet converged on one shared key therefore has all concurrently observed verified device keys
-  pinned at first contact. An invalid optional proof establishes no pin.
+  KeyPackage selection batch for that account, one ratchet-tree scan when creating or joining a group, or the resulting
+  ratchet tree of an applied selected Commit (such as an `Add` introducing an unpinned account, or an `Update` /
+  `UpdatePath` giving a previously v2-only leaf its first valid v3 proof) — records every distinct verified `pq_pubkey`
+  that observation shows for that account, independent of leaf or candidate order. A peer whose devices have not yet
+  converged on one shared key therefore has all concurrently observed verified device keys pinned at first contact.
+  First-observation pinning runs across all verified v3 entries for that account in the observation before evaluating
+  the observation's missing-v3 checks (so in a KeyPackage batch or external Welcome containing both a valid v3 entry
+  and a `0x8009`-only entry for the same account, the valid key(s) are pinned and the missing-v3 entry still triggers
+  confirmation). An invalid optional proof establishes no pin.
 - **Unpinned key or missing v3 (pinned account):** Any verified `pq_pubkey` already in the account's pinned set is
   accepted without confirmation. For a KeyPackage or leaf of a pinned account whose verified `pq_pubkey` is outside the
   pinned set or that lacks a valid v3 proof:
@@ -346,19 +351,19 @@ proof. No confirmation can make an invalid proof valid or override a required ch
 - **Explicit user confirmation:** Explicitly confirming an unpinned verified key adds that key to the account's pinned
   set without removing existing pinned keys, so subsequent KeyPackages, invites, and leaves carrying any key in the set
   are accepted without confirmation. Explicitly confirming a missing-v3 fallback or explicitly clearing/removing pins for
-  the account is a user trust action. A Commit alone MUST NOT add an unpinned key to the pinned set, replace the pinned
-  set with an unpinned key, or clear a pinned set to empty.
+  the account is a user trust action. For an account with an existing non-empty pinned set, a Commit alone MUST NOT add
+  an unpinned key to the pinned set, replace the pinned set with an unpinned key, or clear a pinned set to empty.
 
 ### Retiring a superseded key
 
 A pinned key MAY leave an account's pinned set only via explicit user action or when authenticated in-group convergence
 evidence shows it has been superseded by another already-pinned key:
 
-- When an MLS-authenticated continuation of an existing leaf for that account (the same leaf slot and membership
-  incarnation replaced via `Update` or Commit `UpdatePath`, not a newly added leaf or a KeyPackage) moves from a valid
-  v3 proof under a pinned key `K_old` to a valid v3 proof under a different key `K_new` that is already in the
-  account's pinned set, a client MAY mark `K_old` as superseded. If a leaf later transitions back to `K_old` while
-  `K_old` remains pinned, or the user confirms `K_old`, `K_old` is no longer superseded.
+- When an MLS-authenticated continuation of an existing leaf for that account on the selected branch (the same leaf
+  slot and membership incarnation replaced via `Update` or Commit `UpdatePath`, not a newly added leaf or a KeyPackage)
+  moves from a valid v3 proof under a pinned key `K_old` to a valid v3 proof under a different key `K_new` that is
+  already in the account's pinned set, a client MAY mark `K_old` as superseded. If a leaf later transitions back to
+  `K_old` while `K_old` remains pinned, or the user confirms `K_old`, `K_old` is no longer superseded.
 - A client MAY retire a superseded key `K_old` from the pinned set only once both of the following hold:
   1. no live group leaf currently observed by the client for that account still carries `K_old`; and
   2. at least one non-superseded pinned key remains in the account's pinned set.
@@ -586,7 +591,12 @@ valid unless noted.
 
 1. **Simultaneous first contact vs. staggered discovery.**
    - *Simultaneous:* Bob's first observation of Alice is a group tree or KeyPackage batch containing both `K1` and
-     `K2`. Bob records `{K1, K2}` in Alice's pinned set with no alert, regardless of leaf or candidate order.
+     `K2`. Bob records `{K1, K2}` in Alice's pinned set with no alert, regardless of leaf or candidate order. If an
+     external `Welcome` or KeyPackage batch on first contact contains both a valid v3 entry (`K1`) and a `0x8009`-only
+     entry for Alice, Bob records `{K1}` and still rejects or holds the missing-v3 entry pending confirmation.
+   - *First observation via Commit:* While Bob has no pin for Alice, either another member's `Add` introduces Alice's
+     leaf (`K1`) into a group Bob is already in, or an existing `0x8009`-only leaf for Alice gains its first valid v3
+     proof (`K1`) via `Update` or `UpdatePath`. Bob records `{K1}` with no alert.
    - *Staggered:* Bob first observes only `phone` (`K1`), recording `{K1}`. When `laptop` (`K2`) later appears in an
      in-group `Add`, Bob applies the valid Commit deterministically, surfaces a high-severity alert naming the leaf and
      account, and keeps Alice's pinned set at `{K1}`.

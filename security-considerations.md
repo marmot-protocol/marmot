@@ -2362,9 +2362,10 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   `created_at`, and `pq_pubkey_hash` in fixed `3,836`-byte `0x8011` proofs with `nsec` key-derivation independence,
   enforce `0x8011` anti-downgrade across epochs and `ReInit`
   ([Account proof v3](app-components/account-identity-proof-v3.md)), enforce pre-compromise local pinning as a
-  per-account set (`account_identity -> Set<pq_pubkey>`, recording all concurrently verified keys on first observation,
-  adding explicitly confirmed keys without displacing existing pins, and permitting retirement of a superseded key only
-  after an authenticated leaf continuation moves to another already-pinned key with no live leaf still carrying the
+  per-account set (`account_identity -> Set<pq_pubkey>`, recording all concurrently verified keys on first observation
+  including via applied selected Commits for unpinned accounts, adding explicitly confirmed keys without displacing
+  existing pins, and permitting retirement of a superseded key only via explicit user action or after an authenticated
+  leaf continuation on the selected branch moves to another already-pinned key with no live leaf still carrying the
   superseded key and at least one non-superseded key remaining) at KeyPackage selection and across all leaves in
   external Welcome ratchet trees (rejecting or holding both unpinned PQ keys and `0x8009`-only downgrades pending
   out-of-band confirmation), and keep MLS Commit validation purely deterministic over MLS bytes while surfacing a

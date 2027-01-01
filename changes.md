@@ -25,9 +25,10 @@ Do:
 
 - Model pre-compromise `0x8011` peer pinning as a per-account set of verified `ML-DSA-44` keys
   (`account_identity -> Set<pq_pubkey>`): record every distinct verified key seen in the first observation of an
-  unpinned account, add explicitly confirmed keys without removing existing pins, keep Commit validation deterministic
-  without allowing a Commit alone to add an unpinned key or clear the set, and retire a superseded pinned key only via
-  explicit user action or after an authenticated leaf continuation moves from that key to another already-pinned key
+  unpinned account (including an applied selected Commit introducing a first verified proof), add explicitly confirmed
+  keys without removing existing pins, keep Commit validation deterministic without allowing a Commit alone to add an
+  unpinned key to an existing pinned set or clear it, and retire a superseded pinned key only via explicit user action
+  or after an authenticated leaf continuation on the selected branch moves from that key to another already-pinned key
   with no observed live leaf still carrying the superseded key and at least one non-superseded pinned key remaining.
   All `0x8011` wire formats and test vectors are unchanged.
 - Select the effective kind `1009` message-edit overlay deterministically among eligible edits by greatest inner
