@@ -13,6 +13,34 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2027-01-01: Mark kind 458 / kind 477 optional and compress sibling-welcomes.md under the 3-bucket filter
+
+Pull request: [marmot#585](https://github.com/marmot-protocol/marmot/pull/585) (part of
+[marmot#573](https://github.com/marmot-protocol/marmot/issues/573)). Changes
+[sibling Welcomes](./features/sibling-welcomes.md),
+[conformance profiles](./foundation/conformance.md#conformance-profiles), and
+[implementation model](./implementation-model.md#sibling-welcome-and-stock-policy).
+
+Do:
+
+- Treat gap-fill claims (`kind 458`) and post-link chat inventory (`kind 477`) as optional optimizations within the
+  Multi-Device Profile: a Multi-Device client MAY send and MAY ignore both without breaking multi-device
+  interoperability. Clients that implement `kind 458` or `kind 477` keep the existing wire formats, canonical JSON/token
+  hashing, bounds, and sender authentication checks unchanged.
+- Keep all wire formats (`kind 459`, `kind 460`, `kind 461` `SiblingWelcomeV1`–`V4`, `kind 458`, `kind 477`), test
+  vectors, cryptographic and device-tag authentication checks, private sibling Add admission and roster/removal/SelfRemove
+  exclusions, `ReInit` safety checks, single-use/replay protection, forwarded-field validation, selected-branch origin
+  and single-carrier resend invariants, and threat-model security properties unchanged (`MUST` / `MUST NOT`).
+- Treat interop-helpful conventions as explicit `SHOULD` / `MAY` rules: direct post-link Adds, gap-fill Adds and
+  optional `kind 458` claim coordination, optional `kind 477` inventory repeats, private KeyPackage stock targets
+  (`<5 -> 10`) and optional caps (`>= 300` with re-send of unconsumed stock), `28 KiB` hand-off batch sizing, hourly
+  request throttling, ciphersuite fallback to `0x0001`, and `600`-second heartbeat-driven sibling Welcome repair and
+  tree-update completion checks.
+- Treat local stock-refill ordering, hand-off relay-size expansion math, post-link Add pacing/retries/UI notices,
+  `kind 477` scan retries/backoff/progress UI, gap-fill recheck trigger lists and per-chat error isolation, and
+  heartbeat skew/duplicate-resend commentary as non-normative client policy in
+  [implementation-model.md](./implementation-model.md#sibling-welcome-and-stock-policy).
+
 ## 2027-01-01: Drop moving between device groups and compress device-group.md under the 3-bucket filter
 
 Part of [marmot#573](https://github.com/marmot-protocol/marmot/issues/573) (following
