@@ -147,7 +147,7 @@ The committer of a same-account Add delivers its Welcomes as any inviter does
 never published. The Nostr binding's Welcome names the published KeyPackage event it consumed
 ([../transports/nostr.md](../transports/nostr.md), "Welcome delivery"); a Welcome that consumes a private KeyPackage
 travels instead inside the device group, either as a sibling Welcome (`kind 461`,
-[../features/device-group.md](../features/device-group.md), "Sibling Welcomes") or, for an authorized leaf replacement,
+[../features/sibling-welcomes.md](../features/sibling-welcomes.md), "Sibling Welcomes") or, for an authorized leaf replacement,
 as a `kind 479` `recovery_welcome` ([../features/sibling-recovery.md](../features/sibling-recovery.md)).
 
 ## Sender rules

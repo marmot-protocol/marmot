@@ -37,8 +37,9 @@ attempt-budget and cooldown tuning, and presentation of fork-local messages — 
   [marmot.member.leaf-instance.v1](../app-components/leaf-instance-v1.md) (`0x8013`, omitted from `grant.key_package`),
   and [marmot.transport.nostr.welcome-wrap-key.v1](../app-components/nostr-welcome-wrap-key-v1.md) (`0x8014`, omitted
   from `grant.key_package`).
-- Features: [device-group.md](./device-group.md) (trusted device group, roster, `0x800f` sender verification, `kind 461`
-  isolation, heartbeat resend), [ratchet-tree-reference.md](./ratchet-tree-reference.md) (optional out-of-band ratchet
+- Features: [device-group.md](./device-group.md) (trusted device group, roster, `0x800f` sender verification,
+  heartbeats), [sibling-welcomes.md](./sibling-welcomes.md) (`kind 461` isolation, sibling Welcome resend),
+  [ratchet-tree-reference.md](./ratchet-tree-reference.md) (optional out-of-band ratchet
   tree for `recovery_welcome`), [account-small-state.md](./account-small-state.md) (admission continuity), and
   [history-delivery.md](./history-delivery.md) (optional scoped delta `kind 473` history delivery).
 
@@ -155,7 +156,7 @@ Receivers MUST drop a `probe` if exactly one of `epoch` and `epoch_authenticator
 | `key_package_ref` | string | `KeyPackageRef` of `grant.key_package`, lowercase hex (`64` hex chars for `0x0001`; `96` hex chars for `0x0020`) |
 | `corroborated_by_other_account` | boolean | Coordinator's corroboration check re-evaluated against the replacement Commit's **actual** parent canonical branch (strictly above the remembered `probe.epoch` when non-null, or on that parent branch when `probe.epoch` was `null`) |
 | `welcome` | string | Standard padded base64 of one `MLSMessage` with `wire_format = mls_welcome`; when `ratchet_tree` is non-null, MUST carry only the `EncryptedGroupSecrets` entry for `key_package_ref` and omit `ratchet_tree` from `GroupInfo` |
-| `relays` | array of strings | `1..16` unique transport fetch-hint relay URLs in order, validated identically to `SiblingWelcomeRelayV1` ([device-group.md](./device-group.md#message)) |
+| `relays` | array of strings | `1..16` unique transport fetch-hint relay URLs in order, validated identically to `SiblingWelcomeRelayV1` ([sibling-welcomes.md](./sibling-welcomes.md#message)) |
 | `ratchet_tree` | object or `null` | `null` when `welcome` carries the ratchet tree inline; otherwise a JSON object with exact members `version` (`1`), `blob_sha256` (`64` lowercase hex chars), `blob_size` (integer `64..4294967295`), `available_until` (integer Unix seconds), and `locators` (`1..4` unique `{"kind": "<1..64 lowercase ASCII [a-z0-9-]>", "value": "<1..2176 UTF-8>"}` objects), following [ratchet-tree-reference.md](./ratchet-tree-reference.md) |
 
 ## Canonical grant signing input (`SiblingRecoveryGrantTBS`)
@@ -233,7 +234,7 @@ all of the following against its current `Stable`, `Settled` canonical state for
    admin under `0x8003` (`marmot.group.admin-policy.v1`).
 3. **No removal, departure, or decline hold:** `sender_slot` is a current `active` or `inactive` roster device, is not
    pending local removal or covered by the 30-day `removed` exclusion of
-   [Private sibling Add admission](./device-group.md#private-sibling-add-admission), has no recorded `SelfRemove`
+   [Private sibling Add admission](./sibling-welcomes.md#private-sibling-add-admission), has no recorded `SelfRemove`
    departure for `group_id` on this coordinator, and `group_id`'s current admission generation has no winning `decline`
    decision ([account-small-state.md](./account-small-state.md#invitation-decisions)).
 4. **Exact active-leaf match:** the settled tree contains **exactly one** current leaf whose credential identity equals
@@ -272,7 +273,7 @@ eligibility checks (1)–(4) above and also verify:
   published KeyPackage bound (`not_after - not_before <= 7,261,200` seconds) with
   `not_after >= grant.expires_at + 86,400`, and a `KeyPackageRef` this coordinator has not already consumed;
 - the chat's `0x8004` routing carries a relay list valid for `recovery_welcome.relays` (`1..16` valid entries per
-  `SiblingWelcomeRelayV1`, [device-group.md](./device-group.md#message));
+  `SiblingWelcomeRelayV1`, [sibling-welcomes.md](./sibling-welcomes.md#message));
 - the coordinator's bounded per-`(group_id, sender_slot)` commit rate limit / cooldown allows a replacement Commit.
 
 Immediately before staging, recompute `corroborated_by_other_account` as for the offer, using the original
@@ -311,7 +312,7 @@ Once every check passes, the coordinator:
    under the ordinary custody rules;
 5. durably retains and resends the finalized `recovery_welcome` across restarts, device-group branch withdrawals, and
    under the same heartbeat-driven resend rule as
-   [Resending a published sibling Welcome](./device-group.md#resending-a-published-sibling-welcome) until the newly
+   [Resending a published sibling Welcome](./sibling-welcomes.md#resending-a-published-sibling-welcome) until the newly
    added leaf updates or commits, `Lifetime.not_after` (or `available_until`) passes, the requester's slot is gone, the
    replacement Commit is terminally invalidated (below), or the chat becomes terminal/discarded;
 6. is exempt from mandatory full-history `kind 473` transfer ([history-delivery.md](./history-delivery.md#history-deliveries))
@@ -320,7 +321,7 @@ Once every check passes, the coordinator:
    device-group tag, and `group_id` is within `1..256` bytes.
 
 If the coordinator's Commit loses branch selection while remaining merely deferred (still eligible within
-`max_rewind_commits`), the coordinator follows [Sending a sibling Welcome](./device-group.md#sending-a-sibling-welcome):
+`max_rewind_commits`), the coordinator follows [Sending a sibling Welcome](./sibling-welcomes.md#sending-a-sibling-welcome):
 it suspends releasing or resending `recovery_welcome` while retaining the prepared `recovery_welcome` and any uploaded
 ratchet-tree blob across restarts, and resumes delivery if convergence later reselects that Commit before
 `Lifetime.not_after` (and `available_until` when present). Only once the replacement Commit is **terminally

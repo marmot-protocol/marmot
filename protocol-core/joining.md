@@ -55,7 +55,7 @@ The active transport binding owns the Welcome delivery envelope, recipient addre
 for a Welcome that consumes a published KeyPackage or an unpublished in-group `ReInit` KeyPackage offer
 ([../features/group-reinit.md](../features/group-reinit.md)). A private sibling KeyPackage handed over inside a device
 group has no transport envelope, so its feature owns its delivery: the device group's sibling Welcome
-([../features/device-group.md](../features/device-group.md), "Sibling Welcomes") or, for an authorized leaf
+([../features/sibling-welcomes.md](../features/sibling-welcomes.md), "Sibling Welcomes") or, for an authorized leaf
 replacement, a sibling recovery Welcome ([../features/sibling-recovery.md](../features/sibling-recovery.md)). Protocol core requires that the
 receiver can recover the serialized MLSMessage whose wire format is `mls_welcome`, can identify which local
 KeyPackage was consumed, and can recover the delivery's ratchet tree reference when it carries one.

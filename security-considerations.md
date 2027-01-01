@@ -225,7 +225,7 @@ by a legal later acceptance; removing its sender does not undo retained state. N
 apply, and unrelated generations are not an account-wide removal target. Retained generations have no expiry or
 count limit: a malicious linked device can fabricate generations to enlarge stored state and rebroadcast work, with
 at least one update per generation of the same chat. Removing the sender does not clear those values. A linked device
-can also put any inviter and a confirmation on a [sibling Welcome](features/device-group.md#receiving-forwarded-fields)
+can also put any inviter and a confirmation on a [sibling Welcome](features/sibling-welcomes.md#receiving-forwarded-fields)
 that omits an invitation generation: unless local policy holds it pending, the new device shows that inviter and the
 chat confirmed, and no invitation decision, including one the sender's own copy may hold, can later undo it.
 
@@ -2318,7 +2318,7 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   [Durability](protocol-core/durability.md),
   [Nostr Welcome delivery](transports/nostr.md#welcome-delivery),
   [Admin policy](app-components/admin-policy-v1.md#admin-gated-actions),
-  [Chat group linked siblings across ReInit](features/device-group.md#upgrading-a-chat-group-with-linked-siblings-reinit).
+  [Chat group linked siblings across ReInit](features/sibling-welcomes.md#upgrading-a-chat-group-with-linked-siblings-reinit).
 - **Verification status:** Unverified — candidate check: test rejection of `0x800e` `ReInit`, `C_old != 0x0001 -> 0x0001`
   downgrade, mixed-proposal `ReInit` Commits, and missing `app_components` / capability commits (plus batched `Remove`
   before `ReInit`); test that `< 604,800`s offer lifetime blocks `ReInit` Commit, Phase-2 lapse fails closed without a

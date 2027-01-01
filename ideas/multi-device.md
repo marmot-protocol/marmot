@@ -329,7 +329,7 @@ that toggle on.
    open it. The device group is just the envelope, and nothing about these joins appears on relays as a gift wrap.
 6. The laptop processes each Welcome and deletes that KeyPackage's private key straight away, as single-use
    KeyPackages require.
-7. Missing memberships follow [Filling a missing chat](../features/device-group.md#filling-a-missing-chat), including
+7. Missing memberships follow [Filling a missing chat](../features/sibling-welcomes.md#filling-a-missing-chat), including
    in chats the approving device is in. That feature surface owns the eligibility and coordination rules.
 8. History transfer runs afterwards; [account-sync.md](./account-sync.md) covers it. The history setting applies to
    every sibling, so a sibling that fills a chat also sends that chat's history if the setting is on. History is
@@ -359,7 +359,7 @@ own account just because it is published under the account. See "Sender rules" i
 - Each device holds the private keys for KeyPackages it has handed out until they are used or replaced. This is a
   small amount of state, and it is the price of never sharing one key across Welcomes.
 - The gap-fill claim and remaining duplicate-leaf limit are now in
-  [device-group.md](../features/device-group.md#filling-a-missing-chat). Automatic duplicate cleanup remains open.
+  [sibling-welcomes.md](../features/sibling-welcomes.md#filling-a-missing-chat). Automatic duplicate cleanup remains open.
 
 ## Scene 6: Everyday life with several devices
 
@@ -405,7 +405,7 @@ There is no "Alice added a device" notice.
     back to the public KeyPackage. A sibling that needs more than it holds, for example to fill 30 chats at once, asks
     for a burst the same way the approving device does at link time.
 - Gap filling's capability and setting rules are now in
-  [device-group.md](../features/device-group.md#filling-a-missing-chat). That initial flow also states the limit for
+  [sibling-welcomes.md](../features/sibling-welcomes.md#filling-a-missing-chat). That initial flow also states the limit for
   later missed invitations while **Add to all my chats** is off; it does not define a shared old/new-chat cutoff.
 - **Refreshing a slot.** A linked device records its new KeyPackage in the roster before publishing it. Keeping this in
   the roster rather than in a message means a device linked later can read every sibling's current KeyPackage straight

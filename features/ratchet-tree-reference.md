@@ -17,7 +17,7 @@ with that exporter key, and supplies the tree to MLS out of band
 This is the only out-of-band tree distribution Marmot defines. An inviter uses it only when every invitee of the Commit
 advertises support, so a client that cannot follow a reference never receives one
 ([../protocol-core/joining.md](../protocol-core/joining.md), "Ratchet tree source"). Both external Welcome deliveries
-and device-group sibling Welcomes ([device-group.md](./device-group.md#sibling-welcomes)) can use it.
+and device-group sibling Welcomes ([sibling-welcomes.md](./sibling-welcomes.md#sibling-welcomes)) can use it.
 
 ## Surfaces
 
@@ -30,7 +30,7 @@ and device-group sibling Welcomes ([device-group.md](./device-group.md#sibling-w
 - The active transport binding: how an external Welcome delivery carries the reference
   ([../transports/nostr.md](../transports/nostr.md), "Welcome delivery").
 - Device group: `SiblingWelcomeV4` for reference-tree sibling Welcomes
-  ([device-group.md](./device-group.md#sibling-welcomes)) and `recovery_welcome.ratchet_tree` for sibling chat recovery
+  ([sibling-welcomes.md](./sibling-welcomes.md#sibling-welcomes)) and `recovery_welcome.ratchet_tree` for sibling chat recovery
   ([sibling-recovery.md](./sibling-recovery.md)).
 - Blob storage: the locator kinds of [encrypted-media.md](./encrypted-media.md#locator-kinds). `blossom-v1` is the
   first.
@@ -135,7 +135,7 @@ is:
 - **Exporter context:** `"ratchet-tree-v1"` (7-bit ASCII, no null terminator);
 - **Output length:** `32` bytes;
 - **Consuming feature:** external ratchet-tree blob encryption in this document (and `SiblingWelcomeV4` in
-  [device-group.md](./device-group.md#sibling-welcomes));
+  [sibling-welcomes.md](./sibling-welcomes.md#sibling-welcomes));
 - **Post-export key schedule:** `tree_key` is fed directly as the 32-byte ChaCha20-Poly1305 key, fixed and independent
   of the group's MLS ciphersuite (only `MLS-Exporter` itself uses the ciphersuite's KDF and hash). Clients MUST NOT log
   `tree_key` or expose it in diagnostics, and MUST NOT place it in transport tags or external references.
@@ -311,7 +311,7 @@ An inviter cannot observe a joiner's fetch, as it cannot observe Welcome process
 - **Redelivery.** A redelivered or repaired delivery carries the same reference and deadline; the blob does not change.
 - **Sibling Welcomes and sibling chat recovery.** When a Commit that uses a reference adds linked siblings alongside or
   instead of external accounts, those siblings receive `SiblingWelcomeV4`
-  ([device-group.md](./device-group.md#sibling-welcomes)) pointing at the same encrypted Commit blob (`tree_key`
+  ([sibling-welcomes.md](./sibling-welcomes.md#sibling-welcomes)) pointing at the same encrypted Commit blob (`tree_key`
   exported from the joined chat group's resulting epoch, never the device group's epoch) under the same upload,
   custody, fetch, and failure rules. An atomic `Remove+Add` replacement Commit under
   [sibling chat recovery](./sibling-recovery.md) uses the same reference fields, `MLS-Exporter` key derivation, upload,
