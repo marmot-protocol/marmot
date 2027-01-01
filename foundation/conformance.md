@@ -45,10 +45,12 @@ the owning documents:
    and groups cannot later drop), advertising and enforcing that zero-data component is recommended for Core Marmot
    clients; doing so does not require implementing the Multi-Device Profile below.
 2. **Multi-Device Profile (optional layer over Core Marmot).** Adds linked-device rosters, sibling chat admission,
-   account state synchronization, and sibling recovery using `0x800d`, `0x800e`, `0x800f`, and the multi-device feature
-   documents ([../features/device-pairing.md](../features/device-pairing.md),
+   account state synchronization, history delivery, encrypted backups, and sibling recovery using `0x800d`, `0x800e`,
+   `0x800f`, and the multi-device feature documents ([../features/device-pairing.md](../features/device-pairing.md),
    [../features/device-group.md](../features/device-group.md),
-   [../features/account-sync.md](../features/account-sync.md), and
+   [../features/account-small-state.md](../features/account-small-state.md),
+   [../features/history-delivery.md](../features/history-delivery.md),
+   [../features/account-backups.md](../features/account-backups.md), and
    [../features/sibling-recovery.md](../features/sibling-recovery.md)). A single-device Core Marmot client does not
    need to read or implement any of these feature flows.
 3. **Optional Feature Profiles.** Independently adoptable feature behaviors scoped by their own app component ids,
@@ -59,7 +61,8 @@ the owning documents:
    upgrades ([../features/group-reinit.md](../features/group-reinit.md)), external ratchet-tree references (`0xf2e1`,
    [../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md)), post-quantum Welcome wraps
    (`0x8014`), push notifications (`0xf2e3`, `0x8013`,
-   [../features/push-notifications.md](../features/push-notifications.md)), content moderation
+   [../features/push-notifications.md](../features/push-notifications.md); legacy
+   [../features/push-notifications-v1.md](../features/push-notifications-v1.md)), content moderation
    ([../features/content-moderation.md](../features/content-moderation.md)), and agents in chats
    ([../features/agents-in-chats.md](../features/agents-in-chats.md)).
 
