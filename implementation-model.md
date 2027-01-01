@@ -116,17 +116,35 @@ padding chunk, because the server hashes each trigger on its own.
 
 ## Push token distribution
 
-[features/push-notifications.md](./features/push-notifications.md) ("Token distribution") leaves T, the reply slot, and
-the announce interval to implementations. To follow it, a client usually keeps, for each group, when its join completed,
-how much of its join window has run, and when it last announced there, if it ever has. It also keeps the complete removal entry behind
-each tombstone, `owner_sig` included, so that it can relay the tombstone in a snapshot or repair reply. A tombstone kept
-only as its stamp still suppresses stale records, but it cannot be relayed.
+[features/push-notifications.md](./features/push-notifications.md) ("Token distribution") leaves join-window duration
+(`T`), reply-slot spacing, and the periodic announce interval to implementations as local client policy:
 
-The repair timers and the per-leaf rate-limit state can live in memory. A reply lost to a restart waits for the
-announcer's next announce, and a reset rate limit costs at most one extra reply.
-
-The size budget applies to the group message as the transport publishes it, after encryption and encoding, not to the
-JSON content alone. A sender that measures only the content can exceed the limit it meant to respect.
+- **Join window and completion tracking:** A client usually considers its join complete once group state is stored
+  ([protocol-core/joining.md](./protocol-core/joining.md)), convergence status reaches `Settled`
+  ([protocol-core/group-state.md](./protocol-core/group-state.md)), and messages held by the group's delivery endpoints
+  from the join epoch onward have been fetched and processed. Waiting a join window `T` of at least one minute after
+  join completion (pausing `T` while offline and unable to fetch) gives the adder's snapshot time to arrive before the
+  new leaf announces.
+- **Periodic announce and reply-slot pacing:** A seven-day announce interval piggybacked on the next outbound group
+  message spreads announces across groups over time while refreshing token coverage right before triggers need it. The
+  reply-slot stagger (`r × reply_slot` for ranks `0`, `1`, `2`) and per-announcer-leaf 24-hour rate-limit state can live
+  in memory; a reply lost to a restart waits for the announcer's next announce, and a reset rate limit costs at most one
+  extra reply.
+- **Snapshot recognition and local storage:** Because snapshots have no end marker, an existing member that watches for
+  its own record in the committer's post-Add kind `448` events should judge after processing the snapshot events it has
+  received (judging early, or mistaking a repair reply from the committer for a snapshot, costs at most one redundant
+  self-update; a newly added device does not judge the snapshot following the Commit that added its own leaf). Clients
+  usually retain, per group, join-completion state, elapsed join window, last announce time (updated on every announce,
+  including the end-of-join-window announce), and the complete signed removal entry behind each tombstone (`owner_sig`
+  included) so tombstones can be relayed in snapshots and repair replies (a stamp-only tombstone still suppresses stale
+  records locally but cannot be relayed).
+- **Transport size budget:** The `65,536`-byte default size budget applies to the published transport group message
+  after encryption and encoding, not the JSON content alone. Because each `marmot-push-v2` token entry carries a
+  `2,896`-character base64 `EncryptedTokenV2` plus a ciphersuite-dependent `owner_sig` (roughly `3.3 KiB` under `0x0001`
+  `Ed25519` or `6.6 KiB` under `0x0020` `ML-DSA-44`), the byte budget is usually tighter than the 32-entry wire cap and
+  senders split larger snapshots across multiple events.
+- **Mutable notification presentation:** Reconciling platform notification UI with eventual message fetch results is
+  application UX policy, not protocol validity.
 
 ## Sibling chat recovery policy
 
