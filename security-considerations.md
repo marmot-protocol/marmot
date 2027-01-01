@@ -2089,16 +2089,21 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   the specified edit projection rather than arbitrary app-event presentation.
 - **Mitigations:** Honor edits only for the original message's authenticated account author, including another
   valid leaf of that account. Preserve original kind, position and ordering timestamp; do not add a chat row or
-  advance unread. Latest inner created_at selects the overlay; missing targets may be boundedly held or dropped.
-- **Residual risk:** An author can rewrite its own message; saved originals persist outside protocol control.
-  Equal-timestamp conflicting edits lack an explicit tie-break in the owning section, so this document claims no
-  unique result for that case. [#461](https://github.com/marmot-protocol/marmot/issues/461) proposes newest timestamp,
-  then lowest inner app-event id; the ordering rule and its application/protocol scope are not yet adopted.
+  advance unread. Select the overlay deterministically among eligible edits by greatest inner `created_at`, then
+  lowest canonical inner app-event `id` (unsigned 32-byte / 64-character lowercase hex order), with duplicate `id`s
+  idempotent and recomputation on withdrawal (restoring the original body when all eligible edits are withdrawn).
+  Missing targets may be boundedly held or dropped.
+- **Residual risk:** An author can rewrite its own message; saved originals persist outside protocol control. The
+  lowest-`id` tie-break establishes deterministic agreement across clients holding the same eligible edit set, not
+  real-world or causal edit order; sender clock skew, future timestamps, different retained inputs under permitted
+  missing-target policies, and older arrival-order clients remain outside this guarantee.
 - **Normative owners:** [Message edits](foundation/application-messages.md#message-edits-kind-1009), [Receiver
   authentication](foundation/application-messages.md#receiver-authentication).
 - **Verification status:** Unverified — candidate check: deliver foreign-account and sibling-account edits
-  before/after targets, vary projected kinds and timestamps, and include conflicting equal timestamps; verify
-  required projection and record the unresolved tie behavior.
+  before/after targets, vary projected kinds and timestamps, and include conflicting equal-timestamp edits across
+  delivery permutations, duplicates, restart/reconstruction, branch withdrawal of the winner (and of all edits), and
+  later timestamps superseding a tied winner; verify deterministic selection of newest `created_at` then lowest inner
+  app-event `id`.
 
 <a id="sc-081"></a>
 
@@ -2356,22 +2361,28 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 - **Mitigations:** Require both local `kind 490` `secp256k1` and Pure `ML-DSA-44` signatures over `signer_pubkey`,
   `created_at`, and `pq_pubkey_hash` in fixed `3,836`-byte `0x8011` proofs with `nsec` key-derivation independence,
   enforce `0x8011` anti-downgrade across epochs and `ReInit`
-  ([Account proof v3](app-components/account-identity-proof-v3.md)), enforce pre-compromise local pinning
-  (`account_identity -> pq_pubkey`) at KeyPackage selection and across all leaves in external Welcome ratchet trees
-  (rejecting or holding both mismatched PQ keys and `0x8009`-only downgrades pending out-of-band confirmation), and keep
-  MLS Commit validation purely deterministic over MLS bytes while surfacing a high-severity key-substitution /
-  PQ-downgrade alert on conflicting `Add` / `Update` / `UpdatePath` leaves, newly added `0x8009`-only leaves for a
-  pinned account, or replacements dropping `0x8011` from a leaf that carried it, so an active admin can remove the suspect
-  leaf. In a v2-only group, an invalid optional v3 proof supplies no authenticated PQ key. It cannot satisfy a pin,
-  authorize seed transfer or establish readiness for activation. Its failure alone leaves the Commit valid.
+  ([Account proof v3](app-components/account-identity-proof-v3.md)), enforce pre-compromise local pinning as a
+  per-account set (`account_identity -> Set<pq_pubkey>`, recording all concurrently verified keys on first observation,
+  adding explicitly confirmed keys without displacing existing pins, and permitting retirement of a superseded key only
+  after an authenticated leaf continuation moves to another already-pinned key with no live leaf still carrying the
+  superseded key and at least one non-superseded key remaining) at KeyPackage selection and across all leaves in
+  external Welcome ratchet trees (rejecting or holding both unpinned PQ keys and `0x8009`-only downgrades pending
+  out-of-band confirmation), and keep MLS Commit validation purely deterministic over MLS bytes while surfacing a
+  high-severity key-substitution / PQ-downgrade alert on `Add` / `Update` / `UpdatePath` leaves carrying an unpinned
+  key, newly added `0x8009`-only leaves for a pinned account, or replacements dropping `0x8011` from a leaf that
+  carried it, so an active admin can remove the suspect leaf. In a v2-only group, an invalid optional v3 proof supplies
+  no authenticated PQ key. It cannot satisfy a pin, authorize seed transfer or establish readiness for activation. Its
+  failure alone leaves the Commit valid.
 - **Residual risk:** A peer with no prior pre-compromise pin for an `npub1...` account cannot distinguish a genuine
   first-contact `ML-DSA-44` key from one forged after `secp256k1` falls; during migration from `0x8009` to `0x8011`,
   external Welcomes for legacy `{0x8009}` groups containing an un-upgraded leaf of an already-pinned contact trigger
-  expected out-of-band confirmation prompts until those leaves carry `0x8011`; total account device loss without an
-  exported key or 256-bit seed causes a legitimate PQ key change that requires out-of-band confirmation before updating
-  peer pins; and an in-group Commit introducing a mismatched `pq_pubkey` or `0x8009`-only downgrade relies on
-  high-severity alerting and active-admin removal rather than automatic MLS rejection. Deriving the `ML-DSA-44` key from
-  raw `nsec` instead of the independent key-derivation rule in
+  expected out-of-band confirmation prompts until those leaves carry `0x8011`; a multi-device account whose devices
+  have not yet converged on one shared key requires one explicit confirmation per newly discovered device key after
+  first contact, and every key in the pinned set remains accepted until retired or removed; total account device loss
+  without an exported key or 256-bit seed causes a legitimate PQ key change that requires out-of-band confirmation
+  before updating peer pins; and an in-group Commit introducing an unpinned `pq_pubkey` or `0x8009`-only downgrade
+  relies on high-severity alerting and active-admin removal rather than automatic MLS rejection. Deriving the
+  `ML-DSA-44` key from raw `nsec` instead of the independent key-derivation rule in
   [Account proof v3](app-components/account-identity-proof-v3.md#key-management-production-and-reuse) provides zero
   post-quantum security.
 - **Normative owners:** [Identity](foundation/identity.md#account-identity-proof),
@@ -2381,11 +2392,14 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   [Group reinit](features/group-reinit.md).
 - **Verification status:** Unverified — candidate check: test rejection of `3,836`-byte length mismatches,
   `signer_pubkey` / `created_at` mismatches, invalid Pure `ML-DSA-44` `sigDecode` encodings, `0x8011` removal or
-  `ReInit` downgrade refusal, pre-compromise pin conflict AND `0x8009`-only downgrade blocking at KeyPackage and
-  Welcome ratchet-tree selection, and deterministic Commit convergence with alert surfacing on conflicting `Add` /
-  `Update` / `UpdatePath` leaves, newly added `0x8009`-only leaves, and replacements dropping `0x8011` (without
-  false alerts on routine updates of un-upgraded legacy leaves). Compare mixed clients before activation and
-  repeat with the proof required in the [mixed-client cases](app-components/account-identity-proof-v3.md#mixed-client-conformance-cases).
+  `ReInit` downgrade refusal, pre-compromise pin-set conflict AND `0x8009`-only downgrade blocking at KeyPackage and
+  Welcome ratchet-tree selection, deterministic Commit convergence with alert surfacing on unpinned `Add` / `Update` /
+  `UpdatePath` leaves, newly added `0x8009`-only leaves, and replacements dropping `0x8011` (without false alerts on
+  routine updates of un-upgraded legacy leaves), and the
+  [multi-device pinning cases](app-components/account-identity-proof-v3.md#multi-device-peer-pinning-conformance-cases)
+  (simultaneous vs. staggered first contact, additive confirmation, and authenticated-transition retirement). Compare
+  mixed clients before activation and repeat with the proof required in the
+  [mixed-client cases](app-components/account-identity-proof-v3.md#mixed-client-conformance-cases).
 
 ## Questions for maintainer review
 
@@ -2398,11 +2412,6 @@ an implementation is vulnerable. Resolve a protocol change in its owning surface
   current-canonical-leaf verification, and rollback-horizon inactive tombstone retention, pending maintainer adoption
   review. Legacy `marmot-push-v1` remains subject to same-account index-reuse replay in mixed groups because v1 entries
   omit `leaf_instance_id`.
-- **Edit ties ([SC-080](#sc-080)):** Is arrival-dependent selection acceptable for different edits with equal
-  `created_at`, or is a deterministic tie-break required? The current edit section only orders by that timestamp;
-  [#461](https://github.com/marmot-protocol/marmot/issues/461) tracks a lowest-inner-id tie-break and reconsideration
-  of the earlier application-semantics scope decision in [#300](https://github.com/marmot-protocol/marmot/issues/300).
-  Do not claim a uniquely converged overlay without resolving this case.
 - **System-notice provenance ([SC-081](#sc-081)):** How can authoritative system rows be restricted to locally derived
   canonical changes, with provenance preserved beyond presentation? [#310](https://github.com/marmot-protocol/marmot/issues/310)
   and parent [#75](https://github.com/marmot-protocol/marmot/issues/75) track the proposed canonical-only rule, removal

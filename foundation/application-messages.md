@@ -135,8 +135,28 @@ therefore may edit that account's message. A client receiving a kind `1009` from
 edit. An event imported from a sibling's history ([../features/history-delivery.md](../features/history-delivery.md), "History
 bundles") has no MLS sender in the chat; its account is the one its `pubkey` names. A client MAY retain accepted edit events for history while rendering only the selected overlay.
 
-Multiple edits to the same target are ordered by their inner event's `created_at`. The most recent edit wins as the
-overlaid body. A history surface MAY list each version with its timestamp.
+Among eligible edits of the same target message (those that pass decoding, receiver authentication, the author-account
+check above — including same-account sibling devices — and the client's current converged and retained input set), a
+client projecting kind `1009` edits MUST select the winning overlay deterministically as follows:
+
+1. Select the edit with the greatest inner app-event `created_at`.
+2. If multiple distinct eligible edits share that greatest `created_at`, select the edit with the lowest canonical
+   inner app-event `id`, comparing the verified 32-byte ids in unsigned byte order (equivalently, lexicographical order
+   over their canonical 64-character lowercase hexadecimal strings; for example, `00...` wins over `ff...`).
+3. Repeated delivery of an edit with the same `id` is idempotent and has no additional effect.
+
+Clients MUST NOT use an outer transport event id, MLS message id, delivery or arrival order, relay metadata, storage
+iteration order, or local identifier to break ties. When convergence withdraws a selected edit or otherwise changes the
+eligible edit set — or upon restart or state reconstruction over the same retained eligible set — the client MUST
+recompute the winning overlay from the remaining eligible edits using the same rule; if no eligible edit remains and
+the original message is available, the original message body is restored. A history surface MAY list each version with
+its timestamp.
+
+This rule standardizes interoperable effective-edit selection only; it prescribes no database schema, storage layout,
+edit-history retention, or UI styling, adds no wire fields, and does not guarantee identical overlays across clients
+holding different retained inputs (for example, under different missing-target retention choices below). Older clients
+that broke equal-timestamp ties by arrival order may disagree on an existing equal-timestamp tie until a subsequent
+edit with a strictly greater `created_at` arrives or those clients upgrade.
 
 A client receiving an edit whose target it has not yet ingested MAY hold the edit for a bounded window and apply it
 when the target arrives, or drop it. Either choice is acceptable.
