@@ -367,6 +367,7 @@ Owners: [notification behavior](features/push-notifications.md#behavior),
 [token encryption](features/push-notifications.md#token-encryption),
 [owner authentication](features/push-notifications.md#owner-authentication),
 [push v2 negotiation](features/push-notifications.md#push-v2-capability-and-version-negotiation),
+[legacy push v1](features/push-notifications-v1.md),
 [leaf instance](app-components/leaf-instance-v1.md), and
 [validation](features/push-notifications.md#validation). A1–A2 protect the specified token envelope, not the server,
 platform or user's device against compromise; endpoint contacts remain subject to A8.
@@ -1433,7 +1434,8 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   v2](app-components/account-identity-proof-v2.md), [Account proof v3](app-components/account-identity-proof-v3.md),
   [MLS profile](foundation/mls-protocol.md#ciphersuite-profile), [Nostr PQ Welcome
   wrap](transports/nostr.md#post-quantum-welcome-outer-envelope), [Welcome wrap
-  key](app-components/nostr-welcome-wrap-key-v1.md), [Push notifications](features/push-notifications.md).
+  key](app-components/nostr-welcome-wrap-key-v1.md), [Push notifications](features/push-notifications.md), [Legacy push
+  v1](features/push-notifications-v1.md).
 - **Verification status:** External assumption — review the complete trust chain and #413 separately; verify `0x8014`
   key independence and deletion bounds and outer `kind 446` vs. `kind 442` / `kind 444` separation.
 
@@ -1799,6 +1801,7 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   guarantees.
 - **Normative owners:** [Notification servers](features/push-notifications.md#notification-servers),
   [Owner authentication](features/push-notifications.md#owner-authentication),
+  [Legacy push v1](features/push-notifications-v1.md#owner-authentication),
   [Push v2 negotiation](features/push-notifications.md#push-v2-capability-and-version-negotiation),
   [Replay and freshness](features/push-notifications.md#replay-and-freshness),
   [Validation](features/push-notifications.md#validation),
@@ -1968,8 +1971,9 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   replay and index reuse are analyzed in [SC-085](#sc-085); accepting a relayed record is not a delivery guarantee.
 - **Normative owners:** [Owner authentication](features/push-notifications.md#owner-authentication),
   [Push v2 owner authentication](features/push-notifications.md#push-v2-owner-authentication-marmot-push-v2-draft),
-  [Current and legacy verification](features/push-notifications.md#current-and-legacy-group-verification),
-  [Record key](features/push-notifications.md#record-key-and-ordering-primitive).
+  [Current and legacy verification](features/push-notifications-v1.md#current-and-legacy-group-verification),
+  [Record key](features/push-notifications.md#record-key-and-ordering-primitive),
+  [Legacy v1 record key](features/push-notifications-v1.md#record-state-and-cleanup).
 - **Verification status:** Unverified — candidate check: mutate each bound field and proof class, relay
   unchanged records under another sender, and update/remove one of two sibling records; require per-entry
   rejection and preservation of the other key.
@@ -2065,7 +2069,8 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 - **Residual risk:** The server cannot enforce sender padding and processes well-formed unpadded triggers.
   Freshly constructed abuse and replay outside the short dedup window remain possible; a wake is not evidence
   that content exists.
-- **Normative owners:** [Notification trigger](features/push-notifications.md#notification-trigger), [Replay and
+- **Normative owners:** [Notification trigger](features/push-notifications.md#notification-trigger),
+  [Legacy v1 trigger](features/push-notifications-v1.md#notification-trigger), [Replay and
   freshness](features/push-notifications.md#replay-and-freshness), [Padding and
   batching](features/push-notifications.md#padding-and-batching),
   [Validation](features/push-notifications.md#validation).
@@ -2220,7 +2225,7 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   already copied server wake capability ([SC-075](#sc-075)).
 - **Normative owners:** [Push v2 owner authentication](features/push-notifications.md#push-v2-owner-authentication-marmot-push-v2-draft),
   [Leaf instance](app-components/leaf-instance-v1.md),
-  [Current and legacy verification](features/push-notifications.md#current-and-legacy-group-verification),
+  [Current and legacy verification](features/push-notifications-v1.md#current-and-legacy-group-verification),
   [Token entries](features/push-notifications.md#token-entries-kinds-447-and-448),
   [Race handling and cleanup](features/push-notifications.md#race-handling).
 - **Verification status:** Unverified — candidate check: run the `#460` state-machine and conformance targets across
@@ -2423,7 +2428,7 @@ the document indexes; non-normative [ideas](ideas/README.md) are not adopted sec
 | [Component framework](app-components/README.md), [media v2 component](app-components/group-encrypted-media-v2.md), [legacy media component](app-components/group-encrypted-media-v1.md), [media v2 feature](features/encrypted-media.md), [legacy media feature](features/encrypted-media-v1.md) | A1–A2, A8, G1, G3, T8, T11; capability negotiation, bytes and content/locator separation. Legacy v1 is deprecated. |
 | [Nostr routing component](app-components/nostr-routing-v1.md), [Welcome wrap key](app-components/nostr-welcome-wrap-key-v1.md), [Nostr transport](transports/nostr.md) | A7–A8, G7, T1–T3, T6; signed routing, `0x8014` PQ Welcome envelopes, outer metadata, replay and availability; [SC-003](#sc-003), [SC-026](#sc-026), [SC-045](#sc-045), [SC-047](#sc-047), [SC-049](#sc-049). |
 | [Preview component](app-components/agent-text-stream-quic-v1.md), [preview feature](features/agent-text-streams-quic.md), [QUIC binding](transports/quic.md) | A8, G2–G4, G7, T9; retired, still supported in existing groups without QUIC; legacy preview data from older clients; [SC-086](#sc-086). |
-| [Push notifications](features/push-notifications.md), [leaf instance](app-components/leaf-instance-v1.md) | A1–A2, A8, T10; optional service/platform boundary (`marmot-push-v1` adopted, `marmot-push-v2` + `0x8013` draft); [SC-065](#sc-065), [SC-072](#sc-072)–[SC-076](#sc-076), [SC-085](#sc-085). |
+| [Push notifications](features/push-notifications.md), [legacy push v1](features/push-notifications-v1.md), [leaf instance](app-components/leaf-instance-v1.md) | A1–A2, A8, T10; optional service/platform boundary (`marmot-push-v1` adopted, `marmot-push-v2` + `0x8013` draft); [SC-065](#sc-065), [SC-072](#sc-072)–[SC-076](#sc-076), [SC-085](#sc-085). |
 | [Content moderation](features/content-moderation.md) | T5, T8; draft, source-state authority, reversible display effects and report privacy; [SC-082](#sc-082)–[SC-084](#sc-084). |
 | [Ratchet tree reference](features/ratchet-tree-reference.md) | A1–A2, A8, T3, T6, T8; draft, delivery-scoped reference authentication, `MLS-Exporter` blob key, MLS tree binding, pre-join blob contact and availability deadline; [SC-045](#sc-045). |
 

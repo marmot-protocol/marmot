@@ -1,6 +1,7 @@
 # Push notifications
 
-Status: adopted (`marmot-push-v1`); draft (`marmot-push-v2`).
+Status: draft (`marmot-push-v2`); shared push framework adopted with frozen legacy
+[`marmot-push-v1`](./push-notifications-v1.md).
 
 Security context: [protocol threat model](../security-considerations.md#t10-notification-service-and-platform-trust).
 
@@ -8,33 +9,36 @@ Push notifications let a sender give a recipient a delivery hint outside the nor
 
 Push notification support is optional. A group MUST still work when no client supports push notifications.
 
+This document defines the shared push transport/encryption/distribution framework and current draft `marmot-push-v2`.
+Frozen legacy `marmot-push-v1` (classical `secp256k1` `1,084`-byte `EncryptedToken`, local-only kind `451` owner
+proofs, 4-tuple record key, and `1,084`-byte trigger chunks) lives in
+[push-notifications-v1.md](./push-notifications-v1.md).
+
 ## Surfaces
 
-- App payload: token gossip event kinds `447`, `448`, and `449` carrying `"v": "marmot-push-v2"` (draft) or
-  `"v": "marmot-push-v1"` (adopted), carried inside ordinary encrypted group messages (see "Token gossip event shapes")
-  and sent at the times "Token distribution" defines.
-- Owner authentication:
-  - `marmot-push-v2` (draft): RFC 9420 §5.1.2 `SignWithLabel` (`"MarmotPushRecordV2"`) under the owning device's current
-    MLS `LeafNode.signature_key` over `PushSignedRecordV2`, bound to the member's `LeafNode[0x8013]`
-    ([../app-components/leaf-instance-v1.md](../app-components/leaf-instance-v1.md)) and anchored to the member's
-    account identity through the group's account-identity-proof component (`marmot.member.account-identity-proof.v3`
-    `0x8011` in [#538](https://github.com/marmot-protocol/marmot/issues/538), or
-    `marmot.member.account-identity-proof.v2` `0x8009` in
-    [../app-components/account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md)). Requires no local
-    Nostr signing event kind.
-  - `marmot-push-v1` (adopted): local-only Nostr signing event kind `451`, whose signature is carried as `owner_sig`
-    inside a token or removal entry (see "Owner authentication"). The signing event is never published.
+- App payload: token gossip event kinds `447`, `448`, and `449` carrying `"v": "marmot-push-v2"` (draft), carried inside
+  ordinary encrypted group messages (see "Token gossip event shapes") and sent at the times "Token distribution"
+  defines. Legacy `"v": "marmot-push-v1"` shapes are defined in
+  [push-notifications-v1.md](./push-notifications-v1.md).
+- Owner authentication: RFC 9420 §5.1.2 `SignWithLabel` (`"MarmotPushRecordV2"`) under the owning device's current MLS
+  `LeafNode.signature_key` over `PushSignedRecordV2`, bound to the member's `LeafNode[0x8013]`
+  ([../app-components/leaf-instance-v1.md](../app-components/leaf-instance-v1.md)) and anchored to the member's account
+  identity through the group's account-identity-proof component (`marmot.member.account-identity-proof.v3` `0x8011` in
+  [#538](https://github.com/marmot-protocol/marmot/issues/538), or `marmot.member.account-identity-proof.v2` `0x8009` in
+  [../app-components/account-identity-proof-v2.md](../app-components/account-identity-proof-v2.md)). Requires no local
+  Nostr signing event kind. (Legacy `marmot-push-v1` uses local-only kind `451` in
+  [push-notifications-v1.md](./push-notifications-v1.md#owner-authentication).)
 - Capabilities & optional LeafNode component: custom MLS extension capability marker
   `marmot.feature.push_notifications.v2` (`0xf2e3`,
   [../foundation/registries.md](../foundation/registries.md#marmot-custom-mls-extension-types)) in
   `LeafNode.capabilities.extensions`, and optional never-required LeafNode component `marmot.member.leaf-instance.v1`
   (`0x8013`, [../app-components/leaf-instance-v1.md](../app-components/leaf-instance-v1.md)).
-- Transport: Nostr push notification rumor kind `446` (`["v", "marmot-push-v2"]` or `["v", "marmot-push-v1"]`) for the
-  current Nostr binding. Unlike the kinds above, `446` is not an inner group payload: it is the rumor inside a
-  separately gift-wrapped trigger addressed to the notification server's inbox. The Nostr binding owns that outer
-  envelope and its publish targets.
-- Group state: no group-state transition and no persistent required group app component for either `marmot-push-v1` or
-  `marmot-push-v2`.
+- Transport: Nostr push notification rumor kind `446` (`["v", "marmot-push-v2"]`, or `["v", "marmot-push-v1"]` under
+  [push-notifications-v1.md](./push-notifications-v1.md#notification-trigger)) for the current Nostr binding. Unlike the
+  kinds above, `446` is not an inner group payload: it is the rumor inside a separately gift-wrapped trigger addressed
+  to the notification server's inbox. The Nostr binding owns that outer envelope and its publish targets.
+- Group state: no group-state transition and no persistent required group app component for either `marmot-push-v2` or
+  `marmot-push-v1`.
 
 ## Behavior
 
@@ -71,7 +75,7 @@ in-flight cached token records continue working until device records refresh.
 ## Token encryption
 
 When a device enables native push, it encrypts its platform token to the notification server. Both `marmot-push-v2` and
-`marmot-push-v1` share the same padded `TokenPlaintext`:
+legacy [`marmot-push-v1`](./push-notifications-v1.md#token-encryption) share the same padded `TokenPlaintext`:
 
 ```text
 TokenPlaintext = platform[1] || token_length[2] || device_token[token_length] || random_padding
@@ -135,46 +139,15 @@ server_key_id = 619b2acaaac3e4d4
 hpke_info     = 6d61726d6f742d707573682d746f6b656e2d7632647a2f8bde4d1a07209355b4a7250a5c5128e88b84bddc619ab7cba8d569b240efe4619b2acaaac3e4d4
 ```
 
-### Push v1 token encryption (`marmot-push-v1`, adopted)
-
-When encrypting a v1 token, a device encrypts `TokenPlaintext` to the notification server's Nostr public key:
-
-```text
-EncryptedToken = ephemeral_pubkey[32] || nonce[12] || ciphertext[1040]
-```
-
-`EncryptedToken` is exactly 1084 bytes.
-
-The encryption key is derived with secp256k1 ECDH and HKDF-SHA256:
-
-```text
-shared_x       = secp256k1_ecdh(ephemeral_privkey, server_pubkey)
-prk            = HKDF-SHA256-Extract(salt = "marmot-push-token-v1", IKM = shared_x)
-encryption_key = HKDF-SHA256-Expand(prk, info = "marmot-push-token-encryption", 32)
-```
-
-The HKDF hash is SHA-256 in both steps. `shared_x` is input keying material passed through Extract with the 20-byte
-ASCII salt `marmot-push-token-v1`; it is not used as a precomputed PRK. The Expand info is the 28-byte ASCII string
-`marmot-push-token-encryption` with no length prefix, and the output is a 32-byte key.
-
-`server_pubkey` is a 32-byte x-only secp256k1 key. ECDH lifts it to the curve point with even Y, following the BIP-340
-convention. `shared_x` is the 32-byte big-endian X coordinate of the resulting shared point, with no Y parity byte and
-no hashing before HKDF. `ephemeral_privkey` is a fresh secp256k1 scalar; its x-only public key is the
-`ephemeral_pubkey[32]` carried in `EncryptedToken`.
-
-Both encryption and decryption MUST reject an invalid x-only public key, an invalid local scalar, any ECDH failure, or
-an all-zero `shared_x`. A failed or all-zero result MUST NOT be passed to HKDF.
-
-The token is encrypted with ChaCha20-Poly1305, a random 12-byte nonce, and empty AAD. `ciphertext[1040]` is the combined
-AEAD output: the 1024-byte ciphertext of `TokenPlaintext` followed by the 16-byte Poly1305 authentication tag as a
-suffix (1024 + 16 = 1040). A recipient splits off the trailing 16 bytes as the tag and authenticates before decrypting.
+Legacy `marmot-push-v1` `1,084`-byte `secp256k1` `EncryptedToken` encryption is defined in
+[push-notifications-v1.md](./push-notifications-v1.md#token-encryption).
 
 ## Token fingerprint
 
-Both `marmot-push-v2` and `marmot-push-v1` carry a `token_fingerprint` string formatted as `sha256:` followed by 24
-lowercase hexadecimal characters (12 bytes). To prevent cross-group and cross-account correlation of a device's platform
-token — and offline matching by parties that do not know the MLS group id — a producer MUST derive `token_fingerprint`
-per `(group_id, member_id)` using SHA-256 over the canonical preimage:
+Both `marmot-push-v2` and legacy [`marmot-push-v1`](./push-notifications-v1.md) carry a `token_fingerprint` string
+formatted as `sha256:` followed by 24 lowercase hexadecimal characters (12 bytes). To prevent cross-group and
+cross-account correlation of a device's platform token — and offline matching by parties that do not know the MLS group
+id — a producer MUST derive `token_fingerprint` per `(group_id, member_id)` using SHA-256 over the canonical preimage:
 
 ```text
 PushTokenFingerprintPreimage =
@@ -206,9 +179,8 @@ Recipients do not hold `device_token` and therefore cannot verify the preimage; 
 (`sha256:` followed by 24 lowercase hex characters) and authenticate those 12 bytes inside the owner proof. Legacy
 producers that emit unsalted fingerprints remain wire-compatible during rollout; during mixed rollout, a legacy leaf
 retaining an unsalted fingerprint and an upgraded leaf for the same device will not deduplicate against each other until
-the legacy leaf is replaced or removed. When sending a kind `449` removal, a
-producer SHOULD carry the group-scoped `token_fingerprint` of the record being revoked and MUST NOT substitute an
-unsalted hash of `device_token`.
+the legacy leaf is replaced or removed. When sending a kind `449` removal, a producer SHOULD carry the group-scoped
+`token_fingerprint` of the record being revoked and MUST NOT substitute an unsalted hash of `device_token`.
 
 ### Token fingerprint test vector
 
@@ -244,13 +216,15 @@ These are unsigned Marmot app payloads like all inner app events; the envelope s
 [../foundation/application-messages.md](../foundation/application-messages.md). This section defines their `content`.
 
 The `content` of each kind is a JSON object carrying a version member `v` that MUST be either `"marmot-push-v2"` (draft)
-or `"marmot-push-v1"` (adopted), subject to the group negotiation and anti-downgrade rules in "Push v2 capability and
-version negotiation". A recipient MUST reject a payload with any other `v` value, and ignores unknown members. Senders
-also tag each gossip event with `["v", "<version>"]` matching `content.v`; the content member is the validated value.
+or `"marmot-push-v1"` (adopted, [push-notifications-v1.md](./push-notifications-v1.md)), subject to the group negotiation
+and anti-downgrade rules in "Push v2 capability and version negotiation". A recipient MUST reject a payload with any
+other `v` value, and ignores unknown members. Senders also tag each gossip event with `["v", "<version>"]` matching
+`content.v`; the content member is the validated value.
 
 ### Token entries (kinds 447 and 448)
 
-Kinds `447` and `448` share one per-version content shape.
+Kinds `447` and `448` share one per-version content shape. Legacy `"v": "marmot-push-v1"` token entries are defined in
+[push-notifications-v1.md](./push-notifications-v1.md#token-entries-kinds-447-and-448).
 
 #### Push v2 token entries (`marmot-push-v2`, draft)
 
@@ -306,64 +280,18 @@ current canonical leaf eligibility (`member_id_hex`, `leaf_index`, and `leaf_ins
 non-blank leaf in the current canonical ratchet tree), or fails `VerifyWithLabel` under that current leaf's
 `LeafNode.signature_key` ("Push v2 owner authentication").
 
-#### Push v1 token entries (`marmot-push-v1`, adopted)
-
-```json
-{
-  "v": "marmot-push-v1",
-  "tokens": [
-    {
-      "member_id_hex": "<64 lowercase hex characters>",
-      "leaf_index": 3,
-      "platform": "apns",
-      "token_fingerprint": "sha256:<24 hex characters>",
-      "server_pubkey_hex": "<64 lowercase hex characters>",
-      "relay_hint": "wss://relay.example.com",
-      "encrypted_token": "<standard base64 of one 1084-byte EncryptedToken>",
-      "owner_ts": 1735680000000,
-      "owner_sig": "<128 lowercase hex characters>"
-    }
-  ]
-}
-```
-
-- `tokens` MUST be an array of at most 32 token entries. A missing `tokens` member is read as an empty array. A present
-  non-array `tokens` member is advisory-invalid and contributes no entries. A sender with more records splits them
-  across multiple app events (see "Event size"). If the decoded array contains more than 32 entries, the recipient
-  treats the entire array as advisory-invalid before performing any entry signature verification; the carrying group
-  message remains valid.
-- `member_id_hex` is the owning member's account public key as 32-byte lowercase hex.
-- `leaf_index` is the owning device's MLS leaf index as an unsigned-integer JSON number.
-- `platform` is the string `apns` or `fcm`.
-- `token_fingerprint` is the string `sha256:` followed by 24 lowercase hex characters derived per
-  `(group_id, member_id)` as defined in [Token fingerprint](#token-fingerprint). It names a token in gossip and removals
-  without revealing token bytes or correlating devices across groups or accounts.
-- `server_pubkey_hex` is the notification server's Nostr public key as 32-byte lowercase hex.
-- `relay_hint` is an optional relay URL where the server accepts notification triggers. It is omitted when not set,
-  and a recipient treats an empty or whitespace-only value as absent.
-- `encrypted_token` is one 1084-byte `EncryptedToken` as standard base64 with padding.
-- `owner_ts` is the owning member's claimed Unix time in milliseconds as an unsigned-integer JSON number. It is the
-  owner-signed ordering stamp for this record (see "Owner authentication" and "Record key and ordering primitive"); a
-  recipient MUST NOT substitute the carrying event's `created_at` for it. At entry validation, `owner_ts` MUST NOT be
-  more than `3,600,000` milliseconds (one hour) ahead of the recipient's local wall clock.
-- `owner_sig` is the owner's BIP-340 Schnorr signature over the local-only owner-proof event id, as 64-byte (128
-  lowercase hex character) signature bytes (see "Owner authentication"). It binds every other field to
-  `member_id_hex`, so the record stays verifiable no matter which member relays it.
-
-A recipient MUST reject an entry whose `member_id_hex` or `server_pubkey_hex` is not 32-byte lowercase hex, whose
-`token_fingerprint` is not `sha256:` followed by exactly 24 hex characters, whose `platform` is unknown, whose
-`encrypted_token` does not decode to exactly 1084 bytes, whose `owner_sig` is not 64-byte lowercase hex, or whose
-`owner_sig` does not verify under "Owner authentication". It MUST also reject an entry whose `owner_ts` exceeds the
-one-hour future bound above. This local-time check can temporarily differ across clients, but token records are advisory
-local push state and never affect group-message or Commit validity; the finite bound prevents a far-future signed stamp
-from becoming a permanent high-water mark.
-
 ### Owner authentication
 
 Each token entry and each removal entry is self-authenticated by the owning member/device, independent of the member
 that carries it. This lets one member relay another member's records and removals (see "List response" and "Token
 distribution") so a group converges on the full token set without requiring every owner to be online, while preventing
 a relaying member from forging, repointing, or rolling back another member's routing.
+
+A record's authority comes only from `owner_sig` and current group membership, not from the carrying event's sender: a
+recipient applies a verified entry regardless of whether `message.sender` equals `member_id_hex`, and MUST drop any
+entry whose `member_id_hex` is not a current group member. Legacy `marmot-push-v1` owner authentication (kind `451`
+signing templates, `SignedRecord` bytes, and current/legacy group verification) is defined in
+[push-notifications-v1.md](./push-notifications-v1.md#owner-authentication).
 
 #### Push v2 owner authentication (`marmot-push-v2`, draft)
 
@@ -515,181 +443,6 @@ owner_sig (hex)   = 6fdbbfc9522115490f3a57d3d14c96a19d70a64755818dc69e3d9b5ac169
 owner_sig (b64)   = b9u/yVIhFUkPOlfT0UyWoZ1wpkdVgY3Gnj2bWsFpsXA/xnsbFKD/cZKX2r7vBx26j729pz7x9Q62M0kSsrXRDg==
 ```
 
-#### Canonical record bytes
-
-For `marmot-push-v1` (adopted), each entry has the following canonical byte string:
-
-```text
-SignedRecord = domain_tag
-            || group_id_len[2]            big-endian u16
-            || group_id[group_id_len]     the carrying group's MLS group id
-            || member_id[32]
-            || leaf_index[4]              big-endian u32
-            || platform_byte[1]
-            || server_pubkey[32]
-            || token_fingerprint[12]      the 12 bytes the sha256: prefix encodes
-            || owner_ts[8]                big-endian u64, milliseconds
-            || relay_hint_len[2]          big-endian u16, 0 when absent or for a removal
-            || relay_hint[relay_hint_len] UTF-8 bytes of the relay hint, empty when absent
-            || encrypted_token[1084]      removal entries omit this field
-```
-
-`SignedRecord` deliberately uses this feature-specific fixed-width v1 encoding rather than the Marmot binary profile's
-QUIC variable-length integers. Every integer is unsigned big-endian at the exact width shown, the two variable fields
-use the shown `u16` byte lengths, and the fields are concatenated without alignment or padding. Signers and verifiers
-MUST NOT substitute QUIC varints, TLS vectors, or a serialization-library default. A future incompatible encoding needs
-a new push content version and domain tag; it cannot reinterpret the `marmot-push-v1` ordering digest or legacy
-signature preimage.
-
-`domain_tag` is the 27-byte ASCII string `marmot-push-token-record-v1` for token entries (kinds `447`/`448`) and the
-28-byte ASCII string `marmot-push-token-removal-v1` for removal entries (kind `449`). A removal encodes
-`relay_hint_len` as zero, includes no `relay_hint` bytes, and omits the trailing `encrypted_token`. `group_id` is the raw
-MLS group id of the carrying group and is length-prefixed because the MLS group id is variable-length. `member_id` and
-`server_pubkey` are the raw 32-byte values the corresponding hex fields encode (both are Nostr x-only public keys).
-
-`SHA-256(SignedRecord)` is the record digest used only as the deterministic ordering tie-breaker in current groups. It
-is not the current `owner_sig` signature preimage.
-
-#### Current owner-proof signing event
-
-The current proof is a BIP-340 signature over the id of an exact, unpublished Nostr event. It is a feature-specific
-signature carrier and does not use the 104-byte `MarmotAuthorizationProof` envelope from
-[../foundation/authorization-proofs.md](../foundation/authorization-proofs.md).
-
-For a token entry, construct:
-
-```text
-pubkey     = member_id_hex
-created_at = 0
-kind       = 451
-tags       = [
-  ["d", "marmot-push-token-record-v1"],
-  ["group_id", group_id_hex],
-  ["member_id", member_id_hex],
-  ["leaf_index", leaf_index_decimal],
-  ["platform", platform],
-  ["server_pubkey", server_pubkey_hex],
-  ["token_fingerprint", token_fingerprint],
-  ["owner_ts", owner_ts_decimal],
-  ["relay_hint", relay_hint_or_empty],
-  ["encrypted_token_encoding", "base64"]
-]
-content    = encrypted_token_base64
-```
-
-For a removal entry, construct:
-
-```text
-pubkey     = member_id_hex
-created_at = 0
-kind       = 451
-tags       = [
-  ["d", "marmot-push-token-removal-v1"],
-  ["group_id", group_id_hex],
-  ["member_id", member_id_hex],
-  ["leaf_index", leaf_index_decimal],
-  ["platform", platform],
-  ["server_pubkey", server_pubkey_hex],
-  ["token_fingerprint", token_fingerprint],
-  ["owner_ts", owner_ts_decimal],
-  ["relay_hint", ""]
-]
-content    = ""
-```
-
-The event values are:
-
-- `group_id_hex`: the raw MLS group id of the carrying group as lowercase hexadecimal with no prefix;
-- `member_id_hex`: the entry's member id, which MUST also equal the event `pubkey`;
-- `leaf_index_decimal`: the entry's unsigned `leaf_index` as canonical decimal ASCII, with no leading zero except that
-  zero itself is `"0"`;
-- `platform`: the entry's exact `apns` or `fcm` string;
-- `server_pubkey_hex`: the entry's server public key as lowercase hexadecimal with no prefix;
-- `token_fingerprint`: the entry's complete `sha256:`-prefixed lowercase fingerprint string;
-- `owner_ts_decimal`: the entry's unsigned millisecond timestamp as canonical decimal ASCII, with no leading zero except
-  that zero itself is `"0"`;
-- `relay_hint_or_empty`: the entry's exact non-empty `relay_hint` string, with no Unicode normalization or whitespace
-  trimming, or the empty string when the member is absent or whitespace-only; and
-- `encrypted_token_base64`: standard base64 with padding of the exact 1084-byte `EncryptedToken`.
-
-The tags MUST appear exactly once and in the order shown. The event has no other tags. Its id is the SHA-256 digest of
-the NIP-01 canonical serialization
-
-```text
-[0, member_id_hex, 0, 451, tags, content]
-```
-
-using the Nostr-shaped-value rules in
-[../foundation/canonical-encoding.md](../foundation/canonical-encoding.md). The event is only a signing template and
-MUST NOT be published to relays.
-
-##### Removal signing test vector
-
-This fixture uses BIP-340 secret key `3` and all-zero 32-byte auxiliary randomness. The secret is test material only.
-The NIP-01 canonical event serialization is:
-
-```json
-[0,"f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",0,451,[["d","marmot-push-token-removal-v1"],["group_id","000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"],["member_id","f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9"],["leaf_index","3"],["platform","apns"],["server_pubkey","2f8bde4d1a07209355b4a7250a5c5128e88b84bddc619ab7cba8d569b240efe4"],["token_fingerprint","sha256:000102030405060708090a0b"],["owner_ts","1700000000000"],["relay_hint",""]],""]
-```
-
-The event id and resulting `owner_sig` are:
-
-```text
-event_id  = be12f4d029d3cac4034251949d6c013ff18eae00870e199012c7a97e8960b7a2
-owner_sig = 04c3588a6533399aeaebb6c596fab896186dd0af1f9724f2926d984d2876490c76e1d149127e0fa697d7f19a0807aa373e942f0eb33edc63071567f274ce3bec
-```
-
-A producer MUST validate a signed event returned by an external signer before copying its signature into `owner_sig`.
-The returned `pubkey`, `created_at`, `kind`, `tags`, and `content` MUST exactly equal the requested values, its event id
-MUST equal the locally recomputed id, and its BIP-340 signature MUST verify for that id and public key.
-
-A recipient reconstructs the exact event from the entry and carrying group's MLS group id, then verifies `owner_sig`
-against the event id under `member_id_hex`. An entry whose signature does not verify is dropped as advisory-invalid and
-never mutates the stored push-token records. Because the event binds `group_id`, `server_pubkey_hex`, `relay_hint`,
-`encrypted_token`, and `owner_ts`, a relaying member cannot move the record to another group, repoint it at a different
-notification server or relay, swap the token, or restamp it.
-
-The carrying event stays an ordinary unsigned Marmot app payload and MUST NOT carry a `sig` member (see "Validation").
-The local-only proof event itself is not carried; only its 64-byte signature is carried as `owner_sig` inside the
-record.
-
-#### Current and legacy group verification
-
-For `marmot-push-v1` (adopted), verification depends on the group profile (subject to the v2 anti-downgrade and
-coexistence rules in "Push v2 capability and version negotiation"):
-
-A current-profile v1 group is a group whose GroupContext requires component id `0x8009` under
-[`marmot.member.account-identity-proof.v2`](../app-components/account-identity-proof-v2.md) and does not require
-`0x8011` (`marmot.member.account-identity-proof.v3`, [#538](https://github.com/marmot-protocol/marmot/issues/538)). Every
-member leaf in a valid current-profile v1 group also contains a valid `0x8009` component. In such a group, a `marmot-push-v1`
-producer MUST create the kind `451` owner proof above, and a recipient MUST accept only that proof form for `marmot-push-v1`.
-A raw `SHA-256(SignedRecord)` signature or a push owner proof reconstructed with kind `450` is advisory-invalid in a
-current-profile group.
-
-A legacy group is an existing group outside that profile (requiring neither `0x8009` nor `0x8011`). To let legacy and
-upgraded v1 members remain in the same group, an upgraded `marmot-push-v1` producer in a legacy group MUST still create
-the kind `451` proof, while an upgraded recipient accepting `marmot-push-v1` MUST accept any of these forms:
-
-1. the current kind `451` owner proof above;
-2. the transitional event-shaped proof deployed before kind `451` was allocated, reconstructed from the exact same
-   tags and content above but with kind `450` and NIP-01 serialization
-   `[0, member_id_hex, 0, 450, tags, content]`; or
-3. the raw legacy proof: a BIP-340 signature under `member_id_hex` directly over the 32-byte
-   `SHA-256(SignedRecord)` digest.
-
-Kinds `450` and raw-digest proofs are verification-only legacy forms. A producer MUST NOT create either form. Legacy
-acceptance is scoped to legacy groups and does not reserve kind `450` for push: kind `450` belongs to the
-`marmot.member.account-identity-proof.v2` component.
-
-For both `marmot-push-v2` and `marmot-push-v1`, a record's authority comes only from `owner_sig` and current group
-membership, not from the carrying event's sender: a recipient applies a verified entry regardless of whether
-`message.sender` equals `member_id_hex`, and MUST drop any entry whose `member_id_hex` is not a current group member.
-In `marmot-push-v1`, an upgraded recipient SHOULD also check that `leaf_index` currently names an occupied (non-blank)
-leaf belonging to `member_id_hex` in the current canonical ratchet tree (dropping signed nonexistent, blank, or
-wrong-account indices without altering `marmot-push-v1` signed bytes). Because `marmot-push-v1` lacks
-`leaf_instance_id`, however, `marmot-push-v1` entries remain subject to replay if the same account later re-occupies the
-same `leaf_index` ([SC-085](../security-considerations.md#sc-085)); only `marmot-push-v2` closes same-account index reuse.
-
 ### Request, update, and announce (kind 447)
 
 A kind `447` event with a non-empty `tokens` array is a self-update: the sender shares its own current token record,
@@ -708,18 +461,14 @@ distribution"):
 }
 ```
 
-(`marmot-push-v1` uses `"v": "marmot-push-v1"` with the same `tokens` and `have` structure.)
-
 - `have` lists every eligible active token record and every retained tombstone the sender holds in the group **within
-  that payload version's namespace** (`marmot-push-v2` or `marmot-push-v1`).
+  that payload version's namespace** (`marmot-push-v2`, or `marmot-push-v1` under
+  [push-notifications-v1.md](./push-notifications-v1.md#announce-and-have-digests-kind-447)).
   - For `marmot-push-v2`, each element is the first 8 bytes of `record_digest_v2` ("Push v2 owner authentication"), as
     standard base64 with padding (12 characters), covering only currently eligible v2 records and active v2 tombstones
     matching a non-blank leaf in the current canonical ratchet tree (inactive records/tombstones whose
     `(member_id_hex, leaf_index, leaf_instance_id_hex, leaf_sig_key_hash_hex)` binding is absent from the current
     canonical tree MUST NOT be included).
-  - For `marmot-push-v1`, each element is the first 8 bytes of `SHA-256(SignedRecord)` for the entry that wrote that
-    v1 record or tombstone, as standard base64 with padding (12 characters). A v1 tombstone's digest uses the removal form
-    of `SignedRecord`.
 - Order is not significant, and a repeated element counts once. An element that is not a string decoding to exactly 8
   bytes names no record and is ignored.
 - `have` MUST NOT contain more than 4,096 elements. A sender that holds more records and tombstones than fit, under
@@ -745,18 +494,20 @@ else for it.
 ### List response (kind 448)
 
 A kind `448` event lists eligible active token records the sender holds in that version's namespace (`"v":
-"marmot-push-v2"` or `"v": "marmot-push-v1"`), one entry per record, including records the sender learned from other
-members. A member sends lists in a snapshot, with every eligible active record it holds for that version, and in a
-repair reply, with only the records an announcer lacks (see "Token distribution"). Each entry carries the original
-owner's `owner_sig` and `owner_ts`, so a recipient applies it under the same "Owner authentication" rule as kind `447`:
-any entry whose owner signature and current canonical eligibility verify is applied, even when the sender is not its
-owner. Entries that fail verification, name a non-member, or fail current-leaf/instance checks are dropped. To relay
-another member's record, a sender MUST reproduce every signed field, `owner_ts`, and `owner_sig` unchanged; it cannot
-mint records for members whose signatures or leaf keys it does not hold.
+"marmot-push-v2"`, or `"v": "marmot-push-v1"` under
+[push-notifications-v1.md](./push-notifications-v1.md#list-response-kind-448)), one entry per record, including records
+the sender learned from other members. A member sends lists in a snapshot, with every eligible active record it holds
+for that version, and in a repair reply, with only the records an announcer lacks (see "Token distribution"). Each entry
+carries the original owner's `owner_sig` and `owner_ts`, so a recipient applies it under the same "Owner authentication"
+rule as kind `447`: any entry whose owner signature and current canonical eligibility verify is applied, even when the
+sender is not its owner. Entries that fail verification, name a non-member, or fail current-leaf/instance checks are
+dropped. To relay another member's record, a sender MUST reproduce every signed field, `owner_ts`, and `owner_sig`
+unchanged; it cannot mint records for members whose signatures or leaf keys it does not hold.
 
 ### Removal (kind 449)
 
-For `marmot-push-v2` (draft):
+For `marmot-push-v2` (draft) (legacy `"v": "marmot-push-v1"` removals are defined in
+[push-notifications-v1.md](./push-notifications-v1.md#removal-kind-449)):
 
 ```json
 {
@@ -776,45 +527,24 @@ For `marmot-push-v2` (draft):
 }
 ```
 
-For `marmot-push-v1` (adopted):
-
-```json
-{
-  "v": "marmot-push-v1",
-  "removals": [
-    {
-      "member_id_hex": "<64 lowercase hex characters>",
-      "leaf_index": 3,
-      "platform": "apns",
-      "token_fingerprint": "sha256:<24 hex characters>",
-      "server_pubkey_hex": "<64 lowercase hex characters>",
-      "owner_ts": 1735680000000,
-      "owner_sig": "<128 lowercase hex characters>"
-    }
-  ]
-}
-```
-
 - `removals` MUST be an array of at most 32 removal entries. A missing `removals` member is read as an empty array. A
   present non-array `removals` member is advisory-invalid and contributes no removals. A sender with more removals
   splits them across multiple app events (see "Event size"). If the decoded array contains more than 32 entries, the
   recipient treats the entire array as advisory-invalid before performing any entry signature verification; the
   carrying group message remains valid.
-- The identifying members (`member_id_hex`, `leaf_index`, `leaf_instance_id_hex` for v2, `platform`,
-  `token_fingerprint`, `server_pubkey_hex`) use the same encodings and field rules defined for that version's token
-  entries. A removal entry MUST carry `leaf_index` (and in v2 `leaf_instance_id_hex`) so it targets exactly one
-  device membership's record and cannot revoke a sibling leaf's active token or another membership instance's token.
-- `owner_ts` and `owner_sig` are the owner-authenticated ordering stamp and signature: for `marmot-push-v2`, RFC 9420
-  `SignWithLabel` under the current leaf's signature key over the `removal(2)` form of `PushSignedRecordV2` (base64);
-  for `marmot-push-v1`, kind `451` over the removal template (hex). The same `0 .. 2^53 - 1` range and one-hour future
-  bound on `owner_ts` apply to removals; a removal beyond them is advisory-invalid.
+- The identifying members (`member_id_hex`, `leaf_index`, `leaf_instance_id_hex`, `platform`, `token_fingerprint`,
+  `server_pubkey_hex`) use the same encodings and field rules defined for `marmot-push-v2` token entries. A removal entry
+  MUST carry `leaf_index` and `leaf_instance_id_hex` so it targets exactly one device membership's record and cannot
+  revoke a sibling leaf's active token or another membership instance's token.
+- `owner_ts` and `owner_sig` are the owner-authenticated ordering stamp and RFC 9420 `SignWithLabel` signature under the
+  current leaf's signature key over the `removal(2)` form of `PushSignedRecordV2` (base64). The same `0 .. 2^53 - 1`
+  range and one-hour future bound on `owner_ts` apply to removals; a removal beyond them is advisory-invalid.
 
-A recipient deletes the stored token record and writes a tombstone for the removal's record key (`(member_id_hex,
-leaf_index, leaf_instance_id_hex, leaf_sig_key_hash_hex, platform, server_pubkey_hex)` in v2; `(member_id_hex,
-leaf_index, platform, server_pubkey_hex)` in v1) only when the removal passes "Owner authentication", current
-membership/eligibility checks, and the record key's ordering primitive (see "Record key and ordering primitive"). A
-removal that fails verification, names a non-member or ineligible leaf/instance, or loses the ordering race is dropped as
-advisory-invalid.
+A recipient deletes the stored token record and writes a tombstone for the removal's 6-tuple record key
+`(member_id_hex, leaf_index, leaf_instance_id_hex, leaf_sig_key_hash_hex, platform, server_pubkey_hex)` only when the
+removal passes "Owner authentication", current membership/eligibility checks, and the record key's ordering primitive
+(see "Record key and ordering primitive"). A removal that fails verification, names a non-member or ineligible
+leaf/instance, or loses the ordering race is dropped as advisory-invalid.
 
 A removal entry is owner-signed like a token entry, so any member can relay it. To relay another member's removal, a
 sender re-sends the entry in a kind `449` of the same `v` with every field, `owner_ts`, and `owner_sig` unchanged, and
@@ -849,20 +579,17 @@ message because of a token record's age, absence, or supersession.
 
 #### Record key and ordering primitive
 
-- For **`marmot-push-v2` (draft)**, the record key is the 6-tuple:
-  ```text
-  (member_id_hex, leaf_index, leaf_instance_id_hex, leaf_sig_key_hash_hex, platform, server_pubkey_hex)
-  ```
-  where `leaf_sig_key_hash_hex` is `SHA-256(leaf_signature_key)` as 64 lowercase hexadecimal characters
-  (`leaf_signature_key` is the canonical leaf's `LeafNode.signature_key` vector verified by `PushSignedRecordV2`). The
-  ordering primitive is `(owner_ts, record_digest_v2)`, compared as the integer `owner_ts` first and the 64-character
-  lowercase hex `record_digest_v2` as tie-breaker.
-- For **`marmot-push-v1` (adopted)**, the record key is the 4-tuple:
-  ```text
-  (member_id_hex, leaf_index, platform, server_pubkey_hex)
-  ```
-  and the ordering primitive is `(owner_ts, record_digest)`, compared as the integer `owner_ts` first and the
-  64-character lowercase hex `SHA-256(SignedRecord)` as tie-breaker.
+For **`marmot-push-v2` (draft)**, the record key is the 6-tuple:
+
+```text
+(member_id_hex, leaf_index, leaf_instance_id_hex, leaf_sig_key_hash_hex, platform, server_pubkey_hex)
+```
+
+where `leaf_sig_key_hash_hex` is `SHA-256(leaf_signature_key)` as 64 lowercase hexadecimal characters
+(`leaf_signature_key` is the canonical leaf's `LeafNode.signature_key` vector verified by `PushSignedRecordV2`). The
+ordering primitive is `(owner_ts, record_digest_v2)`, compared as the integer `owner_ts` first and the 64-character
+lowercase hex `record_digest_v2` as tie-breaker. (Legacy `marmot-push-v1` uses a 4-tuple record key and
+`SHA-256(SignedRecord)` in [push-notifications-v1.md](./push-notifications-v1.md#record-state-and-cleanup).)
 
 At most one active record exists per key per version per group. Including `leaf_index` prevents sibling devices from
 overwriting each other; in `marmot-push-v2`, also including `leaf_instance_id_hex` isolates two separate membership
@@ -896,17 +623,17 @@ the record it revokes, or that a member relays to a leaf that never held the rec
 record when it arrives.
 
 A tombstone is durable: it persists until a strictly-greater-stamped kind `447`/`448` entry clears it (as above) or
-the owning leaf or binding is cleared under "Canonical membership reconciliation and cleanup" below (for `marmot-push-v1`,
-when the owning member leaf leaves the group; for `marmot-push-v2`, once departure from that
-`(leaf_index, leaf_instance_id_hex, leaf_sig_key_hash_hex)` binding passes the group's rollback horizon). It MUST NOT be
-garbage-collected on any wall-clock, `owner_ts`, or arbitrary MLS-epoch count basis. Owner authentication makes records
-relay-portable: any current member can re-emit another member's still-valid `owner_sig`/`owner_ts` record inside a fresh,
-in-window kind `448` at any later epoch. So a tombstone (and, equivalently, the stored ordering stamp for a live record)
-is the only durable high-water mark that stops a relayed but stale signed record from resurrecting a revoked or superseded
-token, and it cannot be bounded by the retained app-payload window: unlike a record that could only ever arrive in its
-original carrying epoch, a relayed record's carrying epoch is unbounded. The per-key stamp and tombstone therefore
-persist for that leaf's (or `marmot-push-v2` key-and-instance binding's) active lifetime under "Canonical membership
-reconciliation and cleanup" below.
+the owning leaf or binding is cleared under "Canonical membership reconciliation and cleanup" below (for `marmot-push-v2`,
+once departure from that `(leaf_index, leaf_instance_id_hex, leaf_sig_key_hash_hex)` binding passes the group's rollback
+horizon; for `marmot-push-v1`, see [push-notifications-v1.md](./push-notifications-v1.md#record-state-and-cleanup)). It
+MUST NOT be garbage-collected on any wall-clock, `owner_ts`, or arbitrary MLS-epoch count basis. Owner authentication
+makes records relay-portable: any current member can re-emit another member's still-valid `owner_sig`/`owner_ts` record
+inside a fresh, in-window kind `448` at any later epoch. So a tombstone (and, equivalently, the stored ordering stamp
+for a live record) is the only durable high-water mark that stops a relayed but stale signed record from resurrecting a
+revoked or superseded token, and it cannot be bounded by the retained app-payload window: unlike a record that could
+only ever arrive in its original carrying epoch, a relayed record's carrying epoch is unbounded. The per-key stamp and
+tombstone therefore persist for that key-and-instance binding's (or, in v1, leaf's) active lifetime under "Canonical
+membership reconciliation and cleanup" below.
 
 #### Race handling
 
@@ -951,10 +678,8 @@ application, branch convergence/withdrawal, `Welcome` installation, and crash/re
     future memberships use a fresh `LeafNode[0x8013]` `instance_id` (and rotated keys change `L.signature_key`) against the
     current canonical ratchet tree, replaying old signed records from the removed leaf or retired signature key cannot
     re-establish any active record.
-- **`marmot-push-v1` cleanup:** When an accepted canonical Commit removes a member leaf, clients delete every stored
-  `marmot-push-v1` token record and tombstone whose `member_id_hex` and `leaf_index` match that removed leaf (presuming
-  branch reconciliation if convergence withdraws that Commit). Records for another current leaf with the same account
-  identity remain active. No kind `449` event is required for this cleanup.
+- **Legacy `marmot-push-v1` cleanup:** Defined in
+  [push-notifications-v1.md](./push-notifications-v1.md#record-state-and-cleanup).
 
 #### Best-effort revocation
 
@@ -965,8 +690,8 @@ branch convergence) is prevented by `LeafNode[0x8013]` instance binding and curr
 However, the notification server remains stateless and best-effort. Kind `449`, record replacement, and member cleanup
 change which records honest group members select for future triggers; they do not register revocation state with a
 notification server. The server does not receive the MLS-encrypted kind `447`/`448`/`449` events and has no group
-membership, record, or tombstone view against which it could prove that a presented `EncryptedToken` or
-`EncryptedTokenV2` is current.
+membership, record, or tombstone view against which it could prove that a presented `EncryptedTokenV2` (or legacy
+`EncryptedToken`) is current.
 
 Consequently, a cached encrypted token remains a wake capability for a removed or malicious member until the native
 platform token stops working or is replaced outside this protocol ([SC-075](../security-considerations.md#sc-075)).
@@ -1085,8 +810,8 @@ tombstones (`marmot-push-v2` active tombstones matching a current canonical leaf
 that version, after applying the announce's own entries, whose digests are not in `have`. Only a record or removal entry
 the device holds in full, with its `owner_sig`, counts, because only those can be relayed; inactive `marmot-push-v2`
 records or tombstones whose `(member_id_hex, leaf_index, leaf_instance_id_hex, leaf_sig_key_hash_hex)` binding does
-not match a non-blank leaf in the current canonical ratchet tree MUST NOT be included. If the announcer lacks nothing, the device sends nothing, so a group whose devices
-hold the same set sends no repair.
+not match a non-blank leaf in the current canonical ratchet tree MUST NOT be included. If the announcer lacks nothing,
+the device sends nothing, so a group whose devices hold the same set sends no repair.
 
 Otherwise the device ranks every non-blank leaf of the group's ratchet tree at the epoch in which the announce was
 sent, except the announcer's leaf. The announcer's leaf is the MLS-authenticated sender leaf of the message that
@@ -1145,7 +870,8 @@ split larger snapshots across multiple events accordingly.
 
 The 4,096-element maximum on `have` is in "Request, update, and announce (kind 447)". The 32-chunk maximum on kind `446`
 triggers ("Notification trigger") is separate and unchanged (`69,440` decoded bytes for `marmot-push-v2`; `34,688`
-decoded bytes for `marmot-push-v1`).
+decoded bytes for legacy `marmot-push-v1` in
+[push-notifications-v1.md](./push-notifications-v1.md#notification-trigger)).
 
 ### Timing values
 
@@ -1163,19 +889,18 @@ follows, so that a new leaf whose adder sends no snapshot still gets it.
 
 ### Reinitialization
 
-Because both `marmot-push-v2` (`PushSignedRecordV2` + `LeafNode[0x8013]`) and `marmot-push-v1` (`kind 451`) bind push
-tokens to `(group_id, leaf_index)` and leaf/instance state, a `ReInit` upgrade from `G_old` to `G_new`
+Because `marmot-push-v2` (`PushSignedRecordV2` + `LeafNode[0x8013]`) — and legacy `marmot-push-v1` (`kind 451`,
+[push-notifications-v1.md](./push-notifications-v1.md#token-distribution-and-reinitialization)) — bind push tokens to
+`(group_id, leaf_index)` and leaf/instance state, a `ReInit` upgrade from `G_old` to `G_new`
 ([../protocol-core/reinit.md](../protocol-core/reinit.md)) invalidates pre-`ReInit` push bindings (`new_group_id`
 differs, `leaf_index` and leaf signature keys in `G_new` may change, and `G_new` requires fresh `LeafNode[0x8013]`
 instance ids):
 
-- After installing or founding `G_new`:
-  - for **`marmot-push-v2`**: each surviving device installs a fresh `LeafNode[0x8013]` `instance_id` on `G_new` per
-    [../app-components/leaf-instance-v1.md#lifecycle-and-production](../app-components/leaf-instance-v1.md#lifecycle-and-production)
-    and signs and distributes its fresh `PushSignedRecordV2` on `G_new`;
-  - for **`marmot-push-v1`** (when `G_new` is not a strict v2-only group under "Coexistence, anti-downgrade, and
-    migration from v1"): each member device signs a fresh `kind 451` record for `(new_group_id, new_leaf_index)` and
-    distributes it on `G_new`.
+- After installing or founding `G_new`, each surviving `marmot-push-v2` device installs a fresh `LeafNode[0x8013]`
+  `instance_id` on `G_new` per
+  [../app-components/leaf-instance-v1.md#lifecycle-and-production](../app-components/leaf-instance-v1.md#lifecycle-and-production)
+  and signs and distributes its fresh `PushSignedRecordV2` on `G_new`. (For legacy `marmot-push-v1` when permitted on
+  `G_new`, see [push-notifications-v1.md](./push-notifications-v1.md#token-distribution-and-reinitialization).)
 - Once `G_old` is `Reinitialized`, clients stop emitting triggers for `old_group_id`, delete `G_old` push records and
   tombstones when `G_old` state is retired, and transition notification subscriptions to `new_group_id`.
 
@@ -1210,9 +935,10 @@ authenticated `0x647a` `server_kem_pk` for its notification server.
      downgrade to classical `kind 451` proofs or `secp256k1` `EncryptedToken`).
 2. **Coexistence groups:**
    - In any group that does not require `0x8011` (and outside a PQ-only local policy):
-     - Upgraded clients accept both `marmot-push-v2` and `marmot-push-v1` gossip in separate events and store their
-       records and tombstones in separate per-version namespaces (never rejecting valid `marmot-push-v1` gossip solely
-       because leaves advertise `0xf2e3`).
+     - Upgraded clients accept both `marmot-push-v2` and legacy
+       [`marmot-push-v1`](./push-notifications-v1.md) gossip in separate events and store their records and tombstones
+       in separate per-version namespaces (never rejecting valid `marmot-push-v1` gossip solely because leaves advertise
+       `0xf2e3`).
      - An upgraded device with a valid `LeafNode[0x8013]` and authenticated server `server_kem_pk` publishes its own
        `marmot-push-v2` record (`kind 447`). If the device lacks `LeafNode[0x8013]` (such as before its post-join
        self-update completes) or its notification server has not yet published an authenticated `0x647a` `server_kem_pk`
@@ -1235,24 +961,20 @@ authenticated `0x647a` `server_kem_pk` for its notification server.
        `marmot-push-v1` chunks are NEVER mixed in one `kind 446` rumor.
 3. **Notification server migration:** Notification servers deploying `marmot-push-v2` SHOULD operate dual-stack during
    transition, handling both `["v", "marmot-push-v2"]` triggers (`2,170`-byte `EncryptedTokenV2` chunks) and
-   `["v", "marmot-push-v1"]` triggers (`1,084`-byte `EncryptedToken` chunks) until `marmot-push-v1` traffic retires.
+   `["v", "marmot-push-v1"]` triggers (`1,084`-byte `EncryptedToken` chunks,
+   [push-notifications-v1.md](./push-notifications-v1.md#notification-trigger)) until `marmot-push-v1` traffic retires.
 
 ## Notification trigger
 
-A kind `446` rumor carries either `marmot-push-v2` or `marmot-push-v1` tokens, never both in the same rumor:
+A kind `446` rumor carries either `marmot-push-v2` or legacy `marmot-push-v1` tokens, never both in the same rumor. For
+`marmot-push-v2` (draft) (legacy `["v", "marmot-push-v1"]` triggers are defined in
+[push-notifications-v1.md](./push-notifications-v1.md#notification-trigger)):
 
-- **For `marmot-push-v2` (draft):**
-  - `content`: one standard-base64 string decoding to `1` to `32` concatenated `2,170`-byte chunks (`2,170` to `69,440`
-    decoded bytes), each either an `EncryptedTokenV2` or random padding ("Padding and batching"). Because every trigger
-    carries at least one padding chunk, a sender's v2 trigger carries at most `31` `EncryptedTokenV2` chunks.
-  - a `["v", "marmot-push-v2"]` tag, and no other tag;
-  - `pubkey`: a fresh ephemeral key.
-- **For `marmot-push-v1` (adopted):**
-  - `content`: one standard-base64 string decoding to `1` to `32` concatenated `1,084`-byte chunks (`1,084` to `34,688`
-    decoded bytes), each either an `EncryptedToken` or random padding ("Padding and batching"), at most `31`
-    `EncryptedToken` chunks per sender-built trigger;
-  - a `["v", "marmot-push-v1"]` tag, and no other tag;
-  - `pubkey`: a fresh ephemeral key.
+- `content`: one standard-base64 string decoding to `1` to `32` concatenated `2,170`-byte chunks (`2,170` to `69,440`
+  decoded bytes), each either an `EncryptedTokenV2` or random padding ("Padding and batching"). Because every trigger
+  carries at least one padding chunk, a sender's v2 trigger carries at most `31` `EncryptedTokenV2` chunks;
+- a `["v", "marmot-push-v2"]` tag, and no other tag;
+- `pubkey`: a fresh ephemeral key.
 
 The content field follows the Nostr transport byte-encoding rule: standard base64 with padding and no `encoding` tag.
 
@@ -1299,18 +1021,18 @@ decrypts to dispatch the native push.
 
 A sender MUST append at least one padding chunk to every kind `446` trigger it builds, and MAY append further padding
 chunks to obscure the real chunk count from relays or other observers of the encrypted gift-wrap length. Each padding
-chunk matches the trigger version's chunk size (**`2,170` bytes** for `marmot-push-v2`; **`1,084` bytes** for
-`marmot-push-v1`), sampled independently and uniformly with a cryptographically secure random generator, and fresh for
-every trigger. Padding is allowed to fail notification-server parsing or decryption, and the server discards it through
-the same per-chunk path as a token chunk that fails to decrypt ("Validation"). Padding therefore hides the real chunk
-count from relays and other observers but not from the notification server, which can tell padding from a token it
-decrypts.
+chunk matches the trigger version's chunk size (**`2,170` bytes** for `marmot-push-v2`; **`1,084` bytes** for legacy
+`marmot-push-v1` in [push-notifications-v1.md](./push-notifications-v1.md#notification-trigger)), sampled independently
+and uniformly with a cryptographically secure random generator, and fresh for every trigger. Padding is allowed to fail
+notification-server parsing or decryption, and the server discards it through the same per-chunk path as a token chunk
+that fails to decrypt ("Validation"). Padding therefore hides the real chunk count from relays and other observers but
+not from the notification server, which can tell padding from a token it decrypts.
 
-The required padding chunk is what keeps distinct triggers distinct. A sender carries each encrypted token (`EncryptedTokenV2`
-or `EncryptedToken`) exactly as its owner published it in a token record ("Token entries"). Without fresh padding, every
-trigger a sender builds from the same token records in the same order would have the same content, and a server
-deduplicating by content hash ("Replay and freshness") would ignore all but the first as replays. A notification server
-does not check for padding (see "Validation").
+The required padding chunk is what keeps distinct triggers distinct. A sender carries each encrypted token
+(`EncryptedTokenV2` or legacy `EncryptedToken`) exactly as its owner published it in a token record ("Token entries").
+Without fresh padding, every trigger a sender builds from the same token records in the same order would have the same
+content, and a server deduplicating by content hash ("Replay and freshness") would ignore all but the first as replays.
+A notification server does not check for padding (see "Validation").
 
 A sender MAY batch notifications for a short period.
 
@@ -1327,7 +1049,8 @@ because a related push hint was missing, delayed, duplicated, or malformed.
 
 Push notifications draw a sharp line between two failure classes:
 
-- **Advisory push hygiene.** Everything in this document — a malformed or unsupported token entry, an entry whose
+- **Advisory push hygiene.** Everything in this document (and in
+  [push-notifications-v1.md](./push-notifications-v1.md)) — a malformed or unsupported token entry, an entry whose
   `owner_sig` fails to verify, fails `LeafNode[0x8013]` / current-leaf checks, or names a non-member, a token entry or
   removal that loses an ordering race, a stale or replayed kind `446` trigger, a missing relay hint, a failed token
   decrypt at the server — is advisory. The correct response is to drop the offending datum and continue. None of it
@@ -1340,10 +1063,11 @@ Push notifications draw a sharp line between two failure classes:
   This feature adds no new way for push content to invalidate a group message.
 
 Put plainly: kind `447`/`448`/`449` are ordinary unsigned Marmot app events, so they share the app payload's
-validity rules; their push-specific `content` checks below only decide whether an individual token entry or removal is
+validity rules; their push-specific `content` checks only decide whether an individual token entry or removal is
 applied, never whether the group message is valid.
 
-A recipient applies the per-field rejection rules in "Token entries" and "Removal" at the entry granularity: reject the
+A recipient applies the per-field rejection rules in "Token entries" and "Removal" (and in
+[push-notifications-v1.md](./push-notifications-v1.md) for legacy v1 entries) at the entry granularity: reject the
 individual entry, keep processing the rest, and never let an entry failure propagate to group-message validity.
 
 Notification servers MUST ignore malformed notification triggers and MUST NOT dispatch a notification for them,
@@ -1355,17 +1079,13 @@ including:
 - invalid base64 content;
 - for `marmot-push-v2`: empty decoded content, decoded length not a multiple of `2,170` bytes, or content exceeding
   `32` chunks (`69,440` decoded bytes); this length check occurs before any HPKE work;
-- for `marmot-push-v1`: empty decoded content, decoded length not a multiple of `1,084` bytes, or content exceeding
-  `32` chunks (`34,688` decoded bytes); this length check occurs before any ECDH or AEAD work.
+- for legacy `marmot-push-v1`: the `1,084`-byte chunk and `34,688`-byte bounds in
+  [push-notifications-v1.md](./push-notifications-v1.md#validation).
 
-Within a structurally valid trigger:
-
-- For `marmot-push-v2`, the server processes each `2,170`-byte chunk independently: it skips any chunk with an
-  unsupported `kem_id` (`!= 0x647a`), unknown `server_key_id`, invalid `enc`, failed HPKE `OpenBase` authentication,
-  invalid `platform` byte, or invalid `token_length`, and continues with the remaining chunks.
-- For `marmot-push-v1`, the server processes each `1,084`-byte chunk independently: it skips any chunk with an invalid
-  ephemeral key, failed ECDH/HKDF, failed AEAD authentication, invalid `platform` byte, or invalid `token_length`, and
-  continues with the remaining chunks.
+Within a structurally valid `marmot-push-v2` trigger, the server processes each `2,170`-byte chunk independently: it
+skips any chunk with an unsupported `kem_id` (`!= 0x647a`), unknown `server_key_id`, invalid `enc`, failed HPKE
+`OpenBase` authentication, invalid `platform` byte, or invalid `token_length`, and continues with the remaining chunks.
+(Legacy `marmot-push-v1` per-chunk handling is in [push-notifications-v1.md](./push-notifications-v1.md#validation).)
 
 Random padding is discarded through the same per-chunk path.
 
@@ -1380,15 +1100,17 @@ later trigger.
 Push notifications are an optional feature. A group MUST keep working when no member supports them, and nothing in this
 document changes group state.
 
-The `marmot-push-v2` (draft) and `marmot-push-v1` (adopted) shapes above are the interop surface:
+The `marmot-push-v2` (draft) and frozen legacy [`marmot-push-v1`](./push-notifications-v1.md) (adopted) shapes are the
+interop surface:
 
 - `marmot-push-v2` introduces hybrid HPKE `X-Wing` (`0x647a`) `EncryptedTokenV2` (`2,170` bytes), MLS-leaf
   `SignWithLabel` (`"MarmotPushRecordV2"`) owner proofs over `PushSignedRecordV2`, per-membership `LeafNode[0x8013]`
   (`marmot.member.leaf-instance.v1`) lifetime binding (`leaf_instance_id_hex`), capability marker `0xf2e3`, and
   `2,170`-byte kind `446` trigger chunks under `["v", "marmot-push-v2"]`.
-- `marmot-push-v1` uses `1,084`-byte `secp256k1` `EncryptedToken`, `kind 451` local owner proofs (with transitional
-  kind `450` and raw-digest proofs accepted only in legacy groups without `0x8009`/`0x8011`), and `1,084`-byte kind `446`
-  trigger chunks under `["v", "marmot-push-v1"]`.
+- Legacy `marmot-push-v1` (`1,084`-byte `secp256k1` `EncryptedToken`, `kind 451` local owner proofs with transitional
+  kind `450` and raw-digest proofs accepted only in legacy groups without `0x8009`/`0x8011`, and `1,084`-byte kind `446`
+  trigger chunks under `["v", "marmot-push-v1"]`) is documented in
+  [push-notifications-v1.md](./push-notifications-v1.md).
 - The optional `have` member of kind `447` is supported in both `marmot-push-v2` and `marmot-push-v1`; a v1 recipient
   that does not know `have` ignores it.
 - Earlier exploratory versions that carried token gossip in `token` tags with empty content, left the sender's leaf

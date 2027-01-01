@@ -36,6 +36,7 @@ new direction is tracked in [ideas/](./ideas/README.md) because it affects this 
     [app-components/group-encrypted-media-v1.md](./app-components/group-encrypted-media-v1.md)
 - MIP-05, Push Notifications: Draft and optional.
   - Feature flow: [features/push-notifications.md](./features/push-notifications.md)
+  - Frozen v1 behavior: [features/push-notifications-v1.md](./features/push-notifications-v1.md)
 - MIP-06, Multi-Device Support: Being redesigned; partly specified.
   - Direction (non-normative): [ideas/multi-device.md](./ideas/multi-device.md)
   - Account-versus-leaf rules and devices: [foundation/identity.md](./foundation/identity.md)

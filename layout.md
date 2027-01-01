@@ -78,6 +78,7 @@ features/
   agents-in-chats.md
   agents-in-chats-examples.json
   push-notifications.md
+  push-notifications-v1.md
   device-pairing.md
   group-reinit.md
   ratchet-tree-reference.md
