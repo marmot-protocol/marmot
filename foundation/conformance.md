@@ -22,24 +22,19 @@ the owning documents:
      publish lifecycle, inbound processing, convergence, retained history, durability, and `ReInit`);
    - [../app-components/README.md](../app-components/README.md) and the component validation rules required for
      consensus: the required core components (`0x8003` admin policy, `0x800c` lifecycle, `0x8009` account identity
-     proof v2 — plus `0x8011` v3 when advertising hybrid/post-quantum proofs — and `0x8004` Nostr routing), plus every
-     row of the receiver table in
+     proof v2 — plus `0x8011` v3 when advertising hybrid/post-quantum proofs — and `0x8004` Nostr routing), plus the
+     complete receiver validation and opaque-preservation rules in
      [../app-components/README.md#which-rules-apply](../app-components/README.md#which-rules-apply) (including retired
      `0x8006` per
      [agent-text-stream-quic-v1.md#retirement](../app-components/agent-text-stream-quic-v1.md#retirement), which needs
-     no QUIC code). Only ids that table assigns to the opaque rule are preserved as opaque bytes, and only the
-     user-facing feature behavior for optional components (rendering, sending, media handling, or initiating `ReInit`)
-     is optional; receiver state/update/authorization validation is mandatory so mixed groups never fork. A client that
-     advertises `marmot.group.reinit.v1` (`0x8010`) also implements the member side of
+     no QUIC code). Only the user-facing feature behavior for optional components (rendering, sending, media handling,
+     or initiating `ReInit`) is optional; receiver state/update/authorization validation is mandatory so mixed groups
+     never fork. A client that advertises `marmot.group.reinit.v1` (`0x8010`) also implements the member side of
      [../features/group-reinit.md](../features/group-reinit.md) (answering `kind 462` requests with `kind 463` offers,
      retaining offers, and joining the `ReInit` Welcome); a client that does not must not advertise `0x8010`;
    - at least one transport binding (currently [../transports/nostr.md](../transports/nostr.md); on Nostr, Welcome
-     wrapping follows
-     [../transports/nostr.md#selection-downgrade-resistance-and-fallback](../transports/nostr.md#selection-downgrade-resistance-and-fallback)
-     — `0x8014`-capable inviters use `kind 442` for `0x8014`-bearing target KeyPackages and `kind 444` for legacy
-     targets, while `0x8014`-unaware clients remain interoperable via `kind 444` under
-     [nostr-welcome-wrap-key-v1.md#migration](../app-components/nostr-welcome-wrap-key-v1.md#migration), though strict
-     receivers may refuse legacy `kind 444`).
+     wrapping and legacy compatibility follow
+     [../transports/nostr.md#selection-downgrade-resistance-and-fallback](../transports/nostr.md#selection-downgrade-resistance-and-fallback)).
 
    For unrecognized inner app-event kinds, a Core Marmot client follows
    [application-messages.md#message-kinds](./application-messages.md#message-kinds): it delivers accepted payloads to
