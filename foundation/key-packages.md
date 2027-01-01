@@ -264,14 +264,17 @@ To deduplicate a multi-suite device cleanly without losing freshness accuracy:
 2. **Adding to an existing group (fixed ciphersuite `G`):** Filter each logical device's candidates to those matching `G`
    and the group's required capabilities (leaving at most one candidate per logical device). Apply freshness, ranking, the
    20-device limit, and single-stale-fallback over those filtered per-device candidates.
-3. **Founding creation (selecting ciphersuite `G`):** Evaluate compatibility and freshness per candidate across the
-   creator's supported registered ciphersuites in preference order, subject to feature rules such as linked siblings in
-   [../features/sibling-welcomes.md](../features/sibling-welcomes.md#creating-a-chat). First identify each invitee
-   account's selected logical devices: every logical device holding at least one fresh, valid, compatible candidate in
-   some creator-supported ciphersuite (up to the 20 highest-ranked logical devices), or — if that account has no fresh
-   logical device in any supported ciphersuite — the single logical device with the highest-ranked valid compatible
-   candidate. Then select the creator's highest-preference eligible ciphersuite `G` from the first tier below that
-   succeeds:
+3. **Founding creation (selecting ciphersuite `G`):** This procedure refines and takes precedence over the general
+   founding ciphersuite recommendation in
+   [../protocol-core/group-setup.md](../protocol-core/group-setup.md#creation-flow) whenever KeyPackage freshness or
+   mixed-suite device coverage requires choosing among fallback suites. Evaluate compatibility and freshness per
+   candidate across the creator's supported registered ciphersuites in preference order, subject to feature rules such
+   as linked siblings in [../features/sibling-welcomes.md](../features/sibling-welcomes.md#creating-a-chat). First
+   identify each invitee account's selected logical devices: every logical device holding at least one fresh, valid,
+   compatible candidate in some creator-supported ciphersuite (up to the 20 highest-ranked logical devices), or — if
+   that account has no fresh logical device in any supported ciphersuite — the single logical device with the
+   highest-ranked valid compatible candidate. Then select the creator's highest-preference eligible ciphersuite `G` from
+   the first tier below that succeeds:
 
    - **Full selected-device coverage:** `G` gives **every** selected logical device across all intended initial invitees
      a qualifying candidate in `G` (a fresh valid compatible candidate if that account has any fresh logical device, or
@@ -290,8 +293,10 @@ To deduplicate a multi-suite device cleanly without losing freshness accuracy:
 
    If no single eligible ciphersuite covers every intended initial invitee account even under per-suite stale fallback,
    no common compatible suite exists: an account with no valid compatible candidate in a suite is uninvitable in that
-   suite (distinct from an omitted device of an otherwise covered account), and incompatible invitee accounts cannot be
-   added in the same founding Commit. Once `G` is selected, apply fixed-suite per-device selection (step 2) in `G`.
+   suite (distinct from an omitted device of an otherwise covered account), and the creator MUST NOT mix ciphersuites —
+   it either rejects the founding invitation or excludes the incompatible invitee account(s) per invite policy and
+   reruns selection over the remaining invitees. Once `G` is selected, apply fixed-suite per-device selection (step 2)
+   in `G`.
 
 Once the group ciphersuite `G` is fixed and per-device filtering has run, an inviter SHOULD select every valid, fresh
 per-device candidate for that account. It MUST NOT select more than 20 KeyPackages (i.e., 20 logical devices) for one

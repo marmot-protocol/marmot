@@ -203,14 +203,14 @@ keep the blob available as follows:
   unreleased delivery was still held before terminating). The inviter SHOULD NOT delete the blob earlier because
   invitees joined or an individual delivery's repair ended: the host would learn which fetchers joined.
 - **When every delivery obligation terminates before release (while the originating Commit remains valid):** Because no
-  delivery ever released the reference, no `available_until` deadline or post-join privacy hold applies; custody ends
-  immediately once the last unreleased obligation terminates (for example, due to `Lifetime.not_after` expiry, target
-  ineligibility, or chat termination before release under
-  [sibling-welcomes.md#sending-a-sibling-welcome](./sibling-welcomes.md#sending-a-sibling-welcome)), and the inviter
-  SHOULD delete the blob from every endpoint with its ephemeral key.
+  delivery ever released the reference, no `available_until` deadline or post-join privacy hold applies; the inviter
+  MUST end custody immediately once the last unreleased obligation terminates (for example, due to `Lifetime.not_after`
+  expiry, target ineligibility, or chat disbanding/discard before release under
+  [sibling-welcomes.md#sending-a-sibling-welcome](./sibling-welcomes.md#sending-a-sibling-welcome)) and MUST attempt to
+  delete the blob from every endpoint with its ephemeral key.
 - **When the Commit is abandoned or its branch is terminally invalidated:** Regardless of whether any delivery was
-  already released, the inviter withdraws its Welcomes, ends custody immediately, and SHOULD delete the blob from every
-  endpoint with its ephemeral key.
+  already released, the inviter MUST withdraw its Welcomes, end custody immediately, and attempt to delete the blob from
+  every endpoint with its ephemeral key.
 
 While keeping the blob available, the inviting device SHOULD check that each locator still serves it when releasing a
 previously held delivery, when republishing or repairing a delivery, and periodically, and SHOULD upload the identical

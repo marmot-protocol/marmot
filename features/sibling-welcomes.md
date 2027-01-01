@@ -675,15 +675,11 @@ never modifying an already-installed copy.
   [Private sibling Add admission](#private-sibling-add-admission) MUST hold any new carrier (initial or repair) while
   the sender's device-group leaf is unclaimed. When the Commit uses a ratchet tree reference
   ([ratchet-tree-reference.md](./ratchet-tree-reference.md#upload)), the sender MUST upload the single shared encrypted
-  Commit blob before starting the Commit's publish obligation (or founding canonical write) and follow the Commit-level
-  custody rules in
-  [ratchet-tree-reference.md#availability-and-lifetime](./ratchet-tree-reference.md#availability-and-lifetime): it MUST
-  retain the blob and its custody state across restarts while any delivery of that Commit (including a held
-  `SiblingWelcomeV4` waiting on device-group readiness, even after the originating chat Commit settles and after other
-  already-released deliveries of that Commit expire) remains owed and unreleased, and once no owed unreleased delivery
-  remains, until the latest `available_until` among all released deliveries of that Commit — ending custody and
-  deleting the blob immediately if every delivery obligation of the Commit ended before release, or if the Commit is
-  abandoned or terminally invalidated.
+  Commit blob before starting the Commit's publish obligation (or founding canonical write) and MUST follow Commit-level
+  blob custody, retention across restarts, and deletion under
+  [ratchet-tree-reference.md#availability-and-lifetime](./ratchet-tree-reference.md#availability-and-lifetime) (counting
+  every held `SiblingWelcomeV4` waiting on device-group readiness or another temporary hold as an owed unreleased
+  delivery).
 - **No transport Welcome delivery:** A sender MUST NOT deliver a Welcome consuming a private KeyPackage through the
   transport binding's Welcome delivery. External accounts added by the same Commit receive theirs via the transport
   binding as usual.
@@ -693,15 +689,18 @@ never modifying an already-installed copy.
   Add Commits cannot lose branch selection ([../protocol-core/publish-lifecycle.md](../protocol-core/publish-lifecycle.md))
   and need no origin check.
 - **Deferred vs. terminal loss:** A merely deferred Add, temporarily unavailable/settling/unverified origin state,
-  unclaimed sender device-group leaf, or transient target hold (such as legacy `moved` status before removal) MUST hold
-  an unreleased delivery rather than ending it. A terminally ineligible Add MUST permanently end the Welcome's delivery
-  obligation (retained across restarts). An unreleased delivery obligation also permanently terminates before release —
-  and new deliveries MUST stop — if the chat is disbanded, its local copy is discarded, recovery is `Unrecoverable`, the
-  sender no longer trusts the device group, the consumed private KeyPackage's `Lifetime.not_after` passes, or the target
-  is permanently excluded (slot gone, sender-decided local removal, status `leaving`, or failed approver-owned link).
-  For a released `SiblingWelcomeV4`, the sender MUST NOT resend or repair a carrier after `ratchet_tree.available_until`
-  (or `Lifetime.not_after`). When releasing a previously held `SiblingWelcomeV4`, the sender SHOULD verify that each
-  locator still serves the identical blob and re-upload it where lost.
+  recovery in `Unrecoverable` (which MAY still repair to `Stable` under
+  [../protocol-core/group-state.md](../protocol-core/group-state.md)), unclaimed sender device-group leaf, or transient
+  target hold (such as legacy `moved` status before removal) MUST stop new carriers while the condition persists and
+  MUST hold an unreleased delivery rather than permanently ending it (rechecking origin once settled or repaired). A
+  terminally ineligible Add MUST permanently end the Welcome's delivery obligation (retained across restarts). An
+  unreleased delivery obligation also permanently terminates before release — and new deliveries MUST stop — if the chat
+  is disbanded, its local copy is discarded, the sender no longer trusts the device group, the consumed private
+  KeyPackage's `Lifetime.not_after` passes, or the target is permanently excluded (slot gone, sender-decided local
+  removal, status `leaving`, or failed approver-owned link). For a released `SiblingWelcomeV4`, the sender MUST NOT
+  resend or repair a carrier after `ratchet_tree.available_until` (or `Lifetime.not_after`). When releasing a previously
+  held `SiblingWelcomeV4`, the sender SHOULD verify that each locator still serves the identical blob and re-upload it
+  where lost.
 - **Handed-off carriers:** A carrier already handed off as an MLS application message follows the active transport
   binding's publication rules without recall or cancellation (even if the chat's Add later loses branch selection).
 
