@@ -47,8 +47,9 @@ device does not rotate its key in this version; if it loses the private half, it
 the new public half the same way.
 
 A device MUST NOT change another device's `history_key`; an update replacing another device's entry for another reason
-(such as a rename) MUST preserve that entry's `history_key`. This rule binds senders only: a roster update that changes
-another device's `history_key` remains valid ([Security considerations](#security-considerations)).
+(such as a rename) MUST preserve that entry's `history_key`. Receivers enforce this deterministically: only the device
+whose leaf identifies slot `S` may set or change `S`'s `history_key`, and an adding Commit leaves `history_key` absent
+([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md#field-authorship-and-rejected-slots)).
 
 To seal a value to a device, a sender MUST use `EncryptWithLabel` ([RFC 9420](https://www.rfc-editor.org/rfc/rfc9420),
 section 5.1.3) under the HPKE of the device group's ciphersuite with that device's `history_key`, label
@@ -293,10 +294,12 @@ History deliveries are not group state. Summarizing [History deliveries](#histor
 
 ## Security considerations
 
-- Any device of the account can rewrite another device's `history_key`, including a stolen linked device until it is
-  removed. Siblings then seal history meant for that device to a key the stolen device chose, until that device writes
-  its own key back. That history can include chats the stolen device is not in, such as a chat kept off a device linked
-  with `"add to all my chats"` off.
+- Receivers enforce that only slot `S`'s own device may set or change `S`'s `history_key`, and that an adding Commit
+  leaves `history_key` absent
+  ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md#field-authorship-and-rejected-slots)),
+  preventing a stolen linked device from redirecting another device's chat history to a key of its own choice. A stolen
+  linked device can still read delivery metadata inside the device group (below) or fabricate deliveries sent from
+  itself until removed.
 - A history key is long-lived and never rotates in this version. A device that leaks the private half exposes every
   value sealed to it, past and future, until it writes a new key.
 - A history delivery names the chat by its MLS group id, which is private group security state. Every sibling reads

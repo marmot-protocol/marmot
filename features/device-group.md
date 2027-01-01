@@ -112,8 +112,9 @@ roster update inline in the same Commit, making it `privileged` in branch select
 ([../protocol-core/convergence.md](../protocol-core/convergence.md), "Candidate branches").
 
 Publication choice and pairing evidence are sender checks, not Commit receiver rules. The joiner checks its own
-[confirmed link](#joining), and receivers enforce key binding
-([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md), "Key binding").
+[confirmed link](#joining), and receivers enforce
+[key binding and single-Add shape](../app-components/device-roster-v1.md#key-binding) together with
+[field authorship and rejected-slot rules](../app-components/device-roster-v1.md#field-authorship-and-rejected-slots).
 
 ## Trust
 
@@ -187,8 +188,10 @@ Add included) MUST:
 - be an admin Commit carrying an inline roster update (never a same-account Commit, which cannot carry a roster update);
 - write a new roster entry for a primary slot not yet listed in the roster, with status `active`, `linked_at`,
   `linked_by` = the approver's slot, `announced_key_package` = the confirmed `KeyPackageRef`, `tag_signature_key` = the
-  confirmed KeyPackage's LeafNode signature key, and a fresh 16-byte `rename_id`
-  ([Labels, clients and platforms](#labels-clients-and-platforms)).
+  confirmed KeyPackage's LeafNode signature key, `history_key` absent, and a fresh 16-byte `rename_id`
+  ([Labels, clients and platforms](#labels-clients-and-platforms)). Receivers deterministically enforce this single
+  inline Add and new-entry shape
+  ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md#key-binding)).
 
 Initial settings for the new entry SHOULD default to `"add to all my chats"` on, `"bring chat history"` on (both
 overridable by the user at confirmation), and `"keep while inactive"` off.
@@ -220,9 +223,10 @@ requiring `0x800e`) and the confirmed KeyPackage (MUST NOT join any other Welcom
 Welcome MUST consume neither.
 
 A new device MUST keep at most one pending link at a time and MUST start each pairing session with an untagged
-KeyPackage that no earlier link of its own confirmed. A device that already trusts a device group MUST NOT run a
-pairing session as a new device unless it first discards its local copy under
-[Explicit local reset](#explicit-local-reset).
+KeyPackage that no earlier link of its own confirmed; it SHOULD also name a KeyPackage it has not already used to join
+any group (including a discarded copy after a failed link), so an earlier Welcome cannot match the new link. A device
+that already trusts a device group MUST NOT run a pairing session as a new device unless it first discards its local
+copy under [Explicit local reset](#explicit-local-reset).
 
 The pending link ends — and the device MUST NOT accept a Welcome under it — once any of the following occurs:
 
@@ -474,7 +478,8 @@ leave (for example, where its account is the last active admin) keep its leaf.
 
 ### Through its siblings
 
-A device MUST NOT set another device's entry to `leaving`.
+A device MUST NOT set another device's entry to `leaving`; receivers reject any update that violates this
+([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md#field-authorship-and-rejected-slots)).
 
 A device MAY sign out through its siblings only when it trusts a device group ([Trust](#trust)) AND the roster lists
 another device with status `active` or `inactive` (never reserved `moved`); otherwise it MUST use
@@ -564,7 +569,9 @@ A device entry's `label`, `client`, and `platform`
   [../transports/nostr.md](../transports/nostr.md), "KeyPackage publication") and `platform` (empty when absent)
   current, SHOULD bundle updates into its next KeyPackage announcement
   ([Slot announcements](./sign-in-detection.md#slot-announcements)) rather than separate Commits, and MUST NOT write
-  another device's `client` or `platform` or carry them in a user edit.
+  another device's `client` or `platform` or carry them in a user edit (receivers reject updates that mutate another
+  device's `client` or `platform` per
+  [../app-components/device-roster-v1.md](../app-components/device-roster-v1.md#field-authorship-and-rejected-slots)).
 - A device SHOULD build roster updates from the target parent state and SHOULD NOT send one while an earlier own Commit
   in the device group is unresolved.
 
@@ -700,14 +707,32 @@ says otherwise.
   via legacy `moved(3)` removal, write no `removed` record, delete no publication slots, retain exchanged private
   KeyPackages, and leave its chat leaves untouched. Also verify that a live device whose own entry was set to
   `moved(3)` can commit its own entry back to `active` with all other fields unchanged.
+- In an existing device group, verify receivers reject: a standalone `Add` proposal; a Commit carrying two inline `Add`
+  proposals (even with two new-slot `set_device` entries); an inline `Add` whose new-slot `set_device` omits or
+  mismatches `announced_key_package`, sets `status != active`, sets `linked_by` to another slot or omits it, or sets
+  `history_key`; a sibling Commit or standalone `0x800e` proposal changing another device's `status` to `leaving` (or
+  clearing `inactive`/`moved`), or mutating another device's `client`, `platform`, `announced_key_package`,
+  `history_key`, `linked_at`, or `linked_by`; any update transitioning to `moved(3)`; and any update removing or
+  overwriting a `not_me` rejected slot or pairing `remove_rejected_slot` with `set_device` for the same slot. Verify
+  receivers still accept a sibling marking an `active` entry `inactive`, a sibling editing `label`/`settings`/
+  `rename_id`, a device updating its own `client`/`platform`/`announced_key_package`/`history_key` or transitioning its
+  own status `inactive -> active` or `active|inactive -> leaving`, and a sibling removing a `removed` rejected slot on
+  its own.
 
 ## Security considerations
 
 - **Account-wide admin power:** Every device in the device group belongs to the same account, which is the group's only
-  admin, so a stolen linked device can add or remove siblings and edit any roster entry other than `tag_signature_key`
-  ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md), "Key binding") until removed. It
-  cannot evade its own removal Commit, which matches its leaf by the entry's bound `tag_signature_key`. Setting an
-  entry to `leaving` gives a stolen device no additional power beyond direct removal.
+  admin, so a stolen linked device can still add one leaf per Commit (with a visible active roster entry), remove
+  siblings, edit labels/settings/`AccountEntryV1`, and mark an `active` sibling `inactive` until removed. Receivers
+  enforce [Key binding](../app-components/device-roster-v1.md#key-binding) and
+  [Field authorship and rejected slots](../app-components/device-roster-v1.md#field-authorship-and-rejected-slots),
+  so a stolen device cannot plant hidden or multi-leaf Adds, evade its own removal Commit (which matches its leaf by
+  the entry's bound `tag_signature_key`), trick honest siblings into removing a victim via a forged `leaving` status,
+  mutate another device's `client`, `platform`, `announced_key_package`, or `history_key`, or erase or bypass a
+  `not_me` rejection. Because Commit validation is clockless and deterministic, no receiver-enforced probation period
+  restricts a newly linked device from removing siblings; local visibility (showing who removed whom and when) and
+  optional local history delay live in
+  [../implementation-model.md](../implementation-model.md#device-group-lifecycle-policy).
 - **Limits of unlinking:** Unlinking is performed by the removed device itself
   ([On the removed device](#on-the-removed-device)). Because it may still hold the account's signing key or a remote
   signer session, siblings cannot stop what it publishes; they remove its leaves where `0x800d` permits and delete its

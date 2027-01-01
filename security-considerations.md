@@ -221,6 +221,17 @@ Account-wide admin rights apply to its device leaves. Where account-devices is r
 device can add or remove same-account leaves within that component's powers; other receivers cannot enforce the
 sender's private device-approval decision. No device has superior account authority merely by being older or primary.
 
+In a `0x800e` device group, deterministic clockless receiver checks restrict every Add Commit to a single inline Add
+paired with a new active roster entry announcing that KeyPackage and binding `tag_signature_key`, `linked_by`, and
+absent `history_key`; bind existing-entry mutations of `client`, `platform`, `announced_key_package`, `history_key`,
+and non-`inactive` status transitions (including `leaving`) to the entry's own device; keep `tag_signature_key`,
+`linked_at`, and `linked_by` immutable; and forbid removing or overwriting `not_me` rejections or pairing
+`remove_rejected_slot` with `set_device` for the same slot
+([device roster](app-components/device-roster-v1.md#key-binding),
+[field authorship](app-components/device-roster-v1.md#field-authorship-and-rejected-slots)). A compromised linked
+device can still add one visible device per Commit, remove siblings, edit labels/settings/account backup settings, or
+mark an `active` sibling `inactive` until removed; no clock-based receiver probation restricts newly linked devices.
+
 A current device-group member can also originate or rebroadcast a known invitation-generation decline, including for a
 chat it is not in: matching local copies request their own ordinary Leave and hold new automatic sibling Adds under
 [invitation decisions](features/account-small-state.md#invitation-decisions). A maximum-version decline cannot be superseded
@@ -696,19 +707,25 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   same-account Adds require authenticated user-approved device material at the sender; an active admin adding a newly
   discovered KeyPackage of another existing member account requires explicit user confirmation bound to the exact
   candidate, and confirmed leaf-scoped removal requires binding the target to its observed account, leaf signature
-  public key, and leaf index.
+  public key, and leaf index. In a `0x800e` device group, receivers additionally enforce the single inline Add shape,
+  key binding, per-device field authorship (blocking forged `leaving` transitions and cross-device
+  `history_key`/`announced_key_package`/`client`/`platform` rewrites), and `not_me` rejection immutability.
 - **Residual risk:** Other receivers cannot verify private device approval or admin-side user confirmation. Like
   founding creation, an account-authored KeyPackage publication proves only control of the account signing key rather
   than physical device identity; in an existing group, a peer-admin re-add immediately grants the added leaf the
   account's full standing (reading from the adding epoch onward — not earlier epochs — sending as that account,
   exercising active-admin authority if the account is an admin, and committing same-account operations when `0x800d`
-  is required). Removing one leaf does not remove every leaf of the account. A retained maximum-version decline is
+  is required). Removing one leaf does not remove every leaf of the account. In a `0x800e` device group, a stolen
+  linked device can still add one visible device per Commit or remove siblings until removed (no clock-based receiver
+  probation applies to newly linked devices). A retained maximum-version decline is
   permanent for its generation; removing the originating device does not undo it. Decline follows ordinary native
   departure rules and does not directly remove unrelated generations. Fabricated generations have no expiry or count
   limit and enlarge retained state and rebroadcast work, requiring at least one update per generation of the same chat;
   those values also survive removal of their sender.
 - **Normative owners:** [Account devices](app-components/account-devices-v1.md#sender-rules), [Account
-  devices](app-components/account-devices-v1.md#security-considerations), [Adding a new device of an existing
+  devices](app-components/account-devices-v1.md#security-considerations), [Device
+  roster](app-components/device-roster-v1.md#key-binding), [Device
+  group](features/device-group.md#security-considerations), [Adding a new device of an existing
   member](protocol-core/joining.md#adding-a-new-device-of-an-existing-member), [Member
   departure](protocol-core/member-departure.md#accounts-with-several-devices), [Invitation
   decisions](features/account-small-state.md#invitation-decisions).
