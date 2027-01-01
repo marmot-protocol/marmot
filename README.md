@@ -53,7 +53,8 @@ The canonical directory tree and per-surface ownership rules live in [layout.md]
 where new protocol text belongs. The writing rules behind that split live in [principles.md](./principles.md).
 [foundation/conformance.md](./foundation/conformance.md#conformance-profiles) defines the layered conformance profiles
 (**Core Marmot**, **Multi-Device**, and **Optional Features**) so a clean-room implementer can build Core Marmot without
-reading optional feature documents. Use [mip-coverage.md](./mip-coverage.md) only as a historical map from the
+implementing optional feature flows in [features/](./features/README.md) (while still enforcing the consensus component
+validation rules in [app-components/README.md](./app-components/README.md#which-rules-apply)). Use [mip-coverage.md](./mip-coverage.md) only as a historical map from the
 deprecated MIPs to this spec's surfaces, and [implementation-model.md](./implementation-model.md) for non-normative
 client policy and code mapping. [changes.md](./changes.md) lists the changes implementers need to know about, newest
 first.

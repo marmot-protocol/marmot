@@ -74,19 +74,21 @@ The default is byte equality.
 
 ## Distinguish wire contracts from local client policy
 
-Every rule in a normative specification document belongs in one of three buckets:
+Every rule in a normative specification document belongs in one of three buckets (Bucket 1 takes precedence whenever a
+rule touches both local recovery and observable protocol outcomes):
 
-1. **Wire, consensus, or security invariant (`MUST` / `MUST NOT`).** Reserve `MUST` and `MUST NOT` for rules where
-   two clients that disagree would fork canonical group state, fail to decode or verify wire bytes, break capability
-   or authorization checks, or weaken a security boundary in [security-considerations.md](./security-considerations.md).
+1. **Wire, consensus, durability, or security invariant (`MUST` / `MUST NOT`).** Reserve `MUST` and `MUST NOT` for
+   rules where two clients that disagree would fork canonical group state, fail to decode or verify wire bytes, break
+   capability or authorization checks, lose or duplicate accepted messages or observer-atomic effects across restart
+   ([protocol-core/durability.md](./protocol-core/durability.md)), or weaken a security boundary in
+   [security-considerations.md](./security-considerations.md).
 2. **Interop-helpful convention (`SHOULD` / `MAY`).** Use `SHOULD` or `MAY` when clients benefit from matching behavior
    (for example, advisory coordination messages, resend cadences, stock targets, or tie-breaking preferences), while two
    clients that make different choices still interoperate without forking or losing safety.
-3. **Local client policy and UX choreography (non-normative).** Move rules that are invisible on the wire or govern
-   what one application displays to its user — such as UI warning copy, prompt suppression, screen layout, local stall
-   detection, retry-budget sizing, cooldown tuning, or local cleanup clocks — to
-   [implementation-model.md](./implementation-model.md) or implementation-repository docs rather than normative spec
-   files.
+3. **Local client policy and UX choreography (non-normative).** Move rules that do not fall in Bucket 1 or Bucket 2 —
+   such as UI warning copy, prompt suppression, screen layout, local stall detection, retry-budget sizing, cooldown
+   tuning, or local cleanup clocks — to [implementation-model.md](./implementation-model.md) or
+   implementation-repository docs rather than normative spec files.
 
 Do not disguise local policy as a requirement by writing it in unqualified imperative present-tense prose ("the device
 waits 30 days, then marks the sibling inactive"). If a behavior is normative, mark it explicitly with `MUST`, `SHOULD`,
