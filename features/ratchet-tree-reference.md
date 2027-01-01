@@ -182,24 +182,43 @@ guarantee that the blob stays available; "Availability and lifetime" below bound
 ## Availability and lifetime
 
 The inviter sets `available_until` when it releases a delivery: the release time plus 30 days. A delivery prepared
-before its Commit's publish obligation succeeded gets its deadline at release, not before. The inviter MUST NOT
-publish, republish, or repair a delivery after its `available_until`.
+before its Commit's publish obligation succeeded, or held pending per-delivery readiness (such as device-group readiness
+for a `SiblingWelcomeV4` or `kind 479` `recovery_welcome`), gets its deadline at release, not before. The inviter MUST
+NOT publish, republish, or repair a delivery after its `available_until`.
 
-The inviting device keeps the blob available:
+Because one Commit blob can serve multiple Welcome deliveries released at different times (external transport Welcomes,
+`SiblingWelcomeV4` deliveries, and `kind 479` `recovery_welcome` deliveries), the inviting device MUST durably retain
+(or be able to reconstruct) the Commit's blob custody state across restarts — its blob bytes, locators, ephemeral
+deletion key, remaining owed unreleased deliveries, and the latest `available_until` among released deliveries — and
+keep the blob available as follows:
 
-- with no deadline yet, while the Commit's publish obligation is unresolved or its Welcomes are held for an undecided
-  branch;
-- after release, until the latest `available_until` among all deliveries (including sibling Welcomes and `kind 479`
-  `recovery_welcome` deliveries) that name it. In
-  that time it SHOULD check that each locator still serves the blob when it republishes or repairs a delivery and
-  periodically, and SHOULD upload the identical bytes again where a locator has lost it.
+- **While any delivery remains owed and unreleased (and the Commit is neither abandoned nor terminally invalidated):**
+  Retain the blob with no final expiry yet. This holds while the Commit's publish obligation is unresolved, while
+  Welcomes are held for an undecided or deferred branch, and while any delivery remains held after the originating
+  Commit settles (for example, a `SiblingWelcomeV4` or `recovery_welcome` held pending device-group readiness), even if
+  earlier-released deliveries of the same Commit have already passed their `available_until`.
+- **Once no owed unreleased delivery remains and at least one delivery was released:** Retain the blob until the latest
+  `available_until` among all released deliveries of that Commit, then end custody and SHOULD delete the blob from every
+  endpoint with the blob's ephemeral key (immediately if that latest `available_until` already passed while the final
+  unreleased delivery was still held before terminating). The inviter SHOULD NOT delete the blob earlier because
+  invitees joined or an individual delivery's repair ended: the host would learn which fetchers joined.
+- **When every delivery obligation terminates before release (while the originating Commit remains valid):** Because no
+  delivery ever released the reference, no `available_until` deadline or post-join privacy hold applies; the inviter
+  MUST end custody immediately once the last unreleased obligation terminates (for example, due to `Lifetime.not_after`
+  expiry, target ineligibility, or chat disbanding/discard before release under
+  [sibling-welcomes.md#sending-a-sibling-welcome](./sibling-welcomes.md#sending-a-sibling-welcome)) and MUST attempt to
+  delete the blob from every endpoint with its ephemeral key.
+- **When the Commit is abandoned or its branch is terminally invalidated:** Regardless of whether any delivery was
+  already released, the inviter MUST withdraw its Welcomes, end custody immediately, and attempt to delete the blob from
+  every endpoint with its ephemeral key.
 
-It SHOULD delete the blob from every endpoint, with the blob's ephemeral key, after that latest deadline. It SHOULD
-NOT delete it earlier because the invitees joined: the host would learn which fetchers joined. Completion evidence for
-a leaf is an MLS-authenticated Commit or application message on the canonical branch whose sender is that leaf, sent
-after the Add and before any removal or replacement of that leaf. A relay acknowledgement or the leaf's presence in
-the roster is not completion evidence. If the Commit's publish obligation is abandoned, or its branch is terminally
-invalidated, the inviter withdraws its Welcomes and deletes the blob.
+While keeping the blob available, the inviting device SHOULD check that each locator still serves it when releasing a
+previously held delivery, when republishing or repairing a delivery, and periodically, and SHOULD upload the identical
+bytes again where a locator has lost it.
+
+Completion evidence for a leaf is an MLS-authenticated Commit or application message on the canonical branch whose
+sender is that leaf, sent after the Add and before any removal or replacement of that leaf. A relay acknowledgement or
+the leaf's presence in the roster is not completion evidence.
 
 Deletion depends on the endpoint honoring it. A blob that stays stored is ciphertext under `tree_key`, which is known
 only to members of that group epoch and the Commit's invitees (protected by their KeyPackage `init_key` KEM).

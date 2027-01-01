@@ -121,8 +121,13 @@ direct post-link flow; other siblings MAY fill missing memberships concurrently 
   reading as the new device's slot ([Matching leaves to devices](./device-group.md#matching-leaves-to-devices)) or
   carrying the new device's `tag_signature_key` as its signature key, and MUST recheck this on the selected parent state
   when preparing the Add.
-- When the approver lacks enough private KeyPackages for a needed ciphersuite, it SHOULD request additional stock under
-  [Messages](#messages) and skip or defer chats that cannot currently take the Add.
+- Before requesting private KeyPackages for a chat's ciphersuite, the approver MUST check that the new device's current
+  tagged leaf in the trusted device group advertises that ciphersuite in `LeafNode.capabilities.ciphersuites`
+  ([Sending](#sending)). If the new device's device-group leaf does not advertise that ciphersuite, the approver MUST
+  NOT request stock for it and skips that chat (later capability updates re-evaluate eligibility under
+  [Filling a missing chat](#filling-a-missing-chat) while "add to all my chats" remains on). Otherwise, when the
+  approver lacks enough private KeyPackages for a needed advertised ciphersuite, it SHOULD request additional stock
+  under [Sending](#sending) and skip or defer chats that cannot currently take the Add.
 - Turning "add to all my chats" off MUST stop starting further automatic Adds under this flow and MUST NOT remove
   existing leaves. An Add already admitted follows [Device settings](./device-group.md#device-settings); this setting
   does not exclude founding Adds ([Creating a chat](#creating-a-chat)).
@@ -210,8 +215,10 @@ made" record exists, and if the approver later undoes the link, ordinary
   to settle), never solely from an earlier read.
 - **Private KeyPackage selection:** The sender MUST use an unused, unexpired private KeyPackage of the chat's
   ciphersuite handed over by the target, validated against the chat before spending it, and MUST NOT fall back to a
-  public KeyPackage or another ciphersuite. If it holds none for that ciphersuite, it SHOULD request stock under
-  [Messages](#messages) and wait.
+  public KeyPackage or another ciphersuite. If it holds none for that ciphersuite, it MUST check the target's current
+  tagged device-group leaf (`LeafNode.capabilities.ciphersuites`) under [Sending](#sending): if the target advertises
+  that ciphersuite, the sender SHOULD request stock and wait; if not, it MUST skip requesting stock for that
+  ciphersuite and skip the chat until a later capability update advertises it.
 - **Optional claim coordination:** Before making a gap-fill Add, a device MAY send a
   [gap-fill claim](#gap-fill-claims-kind-458) (`kind 458`) in the device group to reduce competing Add races, and MAY
   defer to live observed claims from lower-slot siblings. Equally, a Multi-Device client MAY omit sending `kind 458` and
@@ -219,13 +226,16 @@ made" record exists, and if the approver later undoes the link, ordinary
   ordinary branch selection resolves concurrent Adds.
 - **Welcome and history:** The Welcome MUST travel through [Sibling Welcomes](#sibling-welcomes). History follows from
   the device whose own confirmed Add added the sibling under [history-delivery.md](./history-delivery.md#history-deliveries).
-- **Opt-out and invitation-decision recheck:** Turning "add to all my chats" off MUST stop starting further automatic
-  gap-fill Adds and MUST NOT remove existing leaves (already-admitted Adds follow
+- **Opt-out, invitation-decision, and capability rechecks:** Turning "add to all my chats" off MUST stop starting
+  further automatic gap-fill Adds and MUST NOT remove existing leaves (already-admitted Adds follow
   [Device settings](./device-group.md#device-settings); founding Adds under [Creating a chat](#creating-a-chat) are
   unaffected). When a winning invitation decision changes a chat's automatic-Add eligibility, the device MUST reconsider
   existing opt-in Add eligibility for that chat even without an MLS epoch change
   ([Invitation decisions](./account-small-state.md#invitation-decisions); this resumes only existing opt-in work and
-  creates no new Add obligation).
+  creates no new Add obligation). When a device-group Commit updates a linked sibling's tagged leaf so that
+  `LeafNode.capabilities.ciphersuites` newly advertises a held chat's ciphersuite while that sibling remains eligible
+  with "add to all my chats" on, the device SHOULD re-evaluate opt-in gap-fill eligibility for chats of that ciphersuite
+  under the existing admission and stock rules.
 
 This best-effort flow guarantees neither fairness nor eventual filling, defines no automatic duplicate-leaf cleanup (the
 pre-link untagged-leaf limit above still applies), and with "add to all my chats" off leaves missed invitations waiting
@@ -292,9 +302,10 @@ When creating a chat while trusting a device group:
   chat does not require `0x800d`, no sibling qualifies; "add to all my chats" does not exclude founding Adds), using one
   unused, unexpired private KeyPackage of the chat's ciphersuite per qualifying sibling.
 - **Missing stock:** A sibling without a qualifying private KeyPackage for the chat's ciphersuite SHOULD be omitted
-  without waiting or failing chat creation; the creator SHOULD request private stock of that ciphersuite under
-  [Messages](#messages) (later catch-up uses [Filling a missing chat](#filling-a-missing-chat) if `0x800d` is required
-  and "add to all my chats" is on).
+  without waiting or failing chat creation; if that sibling's current tagged device-group leaf advertises the chat's
+  ciphersuite, the creator SHOULD request private stock of that ciphersuite under [Sending](#sending), and otherwise
+  MUST NOT request stock for it (later catch-up uses [Filling a missing chat](#filling-a-missing-chat) if `0x800d` is
+  required and "add to all my chats" is on).
 - **Welcome delivery:** Each included sibling MUST receive a `kind 461` sibling Welcome once creation is canonical
   (founding Adds have an empty publication obligation under
   [../protocol-core/publish-lifecycle.md](../protocol-core/publish-lifecycle.md), "Group creation"); other accounts
@@ -431,10 +442,18 @@ any valid hand-off carrying `1` to `20` `MLSMessage` entries.
 
 ### Sending
 
-- A device SHOULD request private KeyPackages of a ciphersuite from a sibling when it holds no usable one (before
-  halfway) or needs more than it holds, rate-limiting retries to at most once an hour independently per
-  `(sibling, ciphersuite)`. Each request (initial or repeated) MUST be a fresh Marmot app event with a distinct `id`
-  (using a later `created_at` than the previous request for that ciphersuite) so the sibling does not deduplicate it.
+- Before sending or retrying a `kind 459` request for a ciphersuite to a sibling, a device MUST verify that the target
+  sibling has a current tagged leaf in the trusted device group
+  ([Matching leaves to devices](./device-group.md#matching-leaves-to-devices)) whose
+  `LeafNode.capabilities.ciphersuites` advertises that ciphersuite (the same leaf-capability check used in
+  [Issuing](#issuing)). A device MUST NOT send — and MUST stop retrying — `kind 459` requests for any ciphersuite that
+  the target sibling's current device-group leaf does not advertise (or when the target has no current tagged leaf in the
+  device group).
+- Subject to that capability check, a device SHOULD request private KeyPackages of a ciphersuite from a sibling when it
+  holds no usable one (before halfway) or needs more than it holds, rate-limiting retries to at most once an hour
+  independently per `(sibling, ciphersuite)`. Each request (initial or repeated) MUST be a fresh Marmot app event with a
+  distinct `id` (using a later `created_at` than the previous request for that ciphersuite) so the sibling does not
+  deduplicate it.
 - A device SHOULD answer each valid request by issuing `want` new private KeyPackages of the requested ciphersuite
   (`0x0001` for `v: 1`; `ciphersuite` for `v: 2`) across as many hand-offs as the batch cap calls for (or as allowed at
   cap under [Issuing](#issuing)), and MUST NOT answer the same request (by its Marmot app event `id`) more than once.
@@ -652,12 +671,15 @@ never modifying an already-installed copy.
 
 - **Timing and blob custody:** A sender MUST send one `kind 461` sibling Welcome per private KeyPackage added by the
   Commit after the Commit's publish obligation succeeds (or after the founding canonical write;
-  [../protocol-core/joining.md](../protocol-core/joining.md), "Delivery" / "Behavior"). When the Commit uses a ratchet
-  tree reference ([ratchet-tree-reference.md](./ratchet-tree-reference.md#upload)), the sender MUST upload the single
-  shared encrypted Commit blob before starting the Commit's publish obligation (or founding canonical write), retain it
-  until the latest `available_until` across all deliveries of the Commit, and delete it if the Commit is abandoned or
-  terminally invalidated. The shared readiness rule in [Private sibling Add admission](#private-sibling-add-admission)
-  MUST hold any new carrier (initial or repair) while the sender's device-group leaf is unclaimed.
+  [../protocol-core/joining.md](../protocol-core/joining.md), "Delivery" / "Behavior"). The shared readiness rule in
+  [Private sibling Add admission](#private-sibling-add-admission) MUST hold any new carrier (initial or repair) while
+  the sender's device-group leaf is unclaimed. When the Commit uses a ratchet tree reference
+  ([ratchet-tree-reference.md](./ratchet-tree-reference.md#upload)), the sender MUST upload the single shared encrypted
+  Commit blob before starting the Commit's publish obligation (or founding canonical write) and MUST follow Commit-level
+  blob custody, retention across restarts, and deletion under
+  [ratchet-tree-reference.md#availability-and-lifetime](./ratchet-tree-reference.md#availability-and-lifetime) (counting
+  every held `SiblingWelcomeV4` waiting on device-group readiness or another temporary hold as an owed unreleased
+  delivery).
 - **No transport Welcome delivery:** A sender MUST NOT deliver a Welcome consuming a private KeyPackage through the
   transport binding's Welcome delivery. External accounts added by the same Commit receive theirs via the transport
   binding as usual.
@@ -666,19 +688,33 @@ never modifying an already-installed copy.
   restarts ([../protocol-core/durability.md](../protocol-core/durability.md), "Recoverable protocol facts"). Founding
   Add Commits cannot lose branch selection ([../protocol-core/publish-lifecycle.md](../protocol-core/publish-lifecycle.md))
   and need no origin check.
-- **Deferred vs. terminal loss:** A merely deferred Add, or temporarily unavailable/settling/unverified origin state,
-  MUST hold new delivery rather than ending it. A terminally ineligible Add MUST permanently end the Welcome's delivery
-  obligation (retained across restarts). New deliveries MUST also stop if the chat is disbanded, its local copy is
-  discarded, or recovery is `Unrecoverable`. For `SiblingWelcomeV4`, the sender MUST NOT release or repair a carrier
-  after `ratchet_tree.available_until`.
+- **Deferred vs. terminal loss:** A merely deferred Add, temporarily unavailable/settling/unverified origin state,
+  recovery in `Unrecoverable` (which MAY still repair to `Stable` under
+  [../protocol-core/group-state.md](../protocol-core/group-state.md)), unclaimed sender device-group leaf, or transient
+  target hold (such as legacy `moved` status before removal) MUST stop new carriers while the condition persists and
+  MUST hold an unreleased delivery rather than permanently ending it (rechecking origin once settled or repaired). A
+  terminally ineligible Add MUST permanently end the Welcome's delivery obligation (retained across restarts). An
+  unreleased delivery obligation also permanently terminates before release — and new deliveries MUST stop — if the chat
+  is disbanded, its local copy is discarded, the sender no longer trusts the device group, the consumed private
+  KeyPackage's `Lifetime.not_after` passes, or the target is permanently excluded (slot gone, sender-decided local
+  removal, status `leaving`, or failed approver-owned link). For a released `SiblingWelcomeV4`, the sender MUST NOT
+  resend or repair a carrier after `ratchet_tree.available_until` (or `Lifetime.not_after`). When releasing a previously
+  held `SiblingWelcomeV4`, the sender SHOULD verify that each locator still serves the identical blob and re-upload it
+  where lost.
 - **Handed-off carriers:** A carrier already handed off as an MLS application message follows the active transport
   binding's publication rules without recall or cancellation (even if the chat's Add later loses branch selection).
 
 ### Resending a published sibling Welcome
 
 The original adder MUST retain (or be able to reconstruct) the exact encoded sibling Welcome body, its private
-KeyPackage `not_after`, and — for `SiblingWelcomeV4` — its `ratchet_tree` reference and blob custody state until
-`not_after` passes, `available_until` passes (for v4), the target is gone for it, or completion ends repair. Turning
+KeyPackage `not_after`, and — for `SiblingWelcomeV4` — its `ratchet_tree` reference until `not_after` passes,
+`available_until` passes (for a released v4 delivery), the target is gone for it, or completion ends repair. Shared
+ratchet-tree blob custody state (the blob bytes or reconstructible payload, locators, ephemeral deletion key, remaining
+owed unreleased deliveries, and latest released `available_until`) is scoped to the originating Commit and MUST be
+retained across restarts until Commit-level custody ends under
+[ratchet-tree-reference.md#availability-and-lifetime](./ratchet-tree-reference.md#availability-and-lifetime), even if
+repair for an individual released `SiblingWelcomeV4` ended earlier (for example, on completion, `not_after`, or a gone
+slot). Turning
 off "add to all my chats" does not cancel repair of an already-admitted Add, and resending creates no new Add, consumes
 no new KeyPackage, and creates no new history obligation ([history-delivery.md](./history-delivery.md#history-deliveries)).
 

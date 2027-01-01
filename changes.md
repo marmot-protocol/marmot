@@ -13,6 +13,39 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2027-01-01: Fix mixed-suite founding fallback, unsupported-suite private stock requests, and held sibling Welcome blob custody
+
+Fixes [marmot#548](https://github.com/marmot-protocol/marmot/issues/548),
+[marmot#550](https://github.com/marmot-protocol/marmot/issues/550), and
+[marmot#551](https://github.com/marmot-protocol/marmot/issues/551). Changes
+[KeyPackages](./foundation/key-packages.md#selection-and-lifecycle),
+[sibling Welcomes](./features/sibling-welcomes.md), and
+[ratchet tree reference](./features/ratchet-tree-reference.md#availability-and-lifetime).
+
+Do:
+
+- During founding ciphersuite selection
+  ([foundation/key-packages.md](./foundation/key-packages.md#selection-and-lifecycle)), fall back in three tiers when no
+  single eligible suite covers every selected logical device: first full selected-device coverage, then per-account fresh
+  coverage (omitting uncovered devices while still inviting their accounts), then per-suite stale fallback under the
+  fixed-suite rule (allowing a valid stale candidate in the fallback suite for an account whose only fresh KeyPackage is
+  in another suite); never mix ciphersuites — when no common compatible suite covers every intended invitee account,
+  reject the founding invitation or exclude incompatible accounts per invite policy and rerun selection.
+- Before sending or retrying `kind 459` private KeyPackage requests
+  ([features/sibling-welcomes.md](./features/sibling-welcomes.md#sending)), check that the target sibling's current
+  tagged device-group leaf advertises the requested ciphersuite in `LeafNode.capabilities.ciphersuites`; skip and stop
+  retrying requests for unadvertised suites during post-link additions, gap filling, and chat creation, and re-evaluate
+  opt-in gap-fill eligibility when a later device-group Commit updates a sibling leaf to advertise the suite.
+- Retain a shared ratchet-tree blob and its custody state across restarts
+  ([features/ratchet-tree-reference.md](./features/ratchet-tree-reference.md#availability-and-lifetime),
+  [features/sibling-welcomes.md](./features/sibling-welcomes.md#sending-a-sibling-welcome)) with no final expiry while
+  any referencing delivery remains owed and unreleased (including a `SiblingWelcomeV4` held pending device-group
+  readiness or while recovery is `Unrecoverable` — stopping new carriers until repaired rather than permanently
+  cancelling the unreleased obligation — even after the originating chat Commit settles and earlier-released deliveries
+  expire); once no unreleased obligation remains, apply the latest released `available_until` (without deleting early on
+  join or individual repair completion), or immediately end custody and attempt to delete the blob if every delivery
+  obligation terminated before release or the Commit was abandoned or terminally invalidated.
+
 ## 2027-01-01: Multi-device v3 peer key pin sets and deterministic kind-1009 edit tie-breaking
 
 Fixes [marmot#567](https://github.com/marmot-protocol/marmot/issues/567) and
