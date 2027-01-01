@@ -40,7 +40,7 @@ enum {
   active(0),
   inactive(1),
   leaving(2),
-  moved(3),   // reserved / deprecated; do not emit
+  moved(3),   // reserved / deprecated; do not create or transition to
   (255)
 } DeviceStatusV1;
 
@@ -109,10 +109,14 @@ Each device the account has linked has one `DeviceEntryV1`:
 - `settings` holds one flag per bit: bit 0 (`0x01`) "add to all my chats", bit 1 (`0x02`) "bring chat history", and
   bit 2 (`0x04`) "keep while inactive". The other bits MUST be zero.
 - `status` is `active`, `inactive` (the device's siblings marked it inactive), `leaving` (the device recorded that it
-  is signing out), or `moved` (reserved / deprecated; senders MUST NOT emit `moved(3)`). Receivers MUST still decode
-  `moved(3)` canonically for wire backward compatibility and MUST treat any entry with status `moved(3)` as non-active
-  and non-eligible (not active for sibling Welcomes, recovery, gap-fill claims, heartbeats, inactivity marking, or
-  sibling-assisted sign-out).
+  is signing out), or `moved` (reserved / deprecated). Senders MUST NOT create a `DeviceEntryV1` with `status = moved`
+  or transition an entry to `moved(3)` in a `DeviceRosterUpdateV1`, and SHOULD NOT issue non-removal updates targeting
+  a legacy `moved(3)` entry (authenticated `DeviceRosterV1` state serialized in GroupContext or a Welcome carries
+  unchanged legacy entries as-is, and a device whose own live entry was set to `moved(3)` MAY commit it back to
+  `active` per [../features/device-group.md](../features/device-group.md#devices-the-roster-no-longer-lists)).
+  Receivers MUST still decode `moved(3)` canonically for wire backward compatibility and MUST treat any entry with
+  status `moved(3)` as non-active and non-eligible (not active for sibling Welcomes, recovery, gap-fill claims,
+  heartbeats, inactivity marking, or sibling-assisted sign-out).
 - `announced_key_package` is the `KeyPackageRef` ([RFC 9420](https://www.rfc-editor.org/rfc/rfc9420), section 5.2) of
   the confirmed package when the device is added, then of the primary package it announces, if any.
   The creator starts with its last published primary package, if any. A `KeyPackageRefV1` holds the raw output of
@@ -403,6 +407,10 @@ In the resulting roster, `devices<V>` is `408b` followed by the 139 bytes after 
 
 A roster with no devices, no rejections and an empty account entry is its `leaf_tag_key` followed by `00000000`.
 
+Replacing the `status` byte `00` in the first roster vector above with `03` (leaving all other bytes and the `406a`
+length prefix identical) produces a canonically valid legacy `DeviceRosterV1` carrying reserved `DeviceStatusV1.moved(3)`;
+decoders MUST accept it without error and treat that entry as non-active and non-eligible.
+
 ## Migration
 
 This is the first version. While this component is a draft, its encoding can change under the id `0x800e`, with no
@@ -421,5 +429,8 @@ group over; how its devices move to a new one is outside this specification.
 
 `DeviceStatusV1.moved(3)` is reserved and deprecated after the experimental move flow was removed in favor of
 [explicit local reset](../features/device-group.md#explicit-local-reset) and fresh pairing. Enum values are not
-renumbered so existing roster payloads carrying `3` still decode cleanly; senders MUST NOT emit `moved(3)`, and
-receivers treat it as non-active and non-eligible.
+renumbered so existing roster payloads carrying `3` still decode cleanly; senders MUST NOT create or transition entries
+to `moved(3)` in a `DeviceRosterUpdateV1`, while authenticated GroupContext/Welcome state preserves unchanged legacy
+entries until retired via legacy cleanup
+([../features/device-group.md](../features/device-group.md#devices-the-roster-no-longer-lists)), and receivers treat
+`moved(3)` as non-active and non-eligible.

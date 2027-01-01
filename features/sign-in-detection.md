@@ -174,7 +174,7 @@ that link and warn the user about a device they only lost.
 A device MAY add local context to an existing unrecognized-sign-in listing when it retains a made approval for that
 slot in its currently trusted device group, but its current settled selected roster no longer lists the slot. It
 describes this as a current local observation, not proof of permanent disconnection or removal. A remembered approval
-for a slot does not authenticate the device currently publishing in that slot. Known removal, rejection or movement
+for a slot does not authenticate the device currently publishing in that slot. Known removal or rejection
 is not a lost-link warning. Incomplete local records, expired removal evidence, slot reuse and discovery availability
 limit this context; its absence does not mean the slot was never linked. Silence or failure to decrypt traffic alone
 establishes no lost link and authorizes no automatic reset. The user may open both devices to check the link, or

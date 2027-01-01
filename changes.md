@@ -22,6 +22,7 @@ Part of [marmot#573](https://github.com/marmot-protocol/marmot/issues/573) (foll
 [device tag](./app-components/device-tag-v1.md),
 [device pairing](./features/device-pairing.md),
 [MLS protocol](./foundation/mls-protocol.md),
+[ReInit](./protocol-core/reinit.md#non-device-groups-only),
 [sibling recovery](./features/sibling-recovery.md),
 [sibling Welcomes](./features/sibling-welcomes.md),
 [account small state](./features/account-small-state.md),
@@ -33,16 +34,26 @@ Do:
 
 - Remove the `Moving between device groups` flow; switching to another device group uses
   [explicit local reset](./features/device-group.md#explicit-local-reset) followed by fresh code-confirmed pairing.
+  Implementers upgrading from the experimental move draft should note that reset + fresh pairing does not carry old
+  roster `not_me`/`removed` records (only locally retained rejections apply when founding a group), that removing the
+  stale entry from the old device group can delete reused KeyPackage publication slots and evict chat leaves not yet
+  retagged under the new device group (so retag leaves before old-group removal and use a fresh slot or republish after
+  slot deletion), and that any pending unmade move should be aborted without changing original trust while any already
+  switched device should discard the old group copy locally without emitting `moved(3)`.
 - Keep `DeviceStatusV1.moved(3)` in [device-roster-v1.md](./app-components/device-roster-v1.md) as reserved/deprecated
-  without renumbering enum values: senders MUST NOT emit `moved(3)`, while decoders MUST still decode `3` canonically
-  and treat any `moved(3)` entry as non-active and non-eligible (for sibling Welcomes, recovery, gap-fill claims,
-  heartbeats, inactivity marking, and sibling-assisted sign-out).
+  without renumbering enum values: senders MUST NOT create or transition entries to `moved(3)` in a
+  `DeviceRosterUpdateV1` (authenticated GroupContext/Welcome state carries unchanged legacy entries as-is), while
+  decoders MUST still decode `3` canonically and treat any `moved(3)` entry as non-active and non-eligible (for sibling
+  Welcomes, recovery, gap-fill claims, heartbeats, inactivity marking, and sibling-assisted sign-out). Retain legacy
+  cleanup (`remove_device` + leaf removal with no `removed` record, slot deletion, or chat-leaf eviction, excluded from
+  gone-slot cleanup) and allow a live device whose own entry was set to `moved(3)` to commit it back to `active`.
 - Keep all Bucket 1 invariants in [device-group.md](./features/device-group.md) as explicit `MUST` / `MUST NOT`:
   link profile and PQ downgrade prevention, trust anchor and Welcome reservation, primary-slot resolution and
-  rechecks, `tag_signature_key` binding, explicit local reset security boundary, failed-link undo and removal-cause
-  disambiguation, `30`-day gone-slot key retention (`>= 4` keys per slot), unlinked-device halt and sign-out
-  boundaries, `rename_id` fork-recovery provenance/no-op cancellation, kind `457` heartbeat wire format and
-  `(slot, linked_at)` scoping, and inactivity removal guards.
+  rechecks, `tag_signature_key` binding, explicit local reset security boundary, failed-link timeout declaration/undo
+  and removal-cause disambiguation, lone `removed` record recovery after undo, `30`-day gone-slot key retention (`>= 4`
+  keys per slot), unlinked-device halt and sign-out boundaries, `rename_id` fork-recovery provenance/no-op
+  cancellation, kind `457` heartbeat wire format and `(slot, linked_at)` scoping, and mandatory caught-up clock/reset
+  guards on inactivity marking and removal.
 - Treat interop-helpful conventions as `SHOULD` / `MAY` (Bucket 2): `cannot_link` Cancel advisories, default initial
   device settings, `3600`-second approver link timeout, ~`30`-second sign-out fallback and sibling commit jitter,
   `client`/`platform` announcement bundling, `1`-hour heartbeat cadence, and `24`-hour catch-up / `30`-day mark /
@@ -715,7 +726,8 @@ Do:
 
 The rules are added under the draft id `0x800e`. This revision does not carry over a device group made under an earlier
 revision. No message format changes. A device whose return to a device group it moved out of fails loses the chat
-memberships its first move kept there ([features/device-group.md](./features/device-group.md#security-considerations)).
+memberships its first move kept there ([features/device-group.md](./features/device-group.md#security-considerations);
+historical — the move flow was later removed).
 
 ## 2026-11-24: A newly linked device gets small state before its chats
 

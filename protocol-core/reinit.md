@@ -15,7 +15,7 @@ Transport and feature delivery encodings for collecting non-creator `KeyPackage`
 Groups carrying component `0x800e` (`marmot.account.device-roster.v1`,
 [../app-components/device-roster-v1.md](../app-components/device-roster-v1.md)) MUST NOT use `ReInit`. Any `ReInit`
 proposal or Commit targeting a `0x800e` group MUST be rejected (`authorization_failed`). Device groups instead
-upgrade by creating and moving to a fresh replacement device group
+upgrade by founding a fresh replacement device group and re-linking devices via explicit local reset and fresh pairing
 ([../features/sibling-welcomes.md#upgrading-a-chat-group-with-linked-siblings-reinit](../features/sibling-welcomes.md#upgrading-a-chat-group-with-linked-siblings-reinit)).
 
 ## Allowed ciphersuite transitions

@@ -256,16 +256,26 @@ group's local continuity and abandoned link-bound preparations from erasing ordi
 credentials. Retained shared values and security decisions keep their existing authority; retained chat data proves
 neither current membership nor missing history backfill and does not recall already-admitted work.
 
+Because reset is local-only, the old device group continues to list this device's slot as an active member until
+removed there. Removing that stale entry from the old device group (manually or via inactivity eviction) causes
+old-group siblings to remove any chat leaves still tagged under the old device group's key and (on manual removal)
+delete that slot's published KeyPackages. When switching to another device group via explicit local reset, the device
+SHOULD finish retagging its chat leaves under the new device group (or wait for retagging before the user removes the
+old entry), and SHOULD either allocate a fresh publication slot on reset or republish its KeyPackages after any
+old-group slot deletion.
+
 ### A link that is not taken up
 
 The new device SHOULD make its first Commit (its post-join self-update tagging its leaf) as soon as it can after
 joining; the approver's link timeout below, rather than general post-join rotation guidance
 ([../protocol-core/joining.md](../protocol-core/joining.md), "Receiving flow"), bounds it.
 
-The approving device (`linked_by`) SHOULD wait at least `3600` seconds after the `linked_at` it wrote (surviving
-restarts via `linked_at`) before declaring an unmade link failed, and MUST process all held input for the device group
-before deciding. Only the approving device acts on link failure. Once it declares failure, it MUST stop delivering the
-link's Welcome and durably record the failure for the slot across restarts until it approves a later link of that slot.
+The approving device (`linked_by`) SHOULD use a link timeout of `3600` seconds after the `linked_at` it wrote
+(surviving restarts via `linked_at`). Once its chosen timeout passes without the link becoming made, the approving
+device MUST process all held input for the device group and, if the new device's first Commit is still not on the
+selected branch, MUST declare the link failed. Only the approving device acts on link failure. Once it declares
+failure, it MUST stop delivering the link's Welcome and durably record the failure for the slot across restarts until
+it approves a later link of that slot.
 
 While that failure record stands, whenever the selected-branch roster lists the slot as a device with `linked_by` equal
 to its own slot, the approving device MUST make one Commit removing the new device's leaf and (via `remove_device`,
@@ -349,11 +359,12 @@ it discards its device-group copy ([A link that is not taken up](#a-link-that-is
 removal again whenever the selected-branch roster lists that slot (committing only when able; waiting while the copy is
 terminal or unreadable). Re-committed removals MUST keep the original decision time as `rejected_at`.
 
-If a failed-link undo removes the entry before the user removal commits (leaving neither a device entry nor a rejected
-slot), the decision stands: while the decision is less than 30 days old and the device group is settled with the slot
-unlisted, the deciding device MUST commit a lone `set_rejected_slot` (`reason = removed`, `rejected_at` = decision
-time, no `tag_signature_key`). Once an applied roster state has held that lone record, the deciding device SHOULD NOT
-re-commit the lone record if it is later dropped. A removed device returns only as a new slot.
+If a failed-link undo leaves the settled selected roster listing the slot neither as a device nor as a rejected slot
+(whether the undo committed first or won branch selection over the user removal Commit), the decision stands: while the
+decision is less than 30 days old, the deciding device MUST commit a lone `set_rejected_slot` (`reason = removed`,
+`rejected_at` = original decision time, no `tag_signature_key`). Once an applied roster state has held that lone
+record, the deciding device SHOULD NOT re-commit the lone record if it is later dropped. A removed device returns only
+as a new slot.
 
 ### The removed device's slot
 
@@ -398,6 +409,15 @@ opens under `leaf_tag_key`, names that slot, and verifies under a key the slot i
 device if a later branch re-lists its slot; re-adding follows
 [Adding the new device to chats](./sibling-welcomes.md#adding-the-new-device-to-chats) or
 [Filling a missing chat](./sibling-welcomes.md#filling-a-missing-chat) under their ordinary rules.
+
+**Legacy `moved(3)` entries.** Senders MUST NOT create or transition an entry to reserved `moved(3)`
+([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md)). If a device's selected-branch roster
+still contains a legacy `moved(3)` entry for a sibling, a device MAY remove every leaf matching that entry's
+`tag_signature_key` and remove the entry via `remove_device` in one Commit, writing no `removed` rejected-slot record,
+removing no chat leaves, and deleting no publication slots. A slot removed solely by such legacy `moved(3)` cleanup
+MUST NOT be treated as gone for chat-leaf removal or private-KeyPackage deletion (unless a subsequent link of that slot
+fails or is removed). A device that finds its own live entry set to `moved(3)` (for example, by a legacy or malicious
+sibling) MAY commit its own entry back to `active` with every other field unchanged.
 
 ### Removing it from chats
 
@@ -620,11 +640,13 @@ A device is **caught up** with its device group when it has fetched and processe
 now (excluding events from before its last inactivity-clock restart that it gave up fetching), is missing no Commit,
 and can commit there.
 
-A device SHOULD maintain a per-sibling caught-up inactivity clock that restarts all sibling clocks whenever more than
-`24` hours elapse between caught-up checks, the local clock moves backward, or the device gives up fetching events from
-after the last restart, and restarts an individual sibling's clock on `first_seen`, on a counted heartbeat advancing
-`last_activity` (at read time), or on seeing the sibling transition `inactive -> active` (never starting earlier than
-the local inactivity judgment above).
+A device MUST NOT mark a sibling `inactive` or remove a sibling for inactivity unless it is caught up with its device
+group and its caught-up inactivity clock for that sibling has reached the device's mark or removal threshold. A
+caught-up inactivity clock MUST restart all sibling clocks whenever the elapsed time between caught-up checks exceeds
+the device's catch-up gap window (SHOULD be `24` hours), the local clock moves backward, or the device gives up
+fetching events from after the last restart, and MUST restart an individual sibling's clock on `first_seen`, on a
+counted heartbeat advancing `last_activity` (at read time), or on seeing the sibling transition `inactive -> active`
+(never starting earlier than the local inactivity judgment above).
 
 A device MUST NOT mark an entry `inactive` if its status is `leaving` or reserved `moved`, or if the device has decided
 to remove that slot. A device MUST NOT remove a sibling for inactivity unless the roster lists it as `inactive` with
@@ -634,14 +656,14 @@ sibling's publication slots ([The removed device's slot](#the-removed-devices-sl
 
 While caught up, a device SHOULD make at most one of these Commits at a time:
 
-- **Mark `inactive` (`30` days):** Once a sibling's caught-up inactivity clock reaches `30` days, SHOULD commit the
-  sibling's entry with status `inactive` (all other fields unchanged).
+- **Mark `inactive` (`30` days):** Once a sibling's caught-up inactivity clock reaches the mark threshold (SHOULD be
+  `30` days), SHOULD commit the sibling's entry with status `inactive` (all other fields unchanged).
 - **Clear `inactive`:** When a device sees its own entry as `inactive`, once caught up and after sending a heartbeat no
   earlier than its inactivity clocks last restarted, SHOULD commit its own entry back to `active` (all other fields
   unchanged).
-- **Remove for inactivity (`90` days):** Once a sibling's caught-up inactivity clock reaches `90` days (while still
-  `inactive` with `"keep while inactive"` off), SHOULD remove it with [the removal Commit](#the-removal-commit)
-  (`rejected_at` = removal time).
+- **Remove for inactivity (`90` days):** Once a sibling's caught-up inactivity clock reaches the removal threshold
+  (SHOULD be `90` days, while still `inactive` with `"keep while inactive"` off), SHOULD remove it with
+  [the removal Commit](#the-removal-commit) (`rejected_at` = removal time).
 
 A device MAY retry a dropped `inactive` mark or clearing Commit while the entry remains as observed. A device that can
 no longer catch up because missed Commits are unrecoverable SHOULD offer its user
@@ -671,6 +693,11 @@ says otherwise.
 - Outside pairing, accept an otherwise valid `0x0020` chat Welcome that omits the `0x800d` requirement.
 - Reopen a classical device group after enabling `0x0020`. It stays classical. A PQ request cannot join it or cause its
   approver to found a second group. A compatible classical-only sibling can still link to it.
+- Admit a fresh link into an existing device group whose roster carries a legacy `moved(3)` entry. Verify the Welcome
+  carries the unchanged legacy entry and decodes canonically; verify receivers ignore heartbeats from the `moved(3)`
+  entry, do not count it as an `active`/`inactive` sibling for sign-out, do not mark it `inactive`, and if cleaned up
+  via legacy `moved(3)` removal, write no `removed` record, delete no publication slots, and leave its chat leaves
+  untouched.
 
 ## Security considerations
 
@@ -690,7 +717,9 @@ says otherwise.
   not re-committing it avoids fighting routine 30-day `removed` cleanup.
 - **Explicit local reset boundary:** [Explicit local reset](#explicit-local-reset) discards only local trust and
   continuity. It grants no admission authority, erases no peer-held secrets, bypasses no removal, and proves no
-  permanent loss. Prior-linked-slot observations are display context only.
+  permanent loss. Prior-linked-slot observations are display context only. Because the old device group still lists the
+  device's slot as active, a later removal from the old group can delete the slot's published KeyPackages (if reused)
+  and evict chat leaves still tagged under the old group's key until retagged under the new group.
 - **Trust and pairing boundary:** Holding the account's signing key never authenticates a device or authorizes joining
   a device group; only the user-compared pairing code and confirmed Welcome signer key do
   ([device-pairing.md](./device-pairing.md), "Threat model"). Requiring `0x800e` hides the group but does not prove
