@@ -19,6 +19,7 @@ Implementations MUST NOT treat an idea document as an interop surface.
 - [multi-device.md](./multi-device.md) - one account on several devices: linking, invites, device management, removal.
 - [account-sync.md](./account-sync.md) - history for a newly linked device, small-state sync, backups, and recovering when every device is lost.
 - [agents-in-chats.md](./agents-in-chats.md) - working with an AI agent through a chat: what it sends, how it is approved and steered, and what other clients show.
+- [group-permissions.md](./group-permissions.md) - per-action admin or member permissions for adding members, changing timers, and updating group metadata.
 - [nostr-shared-epoch-authors.md](./nostr-shared-epoch-authors.md) - shared per-epoch transport authors in place of the group routing tag, deletion protection, catch-up, and the remaining recovery and privacy trade-offs.
 
 ## From idea to spec
