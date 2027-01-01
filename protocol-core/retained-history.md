@@ -10,9 +10,9 @@ history limits how far a client can be forced to replay old state and improves f
 ## Retained anchor
 
 The retained anchor is the oldest group state from which a client can rebuild a candidate branch. It starts at the epoch
-where the client created, joined, or established local group state via a verified repair, and advances only through
-conformant pruning of states outside the rollback horizon. Storage loss or corruption MUST NOT advance the retained
-anchor.
+where the client created, joined, or replaced local group state via a verified repair (an in-place restoration of
+retained state preserves the existing retained anchor), and advances only through conformant pruning of states outside
+the rollback horizon. Storage loss or corruption MUST NOT advance the retained anchor.
 
 A client MUST retain enough state to replay candidate branches inside the group's rollback horizon. The storage format
 is implementation-defined.
@@ -44,13 +44,14 @@ The material retained for each function is:
 
 | Function | Material that remains available | Release condition |
 | --- | --- | --- |
-| Candidate authentication and advancement | The MLS member state needed to verify the retained epoch's member `PublicMessage` membership tags and to process a valid Commit path from that candidate parent, including private ratchet-tree or path material required by the active ciphersuite | The candidate parent's epoch is outside the rollback horizon (`high_water_tip_epoch - epoch > max_rewind_commits`) and is not needed by staged, deferred, or recovery work |
+| Candidate authentication | The MLS epoch material needed to verify the retained epoch's member `PublicMessage` membership tags and sender signatures against that candidate parent | The candidate parent's epoch is outside the rollback horizon (`high_water_tip_epoch - epoch > max_rewind_commits`) and is not needed by staged, deferred, or recovery work |
+| Candidate advancement | The private ratchet-tree or path material required by the active ciphersuite to process a valid Commit path and advance from that candidate parent | The candidate parent's epoch is outside the rollback horizon (`high_water_tip_epoch - epoch > max_rewind_commits`), or the candidate parent belongs only to a permanently ineligible branch, and it is not needed by staged, deferred, or recovery work |
 | App-payload decryption and witness counting | The MLS application secret-tree state needed to decrypt messages for an eligible candidate epoch | The epoch is outside the retained app-payload window (both for delivery under `high_water_tip_epoch` and for any still-eligible candidate branch's witness counting) and is not needed by active convergence work |
 | Transport or feature exporters | A derived exporter value only while its owning transport or feature still has an in-window protocol use for it; clients MAY instead derive it from retained MLS state when needed | The owning use expires, or the MLS state from which it can be derived is released |
 
-The first row cannot generally be replaced with only the public ratchet tree, GroupContext, and Commit bytes. Marmot's
+The first two rows cannot generally be replaced with only the public ratchet tree, GroupContext, and Commit bytes. Marmot's
 member handshake messages are MLS `PublicMessage` values whose membership tags require the source epoch's
-`membership_key`, and advancing a branch can require private path material from the candidate parent.
+`membership_key`, and advancing an eligible branch can require private path material from the candidate parent.
 
 Cryptographic material with no remaining function in this table MUST NOT remain available to protocol processing merely
 because an implementation stores a whole-state snapshot. Pruning makes the released material unavailable for future
@@ -136,10 +137,11 @@ After convergence reaches a settled selected branch, a client SHOULD prune retai
 group's rollback horizon (`high_water_tip_epoch - epoch > max_rewind_commits`).
 
 Non-canonical candidate states whose own epoch is still inside `high_water_tip_epoch - epoch <= max_rewind_commits`
-remain retained (with their branch's `fork_epoch`, without retaining cryptographic material from pruned ancestors) until
-their own epoch leaves the rollback horizon, so a late child of such a state receives the same disposition on both eager
-and lazy pruners: `stale` (`stale_epoch`) when the branch's `fork_epoch` is outside the rollback horizon (a permanently
-ineligible branch), and otherwise the case 3 treatment. Because the rollback horizon is measured from the
+retain authentication material (together with their branch's `fork_epoch`, without retaining cryptographic material from
+pruned ancestors) until their own epoch leaves the rollback horizon, while releasing advancement-only private path
+material once the branch becomes permanently ineligible per the table above. A late child of such a state therefore
+receives the same disposition on both eager and lazy pruners: `stale` (`stale_epoch`) when the branch's `fork_epoch` is
+outside the rollback horizon (a permanently ineligible branch), and otherwise the case 3 treatment. Because the rollback horizon is measured from the
 monotone `high_water_tip_epoch`, conformant pruning never releases a state inside the rollback horizon and whether or
 when a client runs conformant pruning does not change branch selection or convergence dispositions.
 

@@ -174,7 +174,9 @@ Measuring the rollback horizon, deferred Commit expiry, and retained-history flo
 `high_water_tip_epoch` ("Eligibility" and [retained-history.md](./retained-history.md)) is likewise a version-1
 correction, not a new policy component. Earlier version-1 text measured both from the current canonical tip, which let a
 witness-boosted tip fall expose a conformantly pruned epoch inside the rollback horizon and split clients that differed
-only in pruning eagerness. Clients MUST use `high_water_tip_epoch` in every group. A client that updates without a recorded `high_water_tip_epoch` initializes it to the highest `tip_epoch` among its
+only in pruning eagerness. Clients MUST use `high_water_tip_epoch` in every group. Until every member updates, updated and non-updated clients can
+disagree after a witness-boosted tip fall if a late branch arrives from the newly exposed epoch. A client that updates
+without a recorded `high_water_tip_epoch` initializes it to the highest `tip_epoch` among its
 current canonical branch and the losing branches that an earlier settled pass resolved and that are still eligible
 from the current canonical tip. Input that no settled pass has resolved, including a queued backlog or the batch of an
 interrupted pass, MUST NOT raise it; that input counts when its own pass settles. If the client cannot tell whether a
@@ -287,7 +289,8 @@ part, as defined in "Splits".
 
 Each group maintains a monotone `high_water_tip_epoch`: the highest `tip_epoch` reached by a valid eligible branch in
 any settled convergence pass (or confirmed local Commit application) for the group. It is initialized to the epoch at
-which the client created, joined, or established canonical state via a verified repair. Whenever a convergence pass
+which the client created, joined, or replaced canonical state via a verified repair (an in-place restoration of retained
+state preserves the existing `high_water_tip_epoch`). Whenever a convergence pass
 settles and applies its selected branch (including when the existing canonical branch wins recovery),
 `high_water_tip_epoch` updates atomically to `max(high_water_tip_epoch, max_eligible_tip_epoch)`, where
 `max_eligible_tip_epoch` is the highest `tip_epoch` among all valid eligible candidate branches in that frozen batch
