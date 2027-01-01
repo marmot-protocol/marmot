@@ -1,6 +1,8 @@
 # marmot.group.encrypted-media.v1
 
-Status: deprecated; retained for legacy wire documentation.
+Status: `legacy-read-only` (frozen legacy component superseded by
+[`marmot.group.encrypted-media.v2`](./group-encrypted-media-v2.md) (`0x800b`); see
+[../principles.md#version-lifecycle-and-sunset-rule](../principles.md#version-lifecycle-and-sunset-rule)).
 
 ## Registry
 

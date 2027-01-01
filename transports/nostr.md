@@ -276,6 +276,27 @@ with `delivery_kind = 2` when the offer carries `0x8014`, otherwise `i`-tagged `
 `kind 461` sibling Welcomes. An Epoch-1 `ReInit` Nostr Welcome (`kind 442` `delivery_kind = 2` or `i`-tagged `kind 444`)
 MUST NOT consume a private `kind 460` sibling KeyPackage or a published `kind 30443` KeyPackage.
 
+### Welcome carrier inventory
+
+This table indexes every Welcome carrier currently used over the Nostr transport binding — both Nostr-owned external
+inbox envelopes (`kind 442`, `kind 444`) and feature-owned device-group app payloads (`kind 461`, `kind 479`) carried
+inside `kind 445` device-group events. Each owning section remains authoritative for exact byte layouts and validation
+rules; see [../foundation/wire-envelopes.md#welcome-carriers](../foundation/wire-envelopes.md#welcome-carriers) for the
+transport-independent layering and carrier-reuse rule.
+
+| Carrier | Layer and outer envelope | Payload encoding | Ratchet-tree reference | Consumed KeyPackage class | Lifecycle status and owner |
+| --- | --- | --- | --- | --- | --- |
+| `kind 442` (`MarmotPqWelcomeV1`) | External Nostr inbox: NIP-59 `kind 1059` (`E1`, `["p", recipient]`) -> `kind 13` (`E2 != E1`, `tags: []`) -> unsigned `kind 442` rumor (`tags: []`), standard NIP-44 v2 (`0x02`) | `content = base64(MarmotPqWelcomeV1)`; fixed header (`0x01`, `uint16 kem_id`, `enc`) + HPKE Base Mode (`MLKEM768-X25519` / `HKDF-SHA384` / `ChaCha20Poly1305`) over `uint32_be(L) \|\| MarmotPqWelcomePayloadV1 \|\| zero-pad` (Marmot binary profile: TLS + QUIC varints) | Optional binary `RatchetTreeReferenceV1` (`has_ratchet_tree = 1`) inside `MarmotPqWelcomePayloadV1`; relays from MLS `GroupInfo` `0x8004` only | `0x8014` published `kind 30443` (`delivery_kind = 0x01`) or `kind 463` `ReInit` offer (`delivery_kind = 0x02`) | `active (draft)` — [Post-quantum Welcome outer envelope](#post-quantum-welcome-outer-envelope) |
+| `kind 444` (classical Welcome rumor) | External Nostr inbox: NIP-59 `kind 1059` (`E1`, `["p", recipient]`) -> sender-signed `kind 13` (`tags: []`) -> unsigned `kind 444` rumor (`e` or `i`, `relays`), standard NIP-44 v2 (`0x02`) | `content = base64(MLSMessage(mls_welcome))` (standard padded RFC 4648 base64); Nostr tags carry `e` or `i` (lowercase hex) and non-authoritative `relays` hint | Optional `["ratchet_tree", "1", ...]` rumor tag | Non-`0x8014` published `kind 30443` (`e` tag) or `kind 463` `ReInit` offer (`i` tag) | `legacy-read-only` (transitional) — [Kind 444 legacy classical Welcome rumor](#kind-444-legacy-classical-welcome-rumor) |
+| `kind 461` (`SiblingWelcomeV1`–`V4`) | Device-group MLS app payload: unsigned `kind 461` inside `kind 445` of the trusted `0x800e` device group | `content = base64(SiblingWelcomeV1..V4)` (standard padded RFC 4648 base64 of Marmot binary profile: TLS + QUIC varints; `V1`–`V3` inline trees, `V4` external tree) | Binary `RatchetTreeReferenceV1` in `SiblingWelcomeV4` only (requires `0xf2e1`) | Private `kind 460` sibling KeyPackage (never replaces an active local copy) | `active (draft)` — [sibling-welcomes.md](../features/sibling-welcomes.md#sibling-welcomes) |
+| `kind 479` (`recovery_welcome`) | Device-group MLS app payload: unsigned `kind 479` (`type: "recovery_welcome"`) inside `kind 445` of the trusted `0x800e` device group | Compact UTF-8 JSON object (`v: 1`); `welcome` is standard padded base64 `MLSMessage(mls_welcome)`, identifiers are lowercase hex; `SiblingRecoveryGrantTBS` uses Marmot binary profile | Optional JSON `ratchet_tree` object (`null` when inline; requires `0xf2e1`) | Single-use private `grant.key_package` bound to a self-signed `kind 479` `grant` (sole device-group carrier permitted to replace an active copy) | `active (draft)` — [sibling-recovery.md](../features/sibling-recovery.md#4-recovery_welcome-chosen-coordinator---requester) |
+
+Large Welcomes on Nostr rely on standard NIP-44 v2 extended length prefixes ([NIP-44 and event size](#nip-44-and-event-size))
+and `0xf2e1` external ratchet-tree references above the `64 KiB` inline threshold across all four carriers rather than a
+separate large-Welcome kind. New features SHOULD reuse an existing carrier and its encoding convention rather than
+allocating a new Welcome kind unless a documented threat-model or transport/size boundary requires it
+([../foundation/wire-envelopes.md#welcome-carriers](../foundation/wire-envelopes.md#welcome-carriers)).
+
 ### Kind 444 legacy classical Welcome rumor
 
 When sending a legacy classical `kind 444` Welcome rumor, the inner `kind 444` rumor MUST include:

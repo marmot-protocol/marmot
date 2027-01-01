@@ -1,7 +1,8 @@
 # Push notifications V1
 
-Status: adopted (frozen legacy `marmot-push-v1` wire profile; superseded by draft
-[`marmot-push-v2`](./push-notifications.md)).
+Status: `legacy-read-only` (adopted, frozen legacy `marmot-push-v1` wire profile with transitional coexistence rules;
+superseded by draft [`marmot-push-v2`](./push-notifications.md); see
+[../principles.md#version-lifecycle-and-sunset-rule](../principles.md#version-lifecycle-and-sunset-rule)).
 
 Security context: [protocol threat model](../security-considerations.md#t10-notification-service-and-platform-trust).
 
