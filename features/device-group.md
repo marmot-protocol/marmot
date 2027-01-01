@@ -258,11 +258,12 @@ neither current membership nor missing history backfill and does not recall alre
 
 Because reset is local-only, the old device group continues to list this device's slot as an active member until
 removed there. Removing that stale entry from the old device group (manually or via inactivity eviction) causes
-old-group siblings to remove any chat leaves still tagged under the old device group's key and (on manual removal)
-delete that slot's published KeyPackages. When switching to another device group via explicit local reset, the device
+old-group siblings to remove any chat leaves still tagged under the old device group's key, and a manual removal
+deletes that slot's published KeyPackages. When switching to another device group via explicit local reset, the device
 SHOULD finish retagging its chat leaves under the new device group (or wait for retagging before the user removes the
-old entry), and SHOULD either allocate a fresh publication slot on reset or republish its KeyPackages after any
-old-group slot deletion.
+old entry), keep its existing primary publication slot, and republish fresh KeyPackages into its primary and active
+derived secondary slots after any old-group slot deletion
+([../foundation/key-packages.md](../foundation/key-packages.md#a-publication-the-device-did-not-make)).
 
 ### A link that is not taken up
 
@@ -696,8 +697,9 @@ says otherwise.
 - Admit a fresh link into an existing device group whose roster carries a legacy `moved(3)` entry. Verify the Welcome
   carries the unchanged legacy entry and decodes canonically; verify receivers ignore heartbeats from the `moved(3)`
   entry, do not count it as an `active`/`inactive` sibling for sign-out, do not mark it `inactive`, and if cleaned up
-  via legacy `moved(3)` removal, write no `removed` record, delete no publication slots, and leave its chat leaves
-  untouched.
+  via legacy `moved(3)` removal, write no `removed` record, delete no publication slots, retain exchanged private
+  KeyPackages, and leave its chat leaves untouched. Also verify that a live device whose own entry was set to
+  `moved(3)` can commit its own entry back to `active` with all other fields unchanged.
 
 ## Security considerations
 

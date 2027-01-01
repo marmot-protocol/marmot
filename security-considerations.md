@@ -233,8 +233,8 @@ Switching a device to another device group requires an
 [explicit local reset](features/device-group.md#explicit-local-reset) followed by a fresh code-confirmed link. Old
 roster membership grants no destination authority, and resetting local continuity neither erases secrets already held by
 old peers nor recalls already-admitted work. Because the old device group still lists the device's slot as active, a
-later manual or inactivity removal there can delete reused KeyPackage publication slots and evict chat leaves not yet
-retagged under the new device group.
+later manual or inactivity removal there can evict chat leaves not yet retagged under the new device group, and a
+manual removal can delete the slot's published KeyPackages until republished.
 
 [Sibling chat recovery (`kind 479`)](features/sibling-recovery.md) keeps recovery probes, offers, grants, and
 replacement Welcomes encrypted inside the trusted device group with verified `0x800f` sender tags, preserves `kind 461`

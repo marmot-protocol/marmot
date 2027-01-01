@@ -36,10 +36,11 @@ Do:
   [explicit local reset](./features/device-group.md#explicit-local-reset) followed by fresh code-confirmed pairing.
   Implementers upgrading from the experimental move draft should note that reset + fresh pairing does not carry old
   roster `not_me`/`removed` records (only locally retained rejections apply when founding a group), that removing the
-  stale entry from the old device group can delete reused KeyPackage publication slots and evict chat leaves not yet
-  retagged under the new device group (so retag leaves before old-group removal and use a fresh slot or republish after
-  slot deletion), and that any pending unmade move should be aborted without changing original trust while any already
-  switched device should discard the old group copy locally without emitting `moved(3)`.
+  stale entry from the old device group can evict chat leaves not yet retagged under the new device group and (on
+  manual removal) delete that slot's published KeyPackages (so retag leaves before old-group removal and republish
+  fresh KeyPackages into the device's existing primary and derived secondary slots after any old-group slot deletion),
+  and that any pending unmade move should be aborted without changing original trust while any already switched device
+  should discard the old group copy locally without emitting `moved(3)`.
 - Keep `DeviceStatusV1.moved(3)` in [device-roster-v1.md](./app-components/device-roster-v1.md) as reserved/deprecated
   without renumbering enum values: senders MUST NOT create or transition entries to `moved(3)` in a
   `DeviceRosterUpdateV1` (authenticated GroupContext/Welcome state carries unchanged legacy entries as-is), while
