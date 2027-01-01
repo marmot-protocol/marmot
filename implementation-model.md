@@ -236,6 +236,43 @@ surrounding UX flows, notices, retry scheduling, and local bookkeeping are clien
   inactive badges on the Devices screen, and prompt users whose device group cannot catch up to run an explicit local
   reset and re-link.
 
+## Sibling Welcome and stock policy
+
+[features/sibling-welcomes.md](./features/sibling-welcomes.md) defines the wire formats, authentication checks, Add
+admission invariants, and `ReInit` safety rules for private KeyPackages (`kind 459`, `kind 460`), sibling Welcomes
+(`kind 461`), and the optional `kind 458` / `kind 477` optimizations. Surrounding scheduling, pacing, retry queues,
+stock-refill ordering, and local UI notices are client policy:
+
+- **Private KeyPackage refill order and batch sizing:** A device returning after being offline should top up its
+  siblings' private KeyPackage stock before requesting its own, so it serves peers first. When a `(sibling, ciphersuite)`
+  stock cap is reached, proactive top-ups wait for room rather than deleting unexpired keys. Under conservative 64 KiB
+  relay limits, a `28 KiB` `PrivateKeyPackageHandOffV1` binary payload expands to roughly `51 KB` after base64 and outer
+  group-message encryption, keeping `0x0001` batches at up to `20` KeyPackages while batching larger hybrid post-quantum
+  KeyPackages (~10–12 KB each) at roughly `2` per hand-off.
+- **Post-link Add pacing, retries, and UI notices:** The approving device may spread direct post-link Adds over time
+  and retry skipped chats while it is still adding and a chat becomes eligible. What the approver displays about skipped
+  or `closed` chats is local UX.
+- **Optional `kind 477` scan retries, repeat backoff, and completion UI:** Senders emitting `kind 477` can treat a
+  temporary wait for a Commit or private stock as keeping a chat pending, avoid letting a partial scan supersede a
+  complete inventory, reassess eligibility when a chat recovers or the new device's capabilities change, and retry a
+  scan after a storage error. After the first complete transmission, repeating after 1 hour and backing off to at most
+  1 day between repeats balances recovery against traffic. A receiver displaying progress counts distinct locally joined
+  chats matching the complete inventory (including chats added by another sibling), does not report completion while an
+  inventory is incomplete or unavailable, and surfaces `closed`, missing reports, opt-out, unlink, expiry, and history
+  import separately from completion.
+- **Gap-fill triggers and isolation:** Beyond the required recheck on a winning invitation-decision change
+  ([features/sibling-welcomes.md#filling-a-missing-chat](./features/sibling-welcomes.md#filling-a-missing-chat)), a
+  device can recheck chats for missing linked siblings at app open, after a chat or device-group membership change,
+  after a roster eligibility change, when private KeyPackages arrive, or when a held claim expires. A blocked or
+  unreadable chat should not stall work on other chats, and a pending or settling operation in either group holds the
+  claim or Add until settled. Because `kind 458` claims are advisory and best-effort, repeated claims by a lower slot
+  that cannot reach a chat's relays can keep another sibling deferring beyond one 10-minute lifetime.
+- **Sibling Welcome resend timing and duplicates:** Heartbeats are sent roughly once an hour, so a 600-second
+  heartbeat-driven resend can fire up to an hour after the target comes back (plus any clock skew when the target's
+  clock runs behind the sender's). A late heartbeat, a fast target clock, or a target that joined without yet updating
+  its leaf can trigger a duplicate resend; the target drops duplicates because joining already consumed the referenced
+  private KeyPackage.
+
 ## Diagnostics
 
 Logs, errors, metrics, and traces should avoid account ids, group ids, message ids, relay URLs, pubkeys, payloads,

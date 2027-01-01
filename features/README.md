@@ -23,8 +23,9 @@ they used to be described in a MIP. The old-to-new MIP map lives in [../mip-cove
 - [content-moderation.md](./content-moderation.md) - draft group reports, admin dismissal labels, and admin deletion.
 - [device-group.md](./device-group.md) - draft hidden group of one account's devices that carries its device roster,
   linking lifecycle, removal, sign-out, settings, and heartbeats.
-- [sibling-welcomes.md](./sibling-welcomes.md) - draft sibling chat admission, post-link chat inventory (`kind 477`),
-  gap-fill claims (`kind 458`), private KeyPackages (`kind 459`, `kind 460`), and sibling Welcomes (`kind 461`).
+- [sibling-welcomes.md](./sibling-welcomes.md) - draft sibling chat admission, private KeyPackages (`kind 459`,
+  `kind 460`), sibling Welcomes (`kind 461`), and optional gap-fill claims (`kind 458`) and post-link chat inventory
+  (`kind 477`).
 - [sign-in-detection.md](./sign-in-detection.md) - draft detection and answering of new sign-ins, slot announcements,
   foreign KeyPackages, and rejection warnings.
 - [encrypted-media.md](./encrypted-media.md) - current v2 message-attached encrypted blobs.

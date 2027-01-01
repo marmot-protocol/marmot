@@ -53,7 +53,10 @@ the owning documents:
    [../features/account-small-state.md](../features/account-small-state.md),
    [../features/history-delivery.md](../features/history-delivery.md),
    [../features/account-backups.md](../features/account-backups.md), and
-   [../features/sibling-recovery.md](../features/sibling-recovery.md)). A single-device Core Marmot client does not
+   [../features/sibling-recovery.md](../features/sibling-recovery.md)). Within
+   [../features/sibling-welcomes.md](../features/sibling-welcomes.md), gap-fill claims (`kind 458`) and post-link chat
+   inventory (`kind 477`) are optional optimizations: a Multi-Device client MAY send and MAY ignore both without
+   breaking multi-device interoperability. A single-device Core Marmot client does not
    need to read or implement any of these feature flows.
 3. **Optional Feature Profiles.** Independently adoptable feature behaviors scoped by their own app component ids,
    capability markers, or app-event kinds (while keeping Core Marmot's mandatory component receiver validation above):
