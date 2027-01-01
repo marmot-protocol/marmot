@@ -113,7 +113,8 @@ Each device the account has linked has one `DeviceEntryV1`:
   or transition an entry to `moved(3)` in a `DeviceRosterUpdateV1`, and SHOULD NOT issue non-removal updates targeting
   a legacy `moved(3)` entry (authenticated `DeviceRosterV1` state serialized in GroupContext or a Welcome carries
   unchanged legacy entries as-is, and a device whose own live entry was set to `moved(3)` MAY commit it back to
-  `active` per [../features/device-group.md](../features/device-group.md#devices-the-roster-no-longer-lists)).
+  `active` per [../features/device-group.md](../features/device-group.md#devices-the-roster-no-longer-lists) or to
+  `leaving` when signing out through its siblings).
   Receivers MUST still decode `moved(3)` canonically for wire backward compatibility, MUST treat any entry with
   status `moved(3)` as non-active and non-eligible (not active for sibling Welcomes, recovery, gap-fill claims,
   heartbeats, inactivity marking, or sibling-assisted sign-out), and enforce the status-transition rules in

@@ -42,7 +42,9 @@ Do:
   `active|inactive|moved -> leaving`), while siblings may only change `label`, `settings`, `rename_id`, or `status`
   from `active` to `inactive`; forbid `remove_rejected_slot` or `set_rejected_slot` on an existing `not_me` record,
   forbid pairing `remove_rejected_slot` with `set_device` for the same slot, and require `set_rejected_slot(not_me)` to
-  target only an unlisted slot. All binary wire schemas and test vectors are unchanged.
+  target only an unlisted slot. All binary wire schemas and test vectors are unchanged; see
+  [device roster v1 migration](./app-components/device-roster-v1.md#migration) for historical draft Commit replay
+  boundaries.
 - In [features/device-group.md](./features/device-group.md#joining), a linking device SHOULD name a KeyPackage it has
   not already used to join any group (including a discarded copy after a failed link).
 - In [features/device-pairing.md](./features/device-pairing.md#existing-device), an existing device SHOULD wait for
