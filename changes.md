@@ -13,6 +13,29 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2027-01-01: Forks are settled from the latest split
+
+Pull request: [marmot#575](https://github.com/marmot-protocol/marmot/pull/575) (for
+[mdk#5127](https://github.com/marmot-protocol/mdk/issues/5127)). Changes
+[convergence policy](./protocol-core/convergence.md#convergence-policy),
+[splits](./protocol-core/convergence.md#splits), [witnesses](./protocol-core/convergence.md#app-payload-witnesses),
+[branch selection](./protocol-core/convergence.md#branch-selection) and [SC-016](./security-considerations.md#sc-016).
+
+Do:
+
+- Settle the latest split first, keep its winner, and go on with the next older split until one branch is left.
+- Count commit depth and witnesses from the split being compared, never from the oldest retained state or the state
+  where replay started. App payloads sent before the branches part no longer count for any of them.
+- Leave the comparison order, the policy constants and the eligibility check as they are.
+
+This corrects version 1 of the convergence policy and adds no component or capability. Counting from the start of
+replay let members with the same branches choose differently, because they can start replay at different epochs, and
+version 1 already requires them to choose alike. An implementation that scored all branches from one common epoch gets a
+different result only when app payloads were sent at epochs that competing branches share. One that scored each branch
+from its own `fork_epoch` can get a different result without any app payloads. In both cases an updated client can also
+move a fork that it had settled, while the other branch is still eligible. Until every member of a group has the
+correction, such a fork can leave updated and older clients on different branches.
+
 ## 2026-12-31: Sibling chat recovery (kind 479)
 
 Pull request: [marmot#574](https://github.com/marmot-protocol/marmot/pull/574) (fixes

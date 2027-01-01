@@ -757,7 +757,8 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
 - **Mitigations:** Apply current eligibility, witness and comparison order to authenticated branch evidence.
   Outer timestamps and event ids never choose the winner.
 - **Residual risk:** Digest grinding can favor a tied branch. Deterministic selection does not guarantee admin
-  success under endless competition.
+  success under endless competition. A client without the version-1 correction that settles forks from the latest
+  split can select another branch than updated clients until it is updated.
 - **Normative owners:** [Convergence](protocol-core/convergence.md#branch-selection),
   [Convergence](protocol-core/convergence.md#same-epoch-races), [Account
   devices](app-components/account-devices-v1.md#security-considerations).
