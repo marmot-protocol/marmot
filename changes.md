@@ -16,22 +16,25 @@ The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlie
 ## 2027-01-01: Compress history delivery and account backups under the 3-bucket filter
 
 Part of [marmot#573](https://github.com/marmot-protocol/marmot/issues/573). Changes
-[history delivery](./features/history-delivery.md), [account backups](./features/account-backups.md), and
-[implementation model](./implementation-model.md#history-delivery-and-backup-policy).
+[history delivery](./features/history-delivery.md), [account backups](./features/account-backups.md),
+[sibling recovery](./features/sibling-recovery.md#handling-grant-and-emitting-recovery_welcome),
+and [implementation model](./implementation-model.md#history-delivery-and-backup-policy).
 
 Do:
 
-- Keep all wire formats, JSON/binary schemas, HPKE/AEAD/HKDF derivations, test vectors, sender/receiver validation
-  checks, secret-hygiene rules, compare-and-set rules, and restore membership gates unchanged (`MUST` / `MUST NOT`).
+- Keep all wire formats, JSON/binary schemas (including strict rejection of unknown members), HPKE/AEAD/HKDF
+  derivations, test vectors, bundle completeness and `kind 4891` removal inclusion, own `history_key` publication/repair,
+  sender/receiver validation checks, secret-hygiene and archive-key disposal rules, condemned-only blob deletion
+  constraints, compare-and-set rules, and restore membership gates unchanged (`MUST` / `MUST NOT`).
 - Treat the following previously imperative behaviors as interop-helpful conventions (`SHOULD` / `MAY`):
   - piggybacking `history_key` publication onto existing roster commits;
   - splitting multi-bundle history over consecutive stretches and excluding locally deleted (non-admin-removed) messages;
   - sending history after a confirmed sibling Add, choosing inline vs. Blossom delivery, bounding delivery/bundle
-    counts, keeping uploaded history blobs un-deleted, retrying failed/withdrawn deliveries, and retaining deferred
-    inbound deliveries;
+    counts, omitting oversized events, keeping uploaded history blobs un-deleted, retrying failed/withdrawn deliveries,
+    and retaining deferred inbound deliveries;
   - periodic backup cadence, account-signed BUD-11 authorization for uploads/deletes, republishing unaccepted backup
     heads, the 16-entry backup retention heuristic (newest two + unreadable heads + earliest non-expired stretches),
-    best-effort BUD-02 deletion of dropped/abandoned blobs, and writer-inactivity takeover.
+    best-effort BUD-02 deletion of condemned dropped/abandoned blobs, and writer-inactivity takeover.
 - Treat local timers, retry schedules, and UX flows as non-normative client policy in
   [implementation-model.md](./implementation-model.md#history-delivery-and-backup-policy): the 7-day owed/kept history
   forget windows, unread-count and source-attribution UI, 2-word recovery confirmation and v1-to-v2 upgrade prompts,

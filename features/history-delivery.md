@@ -40,9 +40,11 @@ publishes the public half in its own roster entry's `history_key` field
 
 To avoid an extra commit, a device SHOULD include its `history_key` in its founding roster entry (when creating the
 device group) or in the roster update of its first Commit (when joining, per
-[device-group.md](./device-group.md), "Matching leaves to devices"). A device whose entry has no `history_key` or a
-different one MAY write its own in any update of its own entry, and MAY generate and publish a replacement if it loses
-the private half. Key rotation is not defined in this version.
+[device-group.md](./device-group.md), "Matching leaves to devices"). A device supporting history delivery whose roster
+entry has no `history_key`, or carries a `history_key` other than its own, MUST write its own `history_key` in an
+update of its own entry (which MAY carry other changes to that entry, such as its next KeyPackage announcement). A
+device does not rotate its key in this version; if it loses the private half, it generates a new key pair and publishes
+the new public half the same way.
 
 A device MUST NOT change another device's `history_key`; an update replacing another device's entry for another reason
 (such as a rename) MUST preserve that entry's `history_key`. This rule binds senders only: a roster update that changes
@@ -68,9 +70,10 @@ A bundle holds one stretch of one chat's history for one receiving device (or fo
 including an event the receiver does not hold or the bundle omits. A stretch is every event in `[from, to]` inclusive
 in chat order.
 
-**What a bundle carries.** A bundle carries held Marmot app events
-([../foundation/application-messages.md](../foundation/application-messages.md)) of the chat within `[from, to]`
-(received live, sent, or imported from sibling history or backup). Senders MUST NOT include:
+**What a bundle carries.** A bundle MUST carry every Marmot app event
+([../foundation/application-messages.md](../foundation/application-messages.md)) of the chat that the sender holds
+within `[from, to]` (received live, sent, or imported from sibling history or backup), except for the exclusions and
+permitted omissions below. Senders MUST NOT include:
 
 - MLS state, an epoch secret, or an epoch's media exporter secret;
 - an event whose retention ([../app-components/message-retention-v1.md](../app-components/message-retention-v1.md)) has
@@ -82,9 +85,11 @@ in chat order.
   message in its `e` tag to modify or answer for it — reactions (kind `7`), edits (kind `1009`), or reports
   (kind `1984`); ordinary replies are not excluded.
 
-Senders SHOULD NOT include messages deleted by other local client actions (or their dependent reactions, edits, and
-reports), and SHOULD include the `kind 4891` removal event itself so later bundles from other siblings do not resurrect
-a removed message once the receiver holds the removal's authority.
+Senders MUST include an otherwise eligible `kind 4891` admin removal event itself within `[from, to]` (subject to the
+exclusions above and the oversized-event omission below) so later bundles from siblings that missed the removal do not
+resurrect the removed message once the receiver holds the removal's authority. Senders MAY omit any single event too
+large to fit a bundle, and SHOULD NOT include messages deleted by other local client actions (or their dependent
+reactions, edits, and reports).
 
 **Encoding.** A bundle is one UTF-8 JSON object of at most `8,388,608` bytes with no duplicate member names in any
 object. Every JSON number MUST be a decimal integer in `0..9007199254740991` without leading zeros. Senders MUST emit
@@ -216,11 +221,11 @@ device contacts a server is local policy ([../implementation-model.md](../implem
   `"bring chat history"` after linking creates no new obligation for already-joined chats
   ([device-group.md](./device-group.md), "Device settings").
 - **Bounds, sizing, and retries:** Senders MAY choose inline or Blossom delivery, MAY bound how many deliveries one
-  chat takes (sending newest bundles up to the bound or omitting history), and SHOULD omit any single event too large
-  to fit a bundle. Senders SHOULD NOT delete uploaded history blobs immediately, because there are no receipts. On
-  failed upload, failed publication, or device-group branch-selection withdrawal of a sent delivery
-  ([../protocol-core/convergence.md](../protocol-core/convergence.md)), the sender SHOULD retry while the obligation
-  remains valid under local retention policy
+  chat takes (sending newest bundles up to the bound or omitting history), and MAY omit any single event too large to
+  fit a bundle. Senders SHOULD NOT delete uploaded history blobs, because there are no receipts and the sender cannot
+  know when the receiver has fetched them. On failed upload, failed publication, or device-group branch-selection
+  withdrawal of a sent delivery ([../protocol-core/convergence.md](../protocol-core/convergence.md)), the sender SHOULD
+  retry while the obligation remains valid under local retention policy
   ([../implementation-model.md](../implementation-model.md#history-delivery-and-backup-policy)).
 - **Sibling recovery exemption:** An atomic `Remove+Add` Commit under [sibling chat recovery](./sibling-recovery.md) is
   exempt from full-history sending; after Commit confirmation, the coordinator MAY send one best-effort scoped delta

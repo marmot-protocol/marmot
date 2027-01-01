@@ -189,11 +189,13 @@ MUST NOT write the words, entropy, or private half to persistent storage of any 
 In a trusted device group, `AccountEntryV1` ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md))
 carries `recovery_public_key` and `backup_writer` (by slot). While `recovery_public_key` is absent, backups are off.
 
-- **Enabling or replacing words:** A device derives `tagged_pk` for a newly generated Recovery Key v2 and MUST commit a
-  roster update whose only operation sets `AccountEntryV1` with `recovery_public_key = tagged_pk`. If the prior entry
-  had no `recovery_public_key` or no `backup_writer`, the update MUST set `backup_writer` to this device's slot;
-  otherwise it MUST preserve the existing `backup_writer`. Once committed (or persisted locally for a standalone
-  device) or abandoned, the device MUST discard the words, entropy, and private half.
+- **Enabling or replacing words:** A device derives `tagged_pk` for a newly generated Recovery Key v2. In a trusted
+  device group, it MUST commit a roster update whose only operation sets `AccountEntryV1` with
+  `recovery_public_key = tagged_pk`; if the prior entry had no `recovery_public_key` or no `backup_writer`, the update
+  MUST set `backup_writer` to this device's slot, and otherwise it MUST preserve the existing `backup_writer`. A device
+  that trusts no device group instead stores `tagged_pk` locally in place of any prior standalone key (below). Once the
+  roster update is committed, the standalone key is stored locally, or the flow is abandoned, the device MUST discard
+  the words, entropy, and private half.
 - **Turning backups off:** A device MUST commit a single-operation `AccountEntryV1` update with neither
   `recovery_public_key` nor `backup_writer` (or forget its local key if standalone). Existing backups stay on Blossom
   until expired; re-enabling requires new v2 words.
@@ -283,8 +285,10 @@ bytes) under `small-state key` with the 28 ASCII bytes `marmot backup small stat
 and v2, which derive distinct keys). A writer with none of those four item kinds MUST omit the small-state blob; a
 writer whose small-state plaintext would exceed `8,388,608` bytes MUST NOT write the backup.
 
-**Index.** One UTF-8 JSON object encoded under the bundle JSON rules (no duplicate keys, canonical decimal integers
-`0..9007199254740991` without leading zeros; writers MUST emit without whitespace in table order):
+**Index.** One UTF-8 JSON object with exactly the members shown in the tables below (`small_state` and `expires`
+optional), encoded under the bundle JSON rules ([history-delivery.md](./history-delivery.md#history-bundles),
+"Encoding"): no duplicate member names in any object, canonical decimal integers `0..9007199254740991` without leading
+zeros, and writers MUST emit without whitespace in table order:
 
 | Member        | Value |
 | ------------- | ----- |
@@ -312,8 +316,8 @@ The `small_state` locator carries `sha256`, `size`, and `server` with the same r
 under `index key` with the 22 ASCII bytes `marmot backup index v1` as associated data (shared by v1 and v2). Its length
 is bounded indirectly by the head limit below.
 
-**Head.** One UTF-8 JSON object of at most `8,388,608` bytes, emitted without whitespace in table order (a writer whose
-head would exceed `8,388,608` bytes MUST NOT write the backup):
+**Head.** One UTF-8 JSON object of at most `8,388,608` bytes with exactly the members below, emitted without whitespace
+in table order (a writer whose head would exceed `8,388,608` bytes MUST NOT write the backup):
 
 | Member  | Value |
 | ------- | ----- |
@@ -340,18 +344,20 @@ where `purpose` is the 16 ASCII bytes `marmot backup v2` (for `v = 2`) or `marmo
 the recovery words open `key` and the archive blobs. When fetching a head or blob from its locator's `server`
 ([history-delivery.md](./history-delivery.md#history-deliveries), "Blossom"), a reader MUST read at most `size` bytes
 and MUST drop the response unless its exact byte length and SHA-256 match the locator. A reader MUST drop a head whose
-JSON violates the schema above (other than whitespace or member order), whose `v` does not match the recovery key
-version (`2` or `1`), whose `id` differs from the pointer entry, or whose `index` fails decryption or violates the index
-schema (other than whitespace or member order).
+JSON violates the schema above other than in whitespace or member order (missing, extra, or duplicate members; wrong
+JSON types including `null`; non-canonical or out-of-range integers; invalid hex case/length or base64), whose `v` does
+not match the recovery key version (`2` or `1`), whose `id` differs from the pointer entry, or whose `index` fails
+decryption or violates the index schema other than in whitespace or member order (applying the same strict checks as
+[History bundles](./history-delivery.md#history-bundles), "Importing").
 
 ## Backup pointer
 
 Each recovery key has its own backup pointer listing up to 16 backups under that key (new words start a new pointer;
 older pointers and backups remain untouched).
 
-The pointer plaintext is one UTF-8 JSON object `{"v":2,"backups":[...]}` (v2) or `{"v":1,"backups":[...]}` (v1), encoded
-under the index's JSON rules. `backups` MUST hold at most 16 entries, ordered newest first by `written_at`, with unique
-`id` values:
+The pointer plaintext is one UTF-8 JSON object `{"v":2,"backups":[...]}` (v2) or `{"v":1,"backups":[...]}` (v1) with
+exactly those members and exactly the entry and `head` locator members below, encoded under the index's JSON rules.
+`backups` MUST hold at most 16 entries, ordered newest first by `written_at`, with unique `id` values:
 
 | Member       | Value |
 | ------------ | ----- |
@@ -394,9 +400,10 @@ pointer key: 6ff7b6daf27f4a3077211f77a649015e7b970dd3a181880df03248fffbb2829b
 ```
 
 A reader MUST drop any pointer whose `content` exceeds `57,344` bytes, fails decryption, or violates the schema above
-(other than whitespace or member order), including mismatched `v`, more than 16 entries, duplicate `id`, an entry
-listed before a newer `written_at`, or an invalid `head` locator. The Nostr transport carries the pointer as `kind 30078`
-([../transports/nostr.md](../transports/nostr.md), "Backup pointer").
+other than in whitespace or member order (missing, extra, or duplicate members; wrong JSON types including `null`;
+non-canonical or out-of-range integers; invalid hex or URL; mismatched `v`; more than 16 entries; duplicate `id`; an
+entry listed before a newer `written_at`; or an invalid `head` locator). The Nostr transport carries the pointer as
+`kind 30078` ([../transports/nostr.md](../transports/nostr.md), "Backup pointer").
 
 ## Writing backups
 
@@ -422,31 +429,37 @@ older history).
    references them. When authorizing BUD-02 uploads or deletes, a writer SHOULD use a
    [BUD-11](https://github.com/hzrd149/blossom/blob/master/buds/11.md) token signed by the account identity so a later
    writer can delete superseded blobs.
-3. **Re-check writer authority:** Immediately before publishing the pointer, the writer MUST re-verify that it is still
-   `backup_writer` under the same `recovery_public_key`; otherwise it MUST abort and publish nothing.
-4. **Pointer publication and durability:** Pointer `created_at` monotonicity follows
+3. **Re-check writer authority:** Immediately before publishing the pointer, a writer in a trusted device group MUST
+   re-verify that it is still `backup_writer` under the same `recovery_public_key` (and a standalone writer MUST
+   re-verify that it still trusts no device group and holds the same local `recovery_public_key`); otherwise it MUST
+   abort and publish nothing.
+4. **Pointer publication and archive-key disposal:** Pointer `created_at` monotonicity follows
    [../transports/nostr.md](../transports/nostr.md) ("Backup pointer"). A backup counts once at least one relay accepts
-   its pointer (or a subsequent full fetch already lists it). Until accepted, the writer MAY republish the same backup
-   on a freshly built pointer without re-uploading blobs. A writer MUST NOT persist the plaintext archive key across
-   restarts; an upload interrupted before its head completes starts fresh with a new archive key.
+   its pointer (or a subsequent full fetch already lists it). Until accepted, the writer MAY republish the same
+   already-uploaded head on a freshly built pointer without re-uploading blobs (which requires no archive key). A writer
+   MUST NOT retain the archive key after sealing the head or abandoning/interrupting a backup, and MUST NOT persist it
+   in any recoverable form; an upload interrupted before its head completes MUST be abandoned and the next backup starts
+   fresh with a new archive key.
 
 **Retention.** The new pointer MUST list at most 16 backups ordered newest first by `written_at`. Among the new backup
-and those listed in the fetched pointer (breaking equal `written_at` ties by greater `id`), a writer SHOULD retain:
+and those listed in the fetched pointer (breaking equal `written_at` ties by greater `id`), a writer SHOULD keep:
 
 - the newest two backups;
 - every older backup whose head it cannot fetch or read;
 - every older backup holding, for some chat, a non-expired stretch (current time not past `expires`) starting earlier in
-  chat order than every non-expired stretch held for that chat by newer retained backups (treating unreadable newer
-  heads as holding no stretch);
+  chat order than every non-expired stretch held for that chat by newer kept backups (treating unreadable newer heads
+  as holding no stretch);
 
-dropping any remainder oldest first (comparing indexes only) to stay within 16 entries.
+and drop all other backups; if more than 16 remain, it MUST drop the oldest (comparing indexes only) so the pointer
+lists at most 16 entries.
 
-**Deleting.** A device MUST NOT delete any blob still referenced by a backup in the latest full-fetched pointer, and
-MUST NOT delete blobs belonging to a `recovery_public_key` that is no longer the account's current recovery key
-(backups under replaced words or written before backups were turned off remain untouched). A writer MAY delete blobs of
-backups dropped by a pointer it built (the head and, if readable, blobs named in its index) or of abandoned uploads via
-BUD-02 delete, after confirming through a full pointer fetch that no listed backup references them. Local delete grace
-delays, backoff, and give-up windows are defined in
+**Deleting.** A device MUST NOT delete any backup blob other than (a) blobs of a backup dropped by a pointer it built
+(the head and, when it read the backup's index, every blob the index names), or (b) blobs it recorded uploading for a
+backup it abandoned. Even for those blobs, a device MUST NOT delete any blob still referenced by a backup in the latest
+full-fetched pointer, and MUST NOT delete blobs belonging to a `recovery_public_key` that is no longer the account's
+current recovery key (backups under replaced words or written before backups were turned off remain untouched). Within
+those bounds, a writer MAY delete dropped or abandoned blobs via BUD-02 delete after confirming through a full pointer
+fetch that no listed backup references them. Local delete grace delays, backoff, and give-up windows are defined in
 [../implementation-model.md](../implementation-model.md#history-delivery-and-backup-policy).
 
 **Takeover.** A device trusting no device group MUST NOT take over. While backups are on in a trusted device group,
