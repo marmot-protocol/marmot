@@ -32,9 +32,10 @@ Do:
   - sending history after a confirmed sibling Add, choosing inline vs. Blossom delivery, bounding delivery/bundle
     counts, omitting oversized events, keeping uploaded history blobs un-deleted, retrying failed/withdrawn deliveries,
     and retaining deferred inbound deliveries;
-  - periodic backup cadence, account-signed BUD-11 authorization for uploads/deletes, republishing unaccepted backup
-    heads, the 16-entry backup retention heuristic (newest two + unreadable heads + earliest non-expired stretches),
-    best-effort BUD-02 deletion of condemned dropped/abandoned blobs, and writer-inactivity takeover.
+  - periodic backup cadence, including all eligible held chats and small-state items in a backup, account-signed BUD-11
+    authorization for uploads/deletes, republishing unaccepted backup heads, the 16-entry backup retention heuristic
+    (newest two + unreadable heads + earliest non-expired stretches), best-effort BUD-02 deletion of condemned
+    dropped/abandoned blobs, writer-inactivity takeover, and considering all listed backups during restore.
 - Treat local timers, retry schedules, and UX flows as non-normative client policy in
   [implementation-model.md](./implementation-model.md#history-delivery-and-backup-policy): the 7-day owed/kept history
   forget windows, unread-count and source-attribution UI, 2-word recovery confirmation and v1-to-v2 upgrade prompts,

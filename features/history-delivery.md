@@ -83,7 +83,7 @@ permitted omissions below. Senders MUST NOT include:
   locally without any relay acceptance;
 - a message removed by an admin removal (kind `4891`) with authority held by the sender, or any event referencing such a
   message in its `e` tag to modify or answer for it — reactions (kind `7`), edits (kind `1009`), or reports
-  (kind `1984`); ordinary replies are not excluded.
+  (kind `1984`); ordinary replies and the `kind 4891` removal event itself are not excluded by this bullet.
 
 Senders MUST include an otherwise eligible `kind 4891` admin removal event itself within `[from, to]` (subject to the
 exclusions above and the oversized-event omission below) so later bundles from siblings that missed the removal do not

@@ -455,11 +455,14 @@ lists at most 16 entries.
 
 **Deleting.** A device MUST NOT delete any backup blob other than (a) blobs of a backup dropped by a pointer it built
 (the head and, when it read the backup's index, every blob the index names), or (b) blobs it recorded uploading for a
-backup it abandoned. Even for those blobs, a device MUST NOT delete any blob still referenced by a backup in the latest
+backup it abandoned. If a full-fetched pointer lists a backup to which a previously condemned blob belongs (for
+example, one another writer kept), that blob is no longer condemned and MUST NOT be deleted unless a later pointer the
+device builds drops that backup again. A device MUST NOT delete any blob still referenced by a backup in the latest
 full-fetched pointer, and MUST NOT delete blobs belonging to a `recovery_public_key` that is no longer the account's
 current recovery key (backups under replaced words or written before backups were turned off remain untouched). Within
-those bounds, a writer MAY delete dropped or abandoned blobs via BUD-02 delete after confirming through a full pointer
-fetch that no listed backup references them. Local delete grace delays, backoff, and give-up windows are defined in
+those bounds, a device (including a former writer) MAY delete condemned dropped or abandoned blobs via BUD-02 delete
+after confirming through a full pointer fetch that no listed backup references them. Local delete grace delays,
+backoff, and give-up windows are defined in
 [../implementation-model.md](../implementation-model.md#history-delivery-and-backup-policy).
 
 **Takeover.** A device trusting no device group MUST NOT take over. While backups are on in a trusted device group,
