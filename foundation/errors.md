@@ -56,16 +56,25 @@ reserved for input admitted to convergence that can no longer affect the group.
 
 Some MLS authentication, including membership-tag or sender-signature checks, requires retained source-epoch or
 candidate-parent state. Those checks run during convergence candidate construction, not in the branch-independent
-admission gate. If no retained state authenticates the membership tag, the input remains deferred while its parent may
-still arrive. Once that authentication identifies the candidate parent, a failed sender-signature or other terminal MLS
-authentication check is `invalid_signature` and receives no convergence disposition.
+admission gate. If no retained state authenticates the membership tag, the input remains deferred only while its source
+epoch is at or after the retained anchor and inside or ahead of the rollback horizon (inputs older than the retained
+anchor or outside the rollback horizon are `stale` instead; see
+[../protocol-core/retained-history.md#late-commits](../protocol-core/retained-history.md#late-commits)). For an
+in-horizon candidate parent identified by membership-tag authentication (and whose branch `fork_epoch` is not already
+outside the rollback horizon), a failed sender-signature or other terminal MLS authentication check is
+`invalid_signature` and receives no convergence disposition.
 
 Authorization can depend on the prior group state. A Commit's authorization is therefore evaluated against the
 candidate parent identified by parent-dependent MLS authentication during candidate construction, not as one
 branch-independent gate. A retained state that does not authenticate the Commit cannot cause an authorization failure.
-If no retained state passes parent-dependent MLS authentication, the Commit remains deferred while its source epoch is
-inside or ahead of the rollback horizon. Once authentication identifies the candidate parent, failed authorization is
-terminal `authorization_failed` and receives no convergence disposition.
+If no retained state passes parent-dependent MLS authentication, the Commit remains deferred only while its source epoch
+is at or after the retained anchor and inside or ahead of the rollback horizon (commits older than the retained anchor
+or outside the rollback horizon are `stale` instead; see
+[../protocol-core/retained-history.md#late-commits](../protocol-core/retained-history.md#late-commits)). Once
+parent-dependent MLS authentication identifies a candidate parent, if the Commit's source epoch or that parent's branch
+`fork_epoch` is already outside the rollback horizon, the Commit is immediately `stale` (`stale_epoch`) without replay
+or authorization evaluation; otherwise, failed authorization against that candidate parent is terminal
+`authorization_failed` and receives no convergence disposition.
 `transport_deferred` and `resource_refused` are pre-convergence availability categories, not convergence dispositions.
 They describe a transport object whose inner Marmot protocol input has not yet been recovered or admitted. A client
 MUST NOT label such an object `stale`, `invalid_encoding`, or a terminal `duplicate` merely because its current
@@ -99,8 +108,9 @@ Protocol-core documents name some outcomes in `PascalCase`. Each maps to one dis
 | `MissingRetainedAnchor` | `deferred`  | `missing_history` | [retained-history.md](../protocol-core/retained-history.md) |
 
 `BeyondAnchor` is window exclusion by design: the source epoch is older than the retained anchor, and the input will
-never be processed. `MissingRetainedAnchor` is storage loss: required retained state inside the rollback horizon is
-gone, canonical group state does not change, and the group moves to `Unrecoverable` (a group lifecycle state, not a
+never be processed. `MissingRetainedAnchor` is storage loss: required retained state at or after the retained anchor and
+inside the rollback horizon is gone, canonical group state does not change, and the group moves to `Unrecoverable` (a
+group lifecycle state, not a
 disposition) until a verified repair path exists; the input stays deferred rather than terminal. A local member's own
 removal is instead a canonical-state-derived obligation defined in
 [member-departure.md](../protocol-core/member-departure.md) ("Realizing removal"); it is not a disposition assigned to

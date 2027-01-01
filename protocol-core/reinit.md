@@ -46,16 +46,24 @@ group can be replaced is owned by the feature that defines that group type rathe
 - **Target identity & extensions:** `ReInit.group_id` (`new_group_id`) MUST be freshly generated cryptographic random
   bytes (`1..255` bytes, matching [../foundation/mls-protocol.md](../foundation/mls-protocol.md)) distinct from
   `old_group_id`. `ReInit.extensions` MUST preserve carried group components from `G_old` (retaining `0x8011` whenever
-  `G_old` required `0x8011`, while `0x8009` MAY be omitted from `ReInit.extensions` only when `0x8011` is required in
-  `ReInit.extensions` and every staged leaf carries a valid `LeafNode[0x8011]`; replacing any prior `0x8010`
-  `GroupReInitOriginV1` on a subsequent `ReInit` of a previously reinitialized group with the new predecessor origin,
-  updating any routing handle per its component rules, and never adding `0x800e`), MUST list `0x8010` in
-  `GroupContext`'s required `app_components` (`0x0001`) list (keeping required MLS extensions and proposal types in
-  `ReInit.extensions.required_capabilities`), and MUST contain `GroupContext` `app_data_dictionary[0x8010]` decoding as
-  `GroupReInitOriginV1` (`record_type = reinit_origin(1)`) whose:
+  `G_old` required `0x8011`, replacing any prior `0x8010` `GroupReInitOriginV1` on a subsequent `ReInit` of a previously
+  reinitialized group with the new predecessor origin, updating any routing handle per its component rules, and never
+  adding `0x800e`), MUST list `0x8010` in `GroupContext`'s required `app_components` (`0x0001`) list (keeping required
+  MLS extensions and proposal types in `ReInit.extensions.required_capabilities`), and MUST contain `GroupContext`
+  `app_data_dictionary[0x8010]` decoding as `GroupReInitOriginV1` (`record_type = reinit_origin(1)`) whose:
   - `old_group_id` equals `G_old.group_id`;
   - `old_group_epoch` equals `candidate_parent_epoch + 1` (the epoch at which this `ReInit` Commit commits); and
   - `primary_creator_signature_key` decodes cleanly as a valid public signature key under `C_new`.
+  Omitting `0x8009` from `ReInit.extensions` is governed by separate creator-construction and receiver-validation rules
+  because non-creator members cannot inspect `primary_creator`'s staged `KeyPackage` offers during Phase 1:
+  - **Creator construction:** `primary_creator` MUST NOT omit `0x8009` from `ReInit.extensions` unless `0x8011` is
+    required in `ReInit.extensions` and every staged leaf for `G_new` (`primary_creator`'s staged `C_new` leaf and every
+    surviving non-creator leaf's staged `C_new` `KeyPackage` offer) carries a valid `LeafNode[0x8011]`.
+  - **Receiver Commit validation (Phase 1 on `G_old`):** Non-creator receivers check only Commit-observable fields: they
+    MUST reject a `ReInit` Commit that omits `0x8009` from `ReInit.extensions` unless `0x8011` is required in
+    `ReInit.extensions` (`authorization_failed`), alongside the `G_old` all-leaf capability-readiness checks above. They
+    do not inspect creator-private staged offers in Phase 1 and instead enforce per-leaf `LeafNode[0x8011]` presence and
+    validity across the resulting `G_new` Epoch-1 ratchet tree when joining `G_new` via `Welcome` (Phase 2).
 - **Per-leaf unpublished `KeyPackage` prerequisites:** Before committing `ReInit`, `primary_creator` MUST hold for EVERY
   non-creator surviving leaf `i` of `G_old` an unpublished single-use non-last-resort `C_new` `KeyPackage` offered
   inside `G_old` through the authenticated in-group offer-exchange channel, bound via `LeafNode[0x8010]`
@@ -185,6 +193,16 @@ surviving members join at Epoch 1 and catch up on Epoch `>= 2` commits per step 
        `ReInitLeafProofContentV1(old_group_id, old_leaf_index, old_leaf_signature_key, leaf.signature_key)`.
    - Any failure here (omitted leaf, duplicated account leaf, forged or stale leaf proof, or creator substitution)
      rejects **`ReInitLeafMismatch`** (`authorization_failed`).
+   - During the same Phase-2 tentative validation (step 5 of [joining.md](./joining.md#receiving-flow)), receivers also
+     enforce every required account-identity proof component (`0x8009` and/or `0x8011`) declared in
+     `ReInitInfo.new_extensions` across all non-blank leaves of `G_new`'s Epoch-1 ratchet tree (`0x8010` leaf-proof and
+     creator-leaf checks remain governed by `ReInitLeafMismatch` above): whenever `ReInitInfo.new_extensions` requires
+     `0x8011` (including when `0x8009` was omitted), every non-blank leaf in `G_new` MUST carry a valid
+     `LeafNode[0x8011]` per
+     [../app-components/account-identity-proof-v3.md#deterministic-mls-validation](../app-components/account-identity-proof-v3.md#deterministic-mls-validation),
+     rejecting with `invalid_encoding` (missing or malformed required proof component) or `invalid_signature` (invalid
+     account-identity proof signature) without entering convergence and preserving the `KeyPackage` and
+     `resumption_psk_secret` if any leaf fails.
 4. **Atomic installation:** Upon step 10–12 commit of [joining.md](./joining.md#receiving-flow):
    - atomically store `G_new` canonical state, **transferring** the consumed `KeyPackage`'s `LeafNode` private keys
      (HPKE encryption key and leaf signature key) into active `G_new` group state (where post-join self-update rotates
@@ -196,6 +214,14 @@ surviving members join at Epoch 1 and catch up on Epoch `>= 2` commits per step 
    - **atomically erase `ReInitInfo.resumption_psk_secret`**.
    Any validated `ReInit` `Welcome` for a leaf the device already holds in `G_old` auto-accepts without requiring
    separate invitation consent.
+
+Conformance cases for `0x8009` omission: (a) a Phase-1 `ReInit` Commit on `G_old` that omits `0x8009` without requiring
+`0x8011` in `ReInit.extensions` MUST be rejected (`authorization_failed`); (b) a Phase-1 `ReInit` Commit on `G_old` that
+omits `0x8009` while requiring `0x8011` (with every `G_old` leaf advertising `0x8011` support) MUST NOT be rejected by
+non-creator receivers merely because staged `C_new` offers are not Commit-visible; and (c) a Phase-2 `G_new` Epoch-1
+`Welcome` whose `GroupContext` requires `0x8011` without `0x8009` and whose ratchet tree contains a non-blank leaf
+missing or carrying an invalid `LeafNode[0x8011]` MUST fail closed (`invalid_encoding` or `invalid_signature`),
+preserving the local `KeyPackage` and `resumption_psk_secret`.
 
 ## Non-ReInit Welcomes and successor-id guards
 
@@ -285,4 +311,5 @@ in `B`'s position keeps `resumption_psk_secret` and `O2` past `T1`, installs `G_
 | `duplicate` | `(new_group_id, welcome_digest)` in `accepted_reinit_welcomes` | `—` | Idempotent no-op |
 | `ReInitPredecessorMismatch` | Mismatch on `(old_group_id, old_group_epoch)`, suite, version, `0x8010`, `primary_creator`, or `GroupInfo.signer`; Epoch-1 `ReInit` `Welcome` for `Disbanded`/`Unrecoverable`/past-horizon `Stable` or unknown `G_old`; or external non-`ReInit` `Welcome` (any epoch `>= 1`) matching active unjoined `ReInitInfo` or `Disbanded` `G_old` | `authorization_failed` | Fail closed at admission; preserve `KeyPackage`, private keys, `resumption_psk_secret` |
 | `ReInitLeafMismatch` | Leaf count, `ReInitLeafProofV1` signature, identity, or 1-to-1 bijection failure | `authorization_failed` | Fail closed at admission; preserve `KeyPackage`, private keys, `resumption_psk_secret` |
+| Required account-identity proof failure | Missing/malformed required `0x8009`/`0x8011` leaf proof or invalid account-identity proof signature on `G_new` Epoch-1 tree (non-creator `LeafNode[0x8010]` proof failures remain `ReInitLeafMismatch`) | `invalid_encoding` / `invalid_signature` | Fail closed at admission; preserve `KeyPackage`, private keys, `resumption_psk_secret` |
 | `unknown_group` | Inbound packet for terminal `Reinitialized` `G_old` | `unknown_group` | Drop / ignore |

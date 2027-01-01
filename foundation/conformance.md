@@ -77,6 +77,7 @@ A conformance snapshot for one group contains:
 
 - the raw MLS group id;
 - the MLS epoch;
+- the monotone `high_water_tip_epoch` ([../protocol-core/convergence.md#eligibility](../protocol-core/convergence.md#eligibility));
 - `SHA256` of the TLS-serialized MLS `GroupContext`;
 - the exporter commitment defined below;
 - every nonblank leaf in leaf-index order, including its leaf index, Marmot account identity, MLS signature public key,
@@ -99,6 +100,33 @@ A conformance snapshot for one group contains:
 Two clients have equivalent canonical protocol state when every applicable field above is equal. Full scenario
 quiescence additionally requires that neither client has an unresolved convergence pass or required publication.
 
+**Regrouped-pass equivalence.** Two clients, or a restarted client and its reference, can resolve the same closed input
+through different pass partitions. Under the closure assumptions in
+[../protocol-core/convergence.md#guarantees-and-assumptions](../protocol-core/convergence.md#guarantees-and-assumptions),
+they are regrouped-pass equivalent when every applicable shared snapshot field above (excluding local protocol gates and
+unresolved required publications unless the compared executions share equivalent local starting conditions and local
+actions, as in restart tests) except the last is equal and the effective application view is equal: the payloads still
+delivered and the state notifications still in effect after every withdrawal and invalidation. Only these may differ:
+
+- local protocol gates and unresolved required publications when comparing distinct members with different local actions
+  (for example, one member holding a durable `Leaving` gate blocked because it became the last active admin while other
+  members hold no local gate; restart comparisons with equivalent local actions still require these fields to match);
+- branch-recovery notifications, and withdrawn outputs with their withdrawals and invalidations, because they depend
+  on which intermediate branches an execution applied;
+- the disposition and delivery of an MLS application message outside the retained app-payload window at the final
+  `high_water_tip_epoch` (`high_water_tip_epoch - message_epoch > app_payload_past_epoch_limit`; see
+  [../protocol-core/retained-history.md#app-payload-retention](../protocol-core/retained-history.md#app-payload-retention)).
+  From tip 1, one pass over `C(1->2) .. C(7->8)` expires an epoch-2 message as `stale` (`8 - 2 = 6 > 5`), while
+  settling at tip 7 first delivers it (`7 - 2 = 5`); and
+- the outcome of a Commit that is invalid against its candidate parent, which may be a terminal rejection (such as
+  `authorization_failed` or `invalid_signature`) if evaluated while its source epoch and branch `fork_epoch` are inside
+  the rollback horizon, or `stale` (`stale_epoch`) if an earlier pass moved it outside the rollback horizon before
+  evaluation.
+
+Each execution still meets the withdrawal and duplicate-effect rules in
+[../protocol-core/durability.md#application-effects-after-restart](../protocol-core/durability.md#application-effects-after-restart)
+on its own.
+
 Local queue layout, transport cursors, retry counters, database row ids, storage encoding, pruned secrets, and private
 ratchet state are not part of canonical protocol-state equality. A test MAY compare those as separate availability,
 resource, or implementation assertions.
@@ -108,10 +136,18 @@ serialization.
 
 ## Crash and restart scenarios
 
-Durability conformance compares a restarted client with an uninterrupted reference given the same subsequent local
-actions and transport outcomes, at complete observer boundaries. The restarted client MAY expose a longer
-`PendingPublish`, `Merging`, `Recovering`, or `Blocked` interval, but after required work completes its snapshot MUST
-equal the reference snapshot. Conformance tests for this contract MUST cover at least these boundaries:
+Durability conformance compares a restarted client with an uninterrupted reference given the same starting
+`high_water_tip_epoch`, retained anchor (modulo conformant pruning outside the rollback horizon), and subsequent local
+actions and transport outcomes, at complete observer boundaries. Observer atomicity, publish safety, local gates,
+terminal effects, and duplicate-effect prevention hold unconditionally across restarts. The restarted client MAY expose
+a longer `PendingPublish`, `Merging`, `Recovering`, or `Blocked` interval; after required work completes:
+
+- unless the restart changed pass partitioning, the restarted client's complete snapshot MUST equal the reference
+  snapshot, including after a terminal `Disbanded` or `Reinitialized` transition;
+- if the restart changed pass partitioning (scenarios 5 and 6), the restarted client MUST be regrouped-pass equivalent
+  to the reference ("Canonical snapshot" above) whenever the closure assumptions hold.
+
+Conformance tests for this contract MUST cover at least these boundaries:
 
 1. **Prepared, not published:** interrupt after preparation but before any external attempt. Recovery either abandons
    the preparation with the prior canonical state intact or retries the same obligation; pending state is never
@@ -128,11 +164,13 @@ equal the reference snapshot. Conformance tests for this contract MUST cover at 
    one effective output per identity, and completes every required inverse effect. Repeat after an acknowledgement or
    equivalent projection has established observation and verify that restart does not create a second effective output.
 5. **Collecting:** interrupt with eligible admitted input collected and more input retained near each timer boundary.
-   Resetting local timers or changing pass partitioning may delay settlement but, after relevant input closes, produces
-   the same canonical snapshot and dispositions as uninterrupted execution.
+   Resetting local timers or changing pass partitioning may delay settlement but, under the closure assumptions, reaches
+   a regrouped-pass equivalent result.
 6. **Frozen resolving batch:** interrupt while fixed-point work is incomplete. Recovery either resolves the identical
    batch or wholly recollects its still-eligible input; it never selects from an accidental subset or admits later
-   input into the old frozen batch.
+   input into the old frozen batch. Under the closure assumptions, recollection reaches a regrouped-pass equivalent
+   result; near-horizon regrouping falls under the finite-horizon non-guarantee in
+   [../protocol-core/convergence.md#convergence-policy](../protocol-core/convergence.md#convergence-policy).
 7. **Selected branch applying:** interrupt after selection at each multi-part apply boundary, including a branch that
    supersedes previously delivered payloads or state notifications, a branch that disbands the group, and a branch
    that reinitializes the group ([../protocol-core/reinit.md](../protocol-core/reinit.md)). Recovery
@@ -149,6 +187,23 @@ equal the reference snapshot. Conformance tests for this contract MUST cover at 
    `resumption_psk_secret` erasure. Recovery preserves the outbound gate, never mints a second divergent `G_new`,
    preserves rejected `KeyPackage` / `resumption_psk_secret` state across restarts, and reconstructs the required
    effective notification or tombstone without a duplicate effect.
+10. **Witness-boosted tip fall, pruning, and restart:** settle competing branches where a witness-boosted branch lowers
+    the canonical tip (for example, canonical tip falls from `8` to `7'` while `high_water_tip_epoch` stays `8`),
+    restart the client, and compare an eager pruner against a lazy pruner when late Commits arrive from pruned or
+    outside-horizon epochs, from a permanently ineligible losing branch whose own source epoch is still in-horizon but
+    whose `fork_epoch` is outside the rollback horizon (including an unauthorized Commit on that branch), and from a
+    still-eligible losing branch
+    ([../protocol-core/convergence.md#eligibility](../protocol-core/convergence.md#eligibility)). `high_water_tip_epoch`
+    MUST NOT decrease across the tip fall or restart, outside-horizon late Commits — including the unauthorized Commit
+    on the outside-horizon-`fork_epoch` branch — MUST produce `stale` (`BeyondAnchor` / `stale_epoch`, never `deferred`,
+    `authorization_failed`, or `MissingRetainedAnchor`) without replay, and both pruners MUST reach identical canonical
+    snapshots and dispositions.
+11. **Upgrade without recorded `high_water_tip_epoch` and unresolved backlog:** start a client without a persisted
+    `high_water_tip_epoch` while holding a queued unresolved linear Commit backlog (and optional already-resolved losing
+    branches). Verify that upgrading initializes `high_water_tip_epoch` only from the current canonical branch and
+    already-resolved eligible losing branches — never from the unresolved backlog or an interrupted pass — does not open
+    a convergence pass solely from upgrading, and processes the queued in-horizon backlog cleanly on the next pass
+    ([../protocol-core/convergence.md#eligibility](../protocol-core/convergence.md#eligibility)).
 
 These tests compare behavior and the projection above. They MUST NOT require a database schema, transaction API,
 snapshot encoding, process scheduler, or one snapshot per epoch. The owning normative rules are in

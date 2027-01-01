@@ -300,8 +300,9 @@ or receipts). A device SHOULD broadcast all held items:
 
 - when it starts ([Starting](#starting));
 - periodically while active;
-- whenever the device group's canonical tip advances more than `app_payload_past_epoch_limit` epochs past the tip at
-  which its last broadcast began;
+- whenever the device group's `high_water_tip_epoch`
+  ([../protocol-core/convergence.md#eligibility](../protocol-core/convergence.md#eligibility)) advances more than
+  `app_payload_past_epoch_limit` epochs past the canonical epoch at which its last broadcast began;
 - whenever the trusted roster lists a device (`slot`, `linked_at`) not covered by its last broadcast (including a newly
   linked or re-linked device); and
 - in answer to a `kind 476` broadcast request, below.

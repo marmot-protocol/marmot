@@ -13,6 +13,61 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2027-01-01: Narrow near-horizon partition-invariance, clarify app-payload JSON decoding, split ReInit `0x8009` omission checks, and align cross-surface `high_water_tip_epoch` rules
+
+Fixes [marmot#594](https://github.com/marmot-protocol/marmot/issues/594),
+[marmot#595](https://github.com/marmot-protocol/marmot/issues/595), and
+[marmot#596](https://github.com/marmot-protocol/marmot/issues/596), and completes the cross-surface follow-ups from
+[marmot#593](https://github.com/marmot-protocol/marmot/pull/593). Changes
+[convergence](./protocol-core/convergence.md), [durability](./protocol-core/durability.md),
+[inbound processing](./protocol-core/inbound-processing.md), [ReInit](./protocol-core/reinit.md),
+[application payloads](./foundation/application-messages.md),
+[canonical encoding](./foundation/canonical-encoding.md), [errors](./foundation/errors.md),
+[conformance](./foundation/conformance.md), [account small state](./features/account-small-state.md), and
+[security considerations](./security-considerations.md).
+
+Do:
+
+- Scope multi-pass partition-invariance and liveness in [convergence.md](./protocol-core/convergence.md) to the closure
+  assumptions in "Guarantees and assumptions" (same starting `high_water_tip_epoch` and retained anchor modulo
+  conformant pruning, no settled pass applying a terminal `Disbanded` or `Reinitialized` transition or removing a
+  compared client's own leaf, and every competing branch remaining at or after the retained anchor and within
+  `max_rewind_commits` until its selection-relevant evidence is resolved); near-horizon pass-order sensitivity — where
+  settling one pass pushes an excluded or already-resolved losing branch past `max_rewind_commits` before all
+  selection-relevant evidence is resolved — is an explicit finite-horizon non-guarantee requiring out-of-band recovery.
+- Define regrouped-pass equivalence once in [conformance.md](./foundation/conformance.md#canonical-snapshot) and
+  reference it from [convergence.md](./protocol-core/convergence.md) and [durability.md](./protocol-core/durability.md)
+  when pass partitioning changes (including scenarios 5 and 6), permitting only (a) differences in branch-recovery
+  notifications and withdrawn outputs/withdrawals/invalidations from intermediate branches and (b) disposition and
+  delivery differences for MLS application messages outside `app_payload_past_epoch_limit` at the final
+  `high_water_tip_epoch`; every restart that does not change pass partitioning still requires full snapshot equality,
+  and observer atomicity remains unconditional.
+- For unsigned Nostr-shaped Marmot app payloads inside MLS
+  ([application-messages.md](./foundation/application-messages.md#encoding),
+  [canonical-encoding.md](./foundation/canonical-encoding.md#nostr-shaped-values), and witness validation in
+  [convergence.md](./protocol-core/convergence.md#app-payload-witnesses)), require canonical whitespace-free JSON
+  serialization only for the NIP-01 `id` hash preimage (`[0, pubkey, created_at, kind, tags, content]`); accept any
+  valid UTF-8 outer JSON object `{id, pubkey, created_at, kind, tags, content}` that passes the four explicit rejection
+  checks (`sig` present, unknown top-level member, duplicate object keys, mismatched `id`) and receiver authentication,
+  regardless of member order or insignificant whitespace, without enforcing canonical byte re-encoding on the outer
+  object.
+- Split the `ReInit` `0x8009` omission rule in [reinit.md](./protocol-core/reinit.md) by role and phase:
+  `primary_creator` MUST NOT omit `0x8009` from `ReInit.extensions` unless `0x8011` is required in `ReInit.extensions`
+  and every staged leaf for `G_new` carries a valid `LeafNode[0x8011]`; non-creator receivers validate only
+  Commit-observable fields in Phase 1 on `G_old` (rejecting `0x8009` omission unless `0x8011` is required in
+  `ReInit.extensions`, alongside `G_old` all-leaf capability readiness) and enforce per-leaf `LeafNode[0x8011]`
+  presence and validity across `G_new`'s Epoch-1 ratchet tree during Phase-2 `Welcome` join (`invalid_encoding` or
+  `invalid_signature`, preserving `KeyPackage` and `resumption_psk_secret`).
+- Complete the [marmot#593](https://github.com/marmot-protocol/marmot/pull/593) cross-surface alignments: keep deferred
+  parentless inputs in [errors.md](./foundation/errors.md#dispositions) and
+  [inbound-processing.md](./protocol-core/inbound-processing.md#classification) restricted to source epochs at or after
+  the retained anchor and inside or ahead of the rollback horizon with outside-horizon `fork_epoch` (and source-epoch)
+  classification preceding replay, sender-signature, and authorization checks; include `high_water_tip_epoch` and the
+  tip-fall/restart and upgrade-backlog scenarios in [conformance.md](./foundation/conformance.md); and measure the
+  periodic small-state rebroadcast trigger in
+  [account-small-state.md](./features/account-small-state.md#broadcasts) from `high_water_tip_epoch` against the
+  canonical epoch at which the last broadcast began.
+
 ## 2027-01-01: KeyPackage publications at most 300 seconds ahead of the device's clock
 
 Pull request: [marmot#541](https://github.com/marmot-protocol/marmot/pull/541) (fixes
