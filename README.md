@@ -40,8 +40,8 @@ The document summarizes the owning rules and is non-normative.
 When reviewing changes to the spec, focus on these questions:
 
 - Are rules in the right surface?
-- Does every `MUST` protect wire interoperability, consensus, or a threat-model security boundary, or is it local client
-  policy that belongs as `SHOULD`/`MAY` or in [implementation-model.md](./implementation-model.md)?
+- Does every `MUST` protect wire interoperability, consensus, durability, or a threat-model security boundary, or is it
+  local client policy that belongs as `SHOULD`/`MAY` or in [implementation-model.md](./implementation-model.md)?
 - Are byte encodings exact enough?
 - Are authorization and validation rules clear?
 - Are transport-specific rules and feature-specific states kept out of foundation and protocol-core docs?

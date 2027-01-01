@@ -22,27 +22,33 @@ the owning documents:
      publish lifecycle, inbound processing, convergence, retained history, durability, and `ReInit`);
    - [../app-components/README.md](../app-components/README.md) and the component validation rules required for
      consensus: the required core components (`0x8003` admin policy, `0x800c` lifecycle, `0x8009` account identity
-     proof v2 — plus `0x8011` v3 when advertising hybrid/post-quantum proofs — and `0x8004` Nostr routing), AND the
-     mandatory receiver validation rules for every component id listed in
-     [../app-components/README.md#which-rules-apply](../app-components/README.md#which-rules-apply) (`0x8001..0x8009`,
-     `0x800b`, `0x800c`, and `0x8010`, even when optional — including retired `0x8006` per
+     proof v2 — plus `0x8011` v3 when advertising hybrid/post-quantum proofs — and `0x8004` Nostr routing), plus every
+     row of the receiver table in
+     [../app-components/README.md#which-rules-apply](../app-components/README.md#which-rules-apply) (including retired
+     `0x8006` per
      [agent-text-stream-quic-v1.md#retirement](../app-components/agent-text-stream-quic-v1.md#retirement), which needs
-     no QUIC code). Only the user-facing feature behavior for optional components (rendering, sending, media handling,
-     or initiating `ReInit`) is optional; receiver state/update/authorization validation is mandatory so mixed groups
-     never fork. All other unrequired component ids follow the opaque byte-preservation rule in
-     [../app-components/README.md#which-rules-apply](../app-components/README.md#which-rules-apply);
-   - at least one transport binding (currently [../transports/nostr.md](../transports/nostr.md); on Nostr,
-     `0x8014`-capable inviters follow `kind 442` post-quantum Welcome wrapping while legacy `0x8014`-unaware clients
-     remain interoperable via `kind 444` under
+     no QUIC code). Only ids that table assigns to the opaque rule are preserved as opaque bytes, and only the
+     user-facing feature behavior for optional components (rendering, sending, media handling, or initiating `ReInit`)
+     is optional; receiver state/update/authorization validation is mandatory so mixed groups never fork. A client that
+     advertises `marmot.group.reinit.v1` (`0x8010`) also implements the member side of
+     [../features/group-reinit.md](../features/group-reinit.md) (answering `kind 462` requests with `kind 463` offers,
+     retaining offers, and joining the `ReInit` Welcome); a client that does not must not advertise `0x8010`;
+   - at least one transport binding (currently [../transports/nostr.md](../transports/nostr.md); on Nostr, Welcome
+     wrapping follows
+     [../transports/nostr.md#selection-downgrade-resistance-and-fallback](../transports/nostr.md#selection-downgrade-resistance-and-fallback)
+     — `0x8014`-capable inviters use `kind 442` for `0x8014`-bearing target KeyPackages and `kind 444` for legacy
+     targets, while `0x8014`-unaware clients remain interoperable via `kind 444` under
      [nostr-welcome-wrap-key-v1.md#migration](../app-components/nostr-welcome-wrap-key-v1.md#migration), though strict
      receivers may refuse legacy `kind 444`).
 
    For unrecognized inner app-event kinds, a Core Marmot client follows
    [application-messages.md#message-kinds](./application-messages.md#message-kinds): it delivers accepted payloads to
    its application layer and may ignore or decline to render unsupported application semantics afterward. To join groups
-   that require `marmot.group.account-devices.v1` (`0x800d`, which `0x800d`-capable creators require by default and
-   admins activate automatically and cannot remove), advertising and enforcing that zero-data component is recommended
-   for Core Marmot clients; doing so does not require implementing the Multi-Device Profile below.
+   that require `marmot.group.account-devices.v1` (`0x800d`, which `0x800d`-capable creators require when every founding
+   leaf advertises it, admins with automatic activation enabled activate under
+   [account-devices-v1.md#activation-in-an-existing-group](../app-components/account-devices-v1.md#activation-in-an-existing-group),
+   and groups cannot later drop), advertising and enforcing that zero-data component is recommended for Core Marmot
+   clients; doing so does not require implementing the Multi-Device Profile below.
 2. **Multi-Device Profile (optional layer over Core Marmot).** Adds linked-device rosters, sibling chat admission,
    account state synchronization, and sibling recovery using `0x800d`, `0x800e`, `0x800f`, and the multi-device feature
    documents ([../features/device-pairing.md](../features/device-pairing.md),
@@ -54,8 +60,8 @@ the owning documents:
    capability markers, or app-event kinds (while keeping Core Marmot's mandatory component receiver validation above):
    group metadata and retention UX (`0x8001`, `0x8002`, `0x8005`, `0x8007`), encrypted media (`0x800b`,
    [../features/encrypted-media.md](../features/encrypted-media.md); legacy `0x8008`,
-   [../features/encrypted-media-v1.md](../features/encrypted-media-v1.md)), `ReInit` ciphersuite-upgrade orchestration
-   ([../features/group-reinit.md](../features/group-reinit.md)), external ratchet-tree references (`0xf2e1`,
+   [../features/encrypted-media-v1.md](../features/encrypted-media-v1.md)), admin initiation of `ReInit` ciphersuite
+   upgrades ([../features/group-reinit.md](../features/group-reinit.md)), external ratchet-tree references (`0xf2e1`,
    [../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md)), post-quantum Welcome wraps
    (`0x8014`), push notifications (`0xf2e3`, `0x8013`,
    [../features/push-notifications.md](../features/push-notifications.md)), content moderation

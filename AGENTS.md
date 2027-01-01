@@ -55,8 +55,8 @@ top-level file stays cross-surface only.
   cross-feature interaction matrices there.
 - Feature docs own optional or user-visible flows and cross-reference the surfaces that implement them.
 - Apply the 3-bucket filter in [`principles.md`](principles.md#distinguish-wire-contracts-from-local-client-policy) to
-  every spec change: keep wire/consensus/security invariants as `MUST`, downgrade interop-helpful conventions to
-  `SHOULD`/`MAY`, and move local client heuristics, timers, and UI choreography to
+  every spec change: keep wire/consensus/durability/security invariants as `MUST`, downgrade interop-helpful
+  conventions to `SHOULD`/`MAY`, and move local client heuristics, timers, and UI choreography to
   [`implementation-model.md`](implementation-model.md) (never disguised as imperative present-tense prose in normative
   docs).
 - AppDataUpdate proposal forms and their default request path are defined in
