@@ -113,13 +113,22 @@ Durability conformance compares a restarted client with an uninterrupted referen
 `high_water_tip_epoch`, retained anchor (modulo conformant pruning outside the rollback horizon), and subsequent local
 actions and transport outcomes, at complete observer boundaries. Observer atomicity, publish safety, local gates,
 terminal effects, and duplicate-effect prevention hold unconditionally across restarts. The restarted client MAY expose
-a longer `PendingPublish`, `Merging`, `Recovering`, or `Blocked` interval, and after required work completes its
-snapshot MUST equal the reference snapshot for every convergence scenario satisfying the guarantees and assumptions in
-[../protocol-core/convergence.md#guarantees-and-assumptions](../protocol-core/convergence.md#guarantees-and-assumptions)
-(no settled pass applies a terminal `Disbanded` or `Reinitialized` transition, and every competing branch remains at or
-after the retained anchor and inside the rollback horizon across settled passes until every selection-relevant input
-affecting its comparison — including late witnesses, branch extensions, and rival branches — has been resolved in a
-settled pass). Conformance tests for this contract MUST cover at least these boundaries:
+a longer `PendingPublish`, `Merging`, `Recovering`, or `Blocked` interval; after required work completes:
+
+- whenever both executions resolve the same frozen batch (including terminal `Disbanded` or `Reinitialized`
+  transitions), the restarted client's complete snapshot MUST equal the reference snapshot;
+- whenever a restart legitimately changes pass partitioning (scenarios 5 and 6), under the convergence guarantees and
+  assumptions in
+  [../protocol-core/convergence.md#guarantees-and-assumptions](../protocol-core/convergence.md#guarantees-and-assumptions)
+  (no settled pass applies a terminal `Disbanded` or `Reinitialized` transition, and every competing branch remains at
+  or after the retained anchor and inside the rollback horizon across settled passes until every selection-relevant
+  input affecting its comparison — including late witnesses, branch extensions, and rival branches — has been resolved in
+  a settled pass), the restarted client MUST reach the same canonical group state, `high_water_tip_epoch`, dispositions,
+  and final effective application view as the reference (transient intermediate invalidations emitted only because one
+  pass partition temporarily applied and later superseded an intermediate branch may differ across partitions; required
+  withdrawals and duplicate-effect prevention are verified separately within each execution).
+
+Conformance tests for this contract MUST cover at least these boundaries:
 
 1. **Prepared, not published:** interrupt after preparation but before any external attempt. Recovery either abandons
    the preparation with the prior canonical state intact or retries the same obligation; pending state is never
@@ -137,12 +146,15 @@ settled pass). Conformance tests for this contract MUST cover at least these bou
    equivalent projection has established observation and verify that restart does not create a second effective output.
 5. **Collecting:** interrupt with eligible admitted input collected and more input retained near each timer boundary.
    Resetting local timers or changing pass partitioning may delay settlement but, under the convergence closure and
-   horizon assumptions above, produces the same canonical snapshot and dispositions as uninterrupted execution.
+   horizon assumptions above, produces the same canonical group state, `high_water_tip_epoch`, dispositions, and final
+   effective application view as uninterrupted execution (with required withdrawals and duplicate prevention verified
+   within each execution).
 6. **Frozen resolving batch:** interrupt while fixed-point work is incomplete. Recovery either resolves the identical
    batch or wholly recollects its still-eligible input; it never selects from an accidental subset or admits later
    input into the old frozen batch. Under the convergence closure and horizon assumptions above, either recovery choice
-   reaches the same canonical snapshot and dispositions as uninterrupted execution (whereas near-horizon pass
-   regrouping is governed by the finite-horizon non-guarantee in
+   reaches the same canonical group state, `high_water_tip_epoch`, dispositions, and final effective application view as
+   uninterrupted execution, with required withdrawals and duplicate prevention verified within each execution (whereas
+   near-horizon pass regrouping is governed by the finite-horizon non-guarantee in
    [../protocol-core/convergence.md#convergence-policy](../protocol-core/convergence.md#convergence-policy)).
 7. **Selected branch applying:** interrupt after selection at each multi-part apply boundary, including a branch that
    supersedes previously delivered payloads or state notifications, a branch that disbands the group, and a branch
