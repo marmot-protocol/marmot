@@ -267,7 +267,10 @@ deletes that slot's published KeyPackages. When switching to another device grou
 SHOULD finish retagging its chat leaves under the new device group (or wait for retagging before the user removes the
 old entry), keep its existing primary publication slot, and republish fresh KeyPackages into its primary and active
 derived secondary slots after any old-group slot deletion
-([../foundation/key-packages.md](../foundation/key-packages.md#a-publication-the-device-did-not-make)).
+([../foundation/key-packages.md](../foundation/key-packages.md#a-publication-the-device-did-not-make)). When unifying
+split device groups, other members of the abandoned group should be reset or offline while the fresh pairing runs,
+because an online caught-up member of the abandoned group treats the target group's answering slot as unknown and
+cancels the pairing session ([device-pairing.md](./device-pairing.md#existing-device)).
 
 ### A link that is not taken up
 
@@ -707,11 +710,15 @@ says otherwise.
   via legacy `moved(3)` removal, write no `removed` record, delete no publication slots, retain exchanged private
   KeyPackages, and leave its chat leaves untouched. Also verify that a live device whose own entry was set to
   `moved(3)` can commit its own entry back to `active` with all other fields unchanged.
-- In an existing device group, verify receivers reject: a standalone `Add` proposal; a Commit carrying two inline `Add`
-  proposals (even with two new-slot `set_device` entries); an inline `set_device` for an unlisted slot in a Commit with
-  no `Add` proposal (and any standalone `set_device` for an unlisted slot); an inline `Add` whose new-slot `set_device`
-  omits or mismatches `tag_signature_key` or `announced_key_package`, sets `status != active`, sets `linked_by` to
-  another slot or omits it, sets `history_key`, or is committed by a leaf matching no entry in parent `devices`; a
+- In an existing device group, verify receivers accept a valid single inline `Add` paired with an inline `0x800e`
+  `AppDataUpdate` carrying exactly one matching new-slot `set_device` (`tag_signature_key`, `announced_key_package`,
+  `status = active`, `linked_by = committer_slot`, `history_key` absent), and reject: a standalone `Add` proposal; a
+  Commit carrying two inline `Add` proposals (even with two new-slot `set_device` entries); a Commit carrying one
+  inline `Add` with two new-slot `set_device` entries; an inline `Add` whose `0x800e` `AppDataUpdate` is carried by
+  reference (standalone) rather than inline; an inline `set_device` for an unlisted slot in a Commit with no `Add`
+  proposal (and any standalone `set_device` for an unlisted slot); an inline `Add` whose new-slot `set_device` omits or
+  mismatches `tag_signature_key` or `announced_key_package`, sets `status != active`, sets `linked_by` to another slot
+  or omits it, sets `history_key`, or is committed by a leaf matching no entry in parent `devices`; a
   sibling Commit or standalone `0x800e` proposal changing another device's `status` to `leaving` (or clearing
   `inactive`/`moved`), or mutating another device's `client`, `platform`, `announced_key_package`, `history_key`,
   `linked_at`, or `linked_by` (including when `S` itself commits sibling `T`'s standalone proposal targeting `S`'s
@@ -725,6 +732,10 @@ says otherwise.
   or `active|inactive|moved -> leaving` (including when `S` sends a standalone `0x800e` proposal for its own
   `history_key` or `leaving` transition and sibling `T` commits it), and a sibling removing a `removed` rejected slot
   on its own.
+- With a sibling owing `kind 473` chat history to slot `S` (added under `tag_signature_key` `K1`), have a third sibling
+  remove `S` and re-add slot `S` under a different leaf key `K2` and set a new `history_key`. Verify the owing sibling
+  refuses to seal the pending history delivery to the re-added entry because its `tag_signature_key` (`K2`) does not
+  match `K1` ([history-delivery.md](./history-delivery.md#history-deliveries)).
 - Verify pairing answer handling across three devices:
   - With existing devices A and B neither trusting a device group, C sends a Request and the user accepts on A (B does
     not answer). Verify B does not send Cancel on A's Answer or C's Reveal and A+C completes. Repeat with A trusting a
@@ -754,9 +765,12 @@ says otherwise.
   [Field authorship and rejected slots](../app-components/device-roster-v1.md#field-authorship-and-rejected-slots),
   so a stolen device cannot plant hidden or multi-leaf Adds, evade its own removal Commit (which matches its leaf by
   the entry's bound `tag_signature_key`), trick honest siblings into removing a victim via a forged `leaving` status,
-  mutate another device's `client`, `platform`, `announced_key_package`, or `history_key`, or erase or overwrite a
-  recorded `not_me` rejection or atomically turn a rejected slot into a device entry. Because Commit validation is
-  clockless and deterministic, no receiver-enforced probation period restricts a newly linked device from removing
+  mutate a listed sibling's `client`, `platform`, `announced_key_package`, or `history_key`, or erase or overwrite a
+  recorded `not_me` rejection or atomically turn a rejected slot into a device entry. Field authorship protects an
+  entry only while it remains listed: a stolen device can still remove a sibling and re-add that slot under a new leaf
+  key (`tag_signature_key` changes; owed history deliveries bound to the prior `tag_signature_key` refuse to seal to
+  the replacement entry per [history-delivery.md](./history-delivery.md#history-deliveries)). Because Commit validation
+  is clockless and deterministic, no receiver-enforced probation period restricts a newly linked device from removing
   siblings; local visibility (showing who removed whom and when) and optional local history delay live in
   [../implementation-model.md](../implementation-model.md#device-group-lifecycle-policy).
 - **Limits of unlinking:** Unlinking is performed by the removed device itself
@@ -781,7 +795,8 @@ says otherwise.
   `0x800e` Welcomes remain refused without consuming either.
 - **Split device groups:** A device trusting no device group cannot see one another device already founded and creates a
   separate device group on approving a link. Unifying requires [Explicit local reset](#explicit-local-reset) and fresh
-  pairing; nothing merges device groups automatically.
+  pairing (with other members of the abandoned group reset or offline so an online caught-up member does not cancel
+  the pairing session as an unknown slot); nothing merges device groups automatically.
 - **Tag visibility:** Only the account's devices (including removed ones holding `leaf_tag_key`) can read device tags;
   other members see opaque per-KeyPackage bytes. Tag presence reveals linked-device usage, which published KeyPackage
   slots already expose.

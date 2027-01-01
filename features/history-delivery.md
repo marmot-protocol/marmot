@@ -208,8 +208,9 @@ device contacts a server is local policy ([../implementation-model.md](../implem
 
 - **Preconditions:** A device MUST NOT send history for a Commit that adds a sibling to the device group
   itself. A device MUST send `kind 473` ONLY when:
-  1. the target sibling is a current roster device whose entry has `"bring chat history"` enabled and a sealable
-     `history_key`;
+  1. the target sibling is a current roster device whose entry has `"bring chat history"` enabled, a sealable
+     `history_key`, and the same `tag_signature_key` the target's roster entry held when the adding (or recovery)
+     Commit was built (so removing a sibling and re-adding its slot under a new leaf key cannot hijack owed history);
   2. the sender still holds the chat and its `group_id` is `1..256` bytes;
   3. the sender's own device-group leaf carries a device tag reading as its slot ([device-group.md](./device-group.md#heartbeats)); and
   4. for a Blossom delivery, upload to every server listed in `blossom` has succeeded before the delivery is published.
@@ -294,12 +295,15 @@ History deliveries are not group state. Summarizing [History deliveries](#histor
 
 ## Security considerations
 
-- Receivers enforce that only slot `S`'s own device may set or change `S`'s `history_key`, and that an adding Commit
-  leaves `history_key` absent
+- While a device's entry remains listed in the roster, receivers enforce that only slot `S`'s own device may set or
+  change `S`'s `history_key`, and that an adding Commit leaves `history_key` absent
   ([../app-components/device-roster-v1.md](../app-components/device-roster-v1.md#field-authorship-and-rejected-slots)),
-  preventing a stolen linked device from redirecting another device's chat history to a key of its own choice. A stolen
-  linked device can still read delivery metadata inside the device group (below) or fabricate deliveries sent from
-  itself until removed.
+  preventing a stolen linked device from rewriting a listed sibling's `history_key`. A stolen linked device can still
+  remove a sibling and re-add its slot under a new leaf key (with a different `tag_signature_key`); binding owed
+  history deliveries to the target's `tag_signature_key` from the adding Commit prevents that re-added entry from
+  collecting already-owed history, though a sibling that later adds the re-added entry to a chat will seal that chat's
+  history to the new entry's `history_key`. A stolen linked device can also read delivery metadata inside the device
+  group (below) or fabricate deliveries sent from itself until removed.
 - A history key is long-lived and never rotates in this version. A device that leaks the private half exposes every
   value sealed to it, past and future, until it writes a new key.
 - A history delivery names the chat by its MLS group id, which is private group security state. Every sibling reads

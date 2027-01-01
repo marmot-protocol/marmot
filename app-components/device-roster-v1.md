@@ -379,10 +379,13 @@ invalid ([README.md](./README.md), "GroupContext Removal").
   its leaf stays, make a `removed` record keep an unrelated key, set another device's `status` to `leaving` (or clear
   `inactive`/`moved`), mutate another device's `client`, `platform`, `announced_key_package`, or `history_key`, remove
   or overwrite a recorded `not_me` rejection, or pair `remove_rejected_slot` with `set_device` for the same slot.
-  Because `not_me` records are immutable and `rejected_slots` has no count bound (and travels in every Welcome), bogus
-  `not_me` entries written by a stolen device — or an accidental user rejection — remain for the lifetime of the device
-  group; a stolen device can also pre-empt an unlisted slot by writing a keyless `removed` record (which blocks a later
-  `not_me` for that slot) and later removing that `removed` record.
+  Field authorship protects an entry only while it remains listed: a stolen linked device can still remove a sibling
+  (with or without a `removed` record, and later delete a `removed` record) and re-add that slot under a new leaf key
+  of its own (`tag_signature_key` then changes). Because `not_me` records are immutable and `rejected_slots` has no
+  count bound (and travels in every Welcome), bogus `not_me` entries written by a stolen device — or an accidental user
+  rejection — remain for the lifetime of the device group; a stolen device can also pre-empt an unlisted slot by
+  writing a keyless `removed` record (which blocks a later `not_me` for that slot) and later removing that `removed`
+  record.
 - The founding state's keys are taken as the creating device wrote them. "Key binding" protects every key from the
   devices that come after; it does not protect against a creating device that was already compromised when it made the
   group, which also chose `leaf_tag_key` and holds the account's keys.

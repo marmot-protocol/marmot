@@ -228,9 +228,12 @@ and non-`inactive` status transitions (including `leaving`) to the entry's own d
 `linked_at`, and `linked_by` immutable; and forbid removing or overwriting `not_me` rejections or pairing
 `remove_rejected_slot` with `set_device` for the same slot
 ([device roster](app-components/device-roster-v1.md#key-binding),
-[field authorship](app-components/device-roster-v1.md#field-authorship-and-rejected-slots)). A compromised linked
-device can still add one visible device per Commit, remove siblings, edit labels/settings/account backup settings, or
-mark an `active` sibling `inactive` until removed; no clock-based receiver probation restricts newly linked devices.
+[field authorship](app-components/device-roster-v1.md#field-authorship-and-rejected-slots)). Field authorship protects
+an entry only while it remains listed; a compromised linked device can still add one visible device per Commit, remove
+siblings (and re-add a removed slot under a new leaf key, changing `tag_signature_key`, though owed history deliveries
+require `tag_signature_key` continuity per [history delivery](features/history-delivery.md#history-deliveries)), edit
+labels/settings/account backup settings, or mark an `active` sibling `inactive` until removed; no clock-based receiver
+probation restricts newly linked devices.
 
 A current device-group member can also originate or rebroadcast a known invitation-generation decline, including for a
 chat it is not in: matching local copies request their own ordinary Leave and hold new automatic sibling Adds under
@@ -715,9 +718,10 @@ entries](https://github.com/marmot-protocol/marmot/blob/91617ebd6be614dd1ea56830
   than physical device identity; in an existing group, a peer-admin re-add immediately grants the added leaf the
   account's full standing (reading from the adding epoch onward — not earlier epochs — sending as that account,
   exercising active-admin authority if the account is an admin, and committing same-account operations when `0x800d`
-  is required). Removing one leaf does not remove every leaf of the account. In a `0x800e` device group, a stolen
-  linked device can still add one visible device per Commit or remove siblings until removed (no clock-based receiver
-  probation applies to newly linked devices). A retained maximum-version decline is
+  is required). Removing one leaf does not remove every leaf of the account. In a `0x800e` device group, field
+  authorship protects an entry only while it remains listed: a stolen linked device can still add one visible device
+  per Commit or remove siblings (and re-add a removed slot under a new leaf key, changing `tag_signature_key`) until
+  removed (no clock-based receiver probation applies to newly linked devices). A retained maximum-version decline is
   permanent for its generation; removing the originating device does not undo it. Decline follows ordinary native
   departure rules and does not directly remove unrelated generations. Fabricated generations have no expiry or count
   limit and enlarge retained state and rebroadcast work, requiring at least one update per generation of the same chat;

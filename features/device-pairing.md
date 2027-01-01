@@ -296,9 +296,10 @@ A receiver MUST compare MACs in constant time.
      unknown or unexpected device answered the link request;
    - otherwise — when `answer_slot` is another device `slot` listed in its trusted device group's roster, or when this
      device trusts no device group or is not caught up with the one it trusts, and `answer_slot` is neither its own
-     primary slot nor rejected as above — it ends the session without sending Cancel, then or later, and MAY show a
-     local notice that that sibling (or, when its roster does not list the slot, an unrecognized device) answered so
-     the user can verify whether that device actually shows the code.
+     primary slot nor rejected as above — it ends the session without sending Cancel, then or later. When its roster
+     lists `answer_slot` as a device, it MAY show a local notice naming that sibling; when it trusts no device group or
+     is not caught up and its roster does not list `answer_slot`, it SHOULD show a local notice that an unrecognized
+     device answered so the user can verify whether their own device actually shows the code.
 6. Its user decides once. If the codes match, the device sends its Confirm with the id of the group it will add the new
    device to and the signature key of its own leaf in it. Which group that is, the device group's rules decide
    ([device-group.md](./device-group.md), "Approving"). For a group it has not created yet, that is the key it will
@@ -369,7 +370,10 @@ or a Request.
 - A device keeps its private key, the shared secret, the code and the MAC keys in memory only, for the life of the
   session, and erases them when it ends. It MUST NOT write any of them to persistent storage or logs. The confirmed link
   is not one of these secrets: a new device keeps it across restarts until the link ends
-  ([device-group.md](./device-group.md), "Joining").
+  ([device-group.md](./device-group.md), "Joining"). An existing device SHOULD likewise retain the `session` ids (and
+  optionally the public X25519 `key`s) of sessions it answered across restarts until their expiry window elapses, so
+  replayed copies of its own Answer or Reveal after a restart are ignored rather than misclassified as own-slot
+  spoofing.
 
 ## Security considerations
 
@@ -387,16 +391,19 @@ or a Request.
   - no honest device that trusts a device group is online and caught up with it when the Answer or Reveal arrives. A
     device that trusts none (including before the account has a device group) cannot distinguish an attacker from
     another legitimate unlinked device, and one that is behind cannot distinguish an attacker from a sibling linked
-    since, so neither auto-cancels for an unlisted slot or repeats the check later;
+    since, so neither auto-cancels for an unlisted slot or repeats the check later. Because waiting for explicit user
+    acceptance before sending an Answer gives an automated attacker a head start to answer first, an ungrouped or
+    behind device relies on the user noticing that no honest device shows the same code (aided by the local notice on
+    Reveal);
   - the attacker copies an offline listed sibling's public primary slot id into its Answer (because `Answer.slot` is
     unauthenticated, online siblings cannot distinguish that Answer from a legitimate sibling Answer and do not
     auto-cancel; detection relies on the user noticing that the named sibling is not showing the code, or on the
     spoofed sibling cancelling if it sees the session); or
   - the attacker suppresses the Cancel before the user confirms without comparing.
 
-  (Note also that while a member of a trusted device group is online, an unlisted legitimate device — including a device
-  belonging to a separate split device group — answering a link request will be treated as unknown and cancelled by the
-  first group's members; unifying split device groups via
+  (Note also that while a member of a trusted device group is online and caught up, an unlisted legitimate device —
+  including a device belonging to a separate split device group — answering a link request will be treated as unknown
+  and cancelled by the first group's members; unifying split device groups via
   [explicit local reset](./device-group.md#explicit-local-reset) therefore requires other members of the abandoned
   group to be reset or offline while the fresh link runs.)
 - **Competing requests** cost an attacker nothing to send. They block linking but never cause a link.

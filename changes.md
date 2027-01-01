@@ -45,6 +45,10 @@ Do:
   target only an unlisted slot. All binary wire schemas and test vectors are unchanged; see
   [device roster v1 migration](./app-components/device-roster-v1.md#migration) for historical draft Commit replay
   boundaries.
+- In [features/history-delivery.md](./features/history-delivery.md#history-deliveries), require the target sibling's
+  current roster entry to still carry the same `tag_signature_key` it held when the adding (or recovery) Commit was
+  built before sealing owed `kind 473` history, preventing remove-and-readd slot takeover from collecting already-owed
+  history.
 - In [features/device-group.md](./features/device-group.md#joining), a linking device SHOULD name a KeyPackage it has
   not already used to join any group (including a discarded copy after a failed link).
 - In [features/device-pairing.md](./features/device-pairing.md#existing-device), an existing device SHOULD wait for
