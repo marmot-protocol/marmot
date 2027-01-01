@@ -28,13 +28,15 @@ Do:
   where replay started. App payloads sent before the branches part no longer count for any of them.
 - Leave the comparison order, the policy constants and the eligibility check as they are.
 
-This corrects version 1 of the convergence policy and adds no component or capability. Counting from the start of
-replay let members with the same branches choose differently, because they can start replay at different epochs, and
-version 1 already requires them to choose alike. An implementation that scored all branches from one common epoch gets a
-different result only when app payloads were sent at epochs that competing branches share. One that scored each branch
-from its own `fork_epoch` can get a different result without any app payloads. In both cases an updated client can also
-move a fork that it had settled, while the other branch is still eligible. Until every member of a group has the
-correction, such a fork can leave updated and older clients on different branches.
+This corrects version 1 of the convergence policy and adds no component or capability. Counting from the start of replay
+let members with the same branches choose differently, because they can start replay at different epochs, and version 1
+already requires them to choose alike. An implementation that scored all branches from one common epoch gets a different
+result only when app payloads were sent at epochs that competing branches share. One that scored each branch from its
+own `fork_epoch` can get a different result without any app payloads. In both cases the next pass of an updated client
+can also move a fork that it had settled, while the other branch is still eligible. Until every member of a group has
+the correction, such a fork can leave updated and older clients on different branches. Updating a client does not by
+itself open a convergence pass. In a later pass, that client can switch to another branch only if the branch remains
+eligible and the client has not applied a terminal transition.
 
 ## 2026-12-31: Sibling chat recovery (kind 479)
 

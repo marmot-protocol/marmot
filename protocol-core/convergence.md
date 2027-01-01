@@ -162,9 +162,11 @@ such a component exists, there is no mechanism to change the active policy.
 
 Settling forks from the latest split ("Splits" and "Branch selection") is part of version 1. It corrects an earlier
 version-1 text under which clients that held the same branches could select different ones, against "Guarantees and
-assumptions", so it is not a new policy and has no component. Clients MUST use it in every group. A client that still
-follows the earlier text can select a different branch in an affected fork until it is updated. This correction is no
-precedent for changing a rule on which conforming clients already agree: that needs a new component as above.
+assumptions", so it is not a new policy and has no component. Clients MUST use it in every group. Until every member
+follows this correction, clients can select different branches in an affected fork. Updating a client does not by itself
+open a convergence pass. In a later pass, that client can switch to another branch only if the branch remains eligible
+and the client has not applied a terminal transition. This correction is no precedent for changing a rule on which
+conforming clients already agree: that needs a new component as above.
 
 ## Fork detection
 
@@ -381,7 +383,7 @@ eligible branch.
 This order makes the result depend only on the eligible branches and their witnesses. For every state on the selected
 branch's path, that branch also wins among the eligible branches that pass through that state. A member that holds only
 those branches, such as one that joined at that state, therefore selects the same branch as a member that holds all of
-them.
+them, given the same witnesses for those branches.
 
 Lower `tip_committer` means lexicographic order over the authenticated account identity's raw 32-byte x-only
 secp256k1 public key, as defined in [../foundation/identity.md](../foundation/identity.md). Lower digest means
