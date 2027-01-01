@@ -13,6 +13,30 @@ still needs an explicit versioning hook, as [layout.md](./layout.md#features) re
 The log starts at the 2026-07-05 baseline, the oldest commit on `master`. Earlier MIP-era changes are mapped in
 [mip-coverage.md](./mip-coverage.md).
 
+## 2027-01-01: Multi-device v3 peer key pin sets and deterministic kind-1009 edit tie-breaking
+
+Fixes [marmot#567](https://github.com/marmot-protocol/marmot/issues/567) and
+[marmot#461](https://github.com/marmot-protocol/marmot/issues/461). Changes
+[account identity proof v3](./app-components/account-identity-proof-v3.md#pre-compromise-peer-pinning-outside-mls-validation),
+[application payloads](./foundation/application-messages.md#message-edits-kind-1009),
+[SC-080](./security-considerations.md#sc-080), and [SC-088](./security-considerations.md#sc-088).
+
+Do:
+
+- Model pre-compromise `0x8011` peer pinning as a per-account set of verified `ML-DSA-44` keys
+  (`account_identity -> Set<pq_pubkey>`): record every distinct verified key seen in the first observation of an
+  unpinned account (including an applied selected Commit introducing a first verified proof), add explicitly confirmed
+  keys without removing existing pins, keep Commit validation deterministic without allowing a Commit alone to add an
+  unpinned key to an existing pinned set or clear it, and retire a superseded pinned key only via explicit user action
+  or after an authenticated leaf continuation on the selected branch moves from that key to another already-pinned key
+  with no observed live leaf still carrying the superseded key and at least one non-superseded pinned key remaining.
+  All `0x8011` wire formats and test vectors are unchanged.
+- Select the effective kind `1009` message-edit overlay deterministically among eligible edits by greatest inner
+  `created_at`, then lowest canonical inner app-event `id` (unsigned 32-byte / 64-character lowercase hex order), with
+  duplicate `id`s idempotent and recomputation on branch withdrawal or reconstruction (restoring the original body when
+  no eligible edit remains). Do not use outer transport ids, MLS message ids, delivery order, or storage order to break
+  ties. No wire fields, storage layout, or agent-item (kind `1201`) highest-`v` rules change.
+
 ## 2027-01-01: Compress sign-in detection and account small state under the 3-bucket filter
 
 Pull request: [marmot#584](https://github.com/marmot-protocol/marmot/pull/584) (part of
