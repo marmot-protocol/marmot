@@ -4,8 +4,7 @@ Status: adopted.
 
 This file maps the deprecated Marmot MIPs to this spec. It is a review aid, not a normative surface.
 
-The merged canonical MIP set currently lives on the old Marmot repo's `origin/master`. MIP-06 is being redesigned; its
-new direction is tracked in [ideas/](./ideas/README.md) because it affects this spec's design.
+The merged canonical MIP set currently lives on the old Marmot repo's `origin/master`.
 
 ## Deprecated MIPs
 
@@ -37,8 +36,20 @@ new direction is tracked in [ideas/](./ideas/README.md) because it affects this 
 - MIP-05, Push Notifications: Draft and optional.
   - Feature flow: [features/push-notifications.md](./features/push-notifications.md)
   - Frozen v1 behavior: [features/push-notifications-v1.md](./features/push-notifications-v1.md)
-- MIP-06, Multi-Device Support: Being redesigned; partly specified.
-  - Direction (non-normative): [ideas/multi-device.md](./ideas/multi-device.md)
+- MIP-06, Multi-Device Support: Draft and optional; partly specified (core account-versus-leaf rules adopted;
+  small-state restore, broader disaster recovery, and reserved history-transfer kinds `470`–`472` are not specified
+  yet).
+  - Device group, pairing, sibling Welcomes, sign-in detection, recovery, and account sync:
+    [features/device-group.md](./features/device-group.md),
+    [features/device-pairing.md](./features/device-pairing.md),
+    [features/sibling-welcomes.md](./features/sibling-welcomes.md),
+    [features/sign-in-detection.md](./features/sign-in-detection.md),
+    [features/sibling-recovery.md](./features/sibling-recovery.md),
+    [features/account-small-state.md](./features/account-small-state.md),
+    [features/history-delivery.md](./features/history-delivery.md), and
+    [features/account-backups.md](./features/account-backups.md)
+  - Device roster and device tags: [app-components/device-roster-v1.md](./app-components/device-roster-v1.md) and
+    [app-components/device-tag-v1.md](./app-components/device-tag-v1.md)
   - Account-versus-leaf rules and devices: [foundation/identity.md](./foundation/identity.md)
   - One primary KeyPackage slot (plus derived ciphersuite slots) per device and per-account selection:
     [foundation/key-packages.md](./foundation/key-packages.md)

@@ -9,8 +9,7 @@ Welcomes (`kind 461`, `SiblingWelcomeV1`–`V4`). Gap-fill claims (`kind 458`) a
 (`kind 477`) are **optional optimizations**: a Multi-Device client MAY send and MAY ignore `kind 458` and `kind 477`
 without breaking multi-device interoperability.
 
-The non-normative direction is described in [../ideas/multi-device.md](../ideas/multi-device.md), and local stock
-refill, pending-chat tracking, retry, and UI heuristics live in
+Local stock refill, pending-chat tracking, retry, and UI heuristics live in
 [../implementation-model.md#sibling-welcome-and-stock-policy](../implementation-model.md#sibling-welcome-and-stock-policy).
 Core device-group lifecycle, trust, linking, roster management, removal, and heartbeats live in
 [device-group.md](./device-group.md); sign-in detection and slot announcements live in

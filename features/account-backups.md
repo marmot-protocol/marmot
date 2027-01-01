@@ -10,9 +10,8 @@ to. Restoring archived small state and broader disaster recovery are not specifi
 
 Local client policy — such as recovery-word confirmation and upgrade prompts, backup scheduling, takeover clocks,
 condemned-blob delete delays and retries, and restore UI notifications — is non-normative and lives in
-[../implementation-model.md](../implementation-model.md#history-delivery-and-backup-policy). The non-normative
-direction is in [../ideas/account-sync.md](../ideas/account-sync.md). Related features cover small-state sync
-([account-small-state.md](./account-small-state.md)) and sibling history delivery
+[../implementation-model.md](../implementation-model.md#history-delivery-and-backup-policy). Related features cover
+small-state sync ([account-small-state.md](./account-small-state.md)) and sibling history delivery
 ([history-delivery.md](./history-delivery.md)), which owns [History bundles](./history-delivery.md#history-bundles).
 
 ## Surfaces

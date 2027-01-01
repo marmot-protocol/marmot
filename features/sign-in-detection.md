@@ -10,10 +10,9 @@ rejections.
 
 Local policy — such as discovery polling cadence, UI prompt wording, sign-in list layout, lost-link context annotations,
 warning coalescing, and dismissal state — is non-normative and lives in
-[../implementation-model.md](../implementation-model.md#sign-in-warning-and-small-state-policy). The non-normative
-direction is in [../ideas/multi-device.md](../ideas/multi-device.md). Core device-group lifecycle, trust, linking,
-roster management, removal, and heartbeats live in [device-group.md](./device-group.md); sibling chat admission,
-private KeyPackages, and sibling Welcomes live in [sibling-welcomes.md](./sibling-welcomes.md).
+[../implementation-model.md](../implementation-model.md#sign-in-warning-and-small-state-policy). Core device-group
+lifecycle, trust, linking, roster management, removal, and heartbeats live in [device-group.md](./device-group.md);
+sibling chat admission, private KeyPackages, and sibling Welcomes live in [sibling-welcomes.md](./sibling-welcomes.md).
 
 ## Surfaces
 

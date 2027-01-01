@@ -1354,8 +1354,8 @@ prose omitted its minimum. The security model now names remote-decline, new-Add 
 - Keep plaintext restore/archive/derived keys in memory only, never in persistent storage, logs, debug output,
   diagnostics or off-device exports. Existing sealed encrypted keys remain part of the archive format. Report
   partial/incomplete outcomes; no new wire format, automatic secret-backed resume or full account disaster recovery.
-- Clarify the narrower adopted scope in [ideas/account-sync.md](./ideas/account-sync.md) and
-  [ideas/multi-device.md](./ideas/multi-device.md); their broader pre-join transcript and recovery-key retention
+- Clarify the narrower adopted scope in `ideas/account-sync.md` and
+  `ideas/multi-device.md` (both since removed); their broader pre-join transcript and recovery-key retention
   proposals remain non-normative future directions.
 
 ## 2026-11-02: Repairing a published sibling Welcome
@@ -1684,7 +1684,7 @@ nothing.
 [app-components/device-tag-v1.md](./app-components/device-tag-v1.md),
 [app-components/account-devices-v1.md](./app-components/account-devices-v1.md),
 [foundation/key-packages.md](./foundation/key-packages.md),
-[foundation/registries.md](./foundation/registries.md) and [ideas/multi-device.md](./ideas/multi-device.md).
+[foundation/registries.md](./foundation/registries.md) and `ideas/multi-device.md`.
 
 - A stolen account signing key is out of scope: nothing evicts whoever holds it, and the warning only tells the user.
   `not_me` rejected slots, sign-in classification, starting fresh and slot announcements are unchanged.
@@ -1925,8 +1925,8 @@ siblings hold. A device reads these kinds only in its trusted device group, from
 repeated member name or item, skips item names it does not know, and keeps what a withdrawn message set. It resends the
 items of every withdrawn update it sent or merged, and a new broadcast request for every withdrawn one it sent or read.
 [features/device-group.md](./features/device-group.md) now says small-state messages name other groups and leaves them
-to the new document, and [ideas/account-sync.md](./ideas/account-sync.md) and
-[ideas/multi-device.md](./ideas/multi-device.md) point to the feature for these rules. Clients that do not support
+to the new document, and `ideas/account-sync.md` and
+`ideas/multi-device.md` point to the feature for these rules. Clients that do not support
 device groups change nothing.
 
 ## 2026-10-29: Linking a device into the device group (draft)

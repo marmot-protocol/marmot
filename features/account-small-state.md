@@ -8,9 +8,9 @@ invitation decisions scoped to an admission generation — inside their trusted 
 
 Local policy — such as read/unread transcript judgment, pin ordering, invitation-list UI choreography, local inviter
 policy presentation, read-position debouncing, and broadcast/retry timers — is non-normative and lives in
-[../implementation-model.md](../implementation-model.md#sign-in-warning-and-small-state-policy). The non-normative
-direction is in [../ideas/account-sync.md](../ideas/account-sync.md). Related features cover sibling chat history
-([history-delivery.md](./history-delivery.md)) and account backups ([account-backups.md](./account-backups.md)).
+[../implementation-model.md](../implementation-model.md#sign-in-warning-and-small-state-policy). Related features
+cover sibling chat history ([history-delivery.md](./history-delivery.md)) and account backups
+([account-backups.md](./account-backups.md)).
 
 ## Surfaces
 

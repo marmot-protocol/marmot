@@ -15,10 +15,9 @@ key agreement and the `hkdf-hmac-sha256.v2` MAC method
 This document transcribes it into Marmot encodings; it does not use Matrix's event protocol. Of Matrix's two code
 methods it uses only emoji, with Matrix's own emoji table (Appendix A).
 
-The non-normative design, including what users see, is in [../ideas/multi-device.md](../ideas/multi-device.md)
-(Scenes 2 and 4). This document covers only the exchange. What a device does with a confirmed link, such as creating
-the device group, adding the new device to it, or deciding which Welcome makes a group its device group, follows the
-device group's own rules ([device-group.md](./device-group.md)).
+This document covers only the exchange. What a device does with a confirmed link, such as creating the device group,
+adding the new device to it, or deciding which Welcome makes a group its device group, follows the device group's own
+rules ([device-group.md](./device-group.md)).
 
 ## Surfaces
 
