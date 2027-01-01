@@ -174,8 +174,9 @@ Measuring the rollback horizon, deferred Commit expiry, and retained-history flo
 `high_water_tip_epoch` ("Eligibility" and [retained-history.md](./retained-history.md)) is likewise a version-1
 correction, not a new policy component. Earlier version-1 text measured both from the current canonical tip, which let a
 witness-boosted tip fall expose a conformantly pruned epoch inside the rollback horizon and split clients that differed
-only in pruning eagerness. Clients MUST use `high_water_tip_epoch` in every group. Until every member updates, updated and non-updated clients can
-disagree after a witness-boosted tip fall if a late branch arrives from the newly exposed epoch. A client that updates
+only in pruning eagerness. Clients MUST use `high_water_tip_epoch` in every group. Until every member updates (and while updated clients that
+initialized to different values have not yet reached the same `high_water_tip_epoch`), clients can disagree after a
+witness-boosted tip fall if a late branch arrives from the newly exposed epoch. A client that updates
 without a recorded `high_water_tip_epoch` initializes it to the highest `tip_epoch` among its
 current canonical branch and the losing branches that an earlier settled pass resolved and that are still eligible
 from the current canonical tip. Input that no settled pass has resolved, including a queued backlog or the batch of an
@@ -251,9 +252,10 @@ eligibility uses the frozen `pass_base_epoch` instead so an open pass cannot cha
 candidates.
 
 When that condition becomes true, the client reclassifies the Commit as stale and MAY release its retained bytes. If
-the parent state becomes available first, the client replays the Commit and applies the normal candidate validity and `fork_epoch`
-eligibility checks; a newly discovered fork outside the horizon is stale even when the child Commit's own source epoch
-was more recent.
+the parent state becomes available first and passes parent-dependent MLS authentication, a branch whose `fork_epoch` is
+already outside the rollback horizon makes the Commit immediately `stale` (`stale_epoch`) without replay; otherwise the
+client replays the Commit and applies the normal candidate validity and `fork_epoch` eligibility checks (a newly
+discovered fork outside the horizon is stale even when the child Commit's own source epoch was more recent).
 
 A client MUST NOT trust transport-provided parent metadata when building a branch. Parentage is derived by replaying MLS
 bytes against retained candidate states.
