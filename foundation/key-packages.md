@@ -205,11 +205,11 @@ that honored the deletion refuses it and serves nothing in the slot until the de
 time.
 
 A device in a device group announces that KeyPackage first, like any other
-([../features/device-group.md](../features/device-group.md), "Slot announcements").
+([../features/sign-in-detection.md](../features/sign-in-detection.md), "Slot announcements").
 
 Whatever a device does about a publication it finds in its own slot, whether it outranks it, deletes it or leaves it,
 a device whose client supports `0x800e` decides from what it found whether to warn its user, as
-[../features/device-group.md](../features/device-group.md), "A KeyPackage the device did not make", says.
+[../features/sign-in-detection.md](../features/sign-in-detection.md), "A KeyPackage the device did not make", says.
 
 ### Stopping publication
 
@@ -270,7 +270,7 @@ To deduplicate a multi-suite device cleanly without losing freshness accuracy:
    has no fresh logical device — the single logical device with the highest-ranked valid compatible candidate. Then
    select the creator's highest-preference registered ciphersuite `G` for which **every** selected logical device across
    all intended initial invitees (subject to feature rules such as linked siblings in
-   [../features/device-group.md](../features/device-group.md#creating-a-chat)) has a qualifying candidate in `G` (a fresh
+   [../features/sibling-welcomes.md](../features/sibling-welcomes.md#creating-a-chat)) has a qualifying candidate in `G` (a fresh
    valid compatible candidate if that account has fresh devices, or a valid compatible candidate if that account is in
    stale fallback). Otherwise fall back toward `0x0001`; if no single suite covers all intended invitees, incompatible
    invitees cannot be added in the same founding Commit.

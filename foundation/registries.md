@@ -170,16 +170,16 @@ defined in [../transports/nostr.md](../transports/nostr.md).
 | `455`   | Device pairing confirm              | Rumor gift-wrapped to own account   | [device-pairing.md](../features/device-pairing.md)      |
 | `456`   | Device pairing cancel               | Rumor gift-wrapped to own account   | [device-pairing.md](../features/device-pairing.md)      |
 | `457`   | Device heartbeat                    | Marmot app payload                  | [device-group.md](../features/device-group.md)          |
-| `458`   | Sibling chat gap-fill claim         | Marmot app payload                  | [device-group.md](../features/device-group.md#gap-fill-claims-kind-458) |
-| `459`   | Private KeyPackage request          | Marmot app payload                  | [device-group.md](../features/device-group.md)          |
-| `460`   | Private KeyPackage hand-off         | Marmot app payload                  | [device-group.md](../features/device-group.md)          |
-| `461`   | Sibling Welcome                     | Marmot app payload                  | [device-group.md](../features/device-group.md)          |
+| `458`   | Sibling chat gap-fill claim         | Marmot app payload                  | [sibling-welcomes.md](../features/sibling-welcomes.md#gap-fill-claims-kind-458) |
+| `459`   | Private KeyPackage request          | Marmot app payload                  | [sibling-welcomes.md](../features/sibling-welcomes.md)  |
+| `460`   | Private KeyPackage hand-off         | Marmot app payload                  | [sibling-welcomes.md](../features/sibling-welcomes.md)  |
+| `461`   | Sibling Welcome                     | Marmot app payload                  | [sibling-welcomes.md](../features/sibling-welcomes.md)  |
 | `462`   | ReInit KeyPackage request           | Marmot app payload                  | [group-reinit.md](../features/group-reinit.md#reinit-keypackage-request-kind-462) |
 | `463`   | ReInit KeyPackage offer             | Marmot app payload                  | [group-reinit.md](../features/group-reinit.md#reinit-keypackage-offer-kind-463) |
 | `473`   | History delivery                    | Marmot app payload                  | [history-delivery.md](../features/history-delivery.md)  |
 | `475`   | Small-state update                  | Marmot app payload                  | [account-small-state.md](../features/account-small-state.md) |
 | `476`   | Small-state broadcast request       | Marmot app payload                  | [account-small-state.md](../features/account-small-state.md) |
-| `477`   | Post-link chat inventory            | Marmot app payload                  | [device-group.md](../features/device-group.md#post-link-chat-inventory-kind-477) |
+| `477`   | Post-link chat inventory            | Marmot app payload                  | [sibling-welcomes.md](../features/sibling-welcomes.md#post-link-chat-inventory-kind-477) |
 | `478`   | Account PQ identity seed transfer   | Marmot app payload                  | [account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md#account-seed-transfer-kind-478) |
 | `479`   | Sibling chat recovery               | Marmot app payload                  | [sibling-recovery.md](../features/sibling-recovery.md)  |
 | `490`   | Account identity proof v3 hybrid event | Local signing template, not relayed | [account-identity-proof-v3.md](../app-components/account-identity-proof-v3.md) |

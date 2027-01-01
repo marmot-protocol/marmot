@@ -167,7 +167,7 @@ the seed stops the repeats when it refreshes its leaf.
 A device accepts kind `478` only inside the device group it trusts, while that group's ciphersuite is post-quantum,
 addressed to its own slot, and sent by the leaf whose device tag reads as the slot its own entry names in `linked_by`,
 authenticated at the message epoch as for private sibling messages
-([device-group.md](../features/device-group.md#receiving)). The `ML-DSA-44` public key the seed derives MUST equal
+([sibling-welcomes.md](../features/sibling-welcomes.md#receiving)). The `ML-DSA-44` public key the seed derives MUST equal
 the `pq_pubkey` of a valid `LeafNode[0x8011]` on that sender's leaf in the group's current state. A device whose entry has
 no `linked_by` (the device that founded the group) accepts none. A device ignores every other kind `478`, including a
 malformed one.
@@ -178,7 +178,7 @@ the device replaces its own seed with the received one, if it does not hold it y
 - signs a new `0x8011` proof for each leaf key it holds, under the adopted `pq_pubkey`;
 - replaces each KeyPackage it published that carries the previous `pq_pubkey`;
 - stops counting private KeyPackages it issued under the previous key toward any sibling's stock
-  ([device-group.md](../features/device-group.md#issuing)), so its siblings get fresh ones; and
+  ([sibling-welcomes.md](../features/sibling-welcomes.md#issuing)), so its siblings get fresh ones; and
 - refreshes its leaf, with an `Update` or a Commit `UpdatePath`, in each group where its leaf carries the previous
   `pq_pubkey`, the device group included.
 

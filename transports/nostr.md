@@ -270,7 +270,7 @@ restrictions), and its KeyPackage pointer still names one KeyPackage.
 
 A private KeyPackage handed over inside a device group (`kind 460`) still NEVER uses kind `442` or kind `444`: no
 public `kind 30443` event exists, and its Welcome travels inside the trusted device group as a sibling Welcome
-([../features/device-group.md](../features/device-group.md), "Sibling Welcomes"). Conversely, Epoch-1 `ReInit`
+([../features/sibling-welcomes.md](../features/sibling-welcomes.md), "Sibling Welcomes"). Conversely, Epoch-1 `ReInit`
 Welcomes for `kind 463` offers (including surviving linked siblings in `G_old`) always travel over Nostr (`kind 442`
 with `delivery_kind = 2` when the offer carries `0x8014`, otherwise `i`-tagged `kind 444`) and MUST NOT travel as
 `kind 461` sibling Welcomes. An Epoch-1 `ReInit` Nostr Welcome (`kind 442` `delivery_kind = 2` or `i`-tagged `kind 444`)
@@ -320,7 +320,7 @@ not a wire malformation; the receiver skips it.
 For choosing the tree source ([../features/ratchet-tree-reference.md](../features/ratchet-tree-reference.md),
 "Choosing the tree source"), the binding's inline event-size threshold is 64 KiB (`65,536` bytes of serialized event —
 covering the complete gift-wrapped kind `1059` event for a `kind 442` or `kind 444` Welcome, or the kind `445` event
-carrying a kind `461` sibling Welcome in [../features/device-group.md](../features/device-group.md#sibling-welcomes) or
+carrying a kind `461` sibling Welcome in [../features/sibling-welcomes.md](../features/sibling-welcomes.md#sibling-welcomes) or
 a kind `479` `recovery_welcome` in [../features/sibling-recovery.md](../features/sibling-recovery.md))
 or any smaller known event-size limit of a target relay. When evaluating this threshold for a Welcome targeting a `0x8014`
 KeyPackage (`kind 30443` or `kind 463`), the sender MUST measure the complete serialized `kind 1059` event size
@@ -411,7 +411,7 @@ hpke_ciphertext  opaque[...]    // remaining bytes (>= 52 B): HPKE Base Mode Sea
 Inner plaintext payload (`MarmotPqWelcomePayloadV1`), using the Marmot binary profile
 ([../foundation/canonical-encoding.md](../foundation/canonical-encoding.md)) and the same binary
 `RatchetTreeLocatorV1` / `RatchetTreeReferenceV1` field rules defined for sibling Welcomes in
-[../features/device-group.md#message](../features/device-group.md#message) and
+[../features/sibling-welcomes.md#message](../features/sibling-welcomes.md#message) and
 [../features/ratchet-tree-reference.md#reference](../features/ratchet-tree-reference.md#reference):
 
 ```text

@@ -52,7 +52,7 @@ Pull request: [marmot#574](https://github.com/marmot-protocol/marmot/pull/574) (
 [leaf instance](./app-components/leaf-instance-v1.md#lifecycle-and-production),
 [welcome wrap key](./app-components/nostr-welcome-wrap-key-v1.md#negotiation-and-presence),
 [Nostr transport](./transports/nostr.md#welcome-delivery),
-[device groups](./features/device-group.md#receiving-a-sibling-welcome),
+[sibling Welcomes](./features/sibling-welcomes.md#receiving-a-sibling-welcome),
 [history delivery](./features/history-delivery.md#history-deliveries),
 [ratchet tree reference](./features/ratchet-tree-reference.md#interaction-with-other-flows),
 [implementation model](./implementation-model.md#sibling-chat-recovery-policy), and
@@ -246,7 +246,7 @@ Pull request: [marmot#553](https://github.com/marmot-protocol/marmot/pull/553) (
 [foundation/registries.md](./foundation/registries.md#app-component-ids),
 [features/ratchet-tree-reference.md](./features/ratchet-tree-reference.md),
 [features/group-reinit.md](./features/group-reinit.md#delivery-and-post-join-continuity),
-[features/device-group.md](./features/device-group.md#upgrading-a-chat-group-with-linked-siblings-reinit), and
+[features/sibling-welcomes.md](./features/sibling-welcomes.md#upgrading-a-chat-group-with-linked-siblings-reinit), and
 [security-considerations.md](./security-considerations.md#sc-047).
 
 Do:
@@ -373,7 +373,7 @@ Pull request: [marmot#546](https://github.com/marmot-protocol/marmot/pull/546) (
 [transports/nostr.md](./transports/nostr.md#welcome-delivery),
 [features/README.md](./features/README.md),
 [features/group-reinit.md](./features/group-reinit.md),
-[features/device-group.md](./features/device-group.md#upgrading-a-chat-group-with-linked-siblings-reinit),
+[features/sibling-welcomes.md](./features/sibling-welcomes.md#upgrading-a-chat-group-with-linked-siblings-reinit),
 [features/account-small-state.md](./features/account-small-state.md#continuity-across-reinit),
 [features/history-delivery.md](./features/history-delivery.md#continuity-across-reinit),
 [features/account-backups.md](./features/account-backups.md#continuity-across-reinit),
@@ -473,7 +473,7 @@ Adds [features/ratchet-tree-reference.md](./features/ratchet-tree-reference.md).
 [protocol-core/joining.md](./protocol-core/joining.md#ratchet-tree-source),
 [protocol-core/group-setup.md](./protocol-core/group-setup.md),
 [transports/nostr.md](./transports/nostr.md#welcome-delivery),
-[features/device-group.md](./features/device-group.md#sibling-welcomes),
+[features/sibling-welcomes.md](./features/sibling-welcomes.md#sibling-welcomes),
 [foundation/key-packages.md](./foundation/key-packages.md#capability-advertising),
 [foundation/registries.md](./foundation/registries.md#exporter-labels), and
 [security-considerations.md](./security-considerations.md#t8-external-media-shared-credentials-and-deletion-limits).
@@ -554,7 +554,7 @@ Do:
 Pull request: [marmot#527](https://github.com/marmot-protocol/marmot/pull/527).
 Changes [app-components/README.md](./app-components/README.md#telling-users-what-activation-waits-on),
 [app-components/account-devices-v1.md](./app-components/account-devices-v1.md#activation-in-an-existing-group) and
-[features/device-group.md](./features/device-group.md#post-link-chat-inventory-kind-477).
+[features/sibling-welcomes.md](./features/sibling-welcomes.md#post-link-chat-inventory-kind-477).
 
 Do:
 
@@ -632,7 +632,7 @@ memberships its first move kept there ([features/device-group.md](./features/dev
 
 Pull request: [marmot#518](https://github.com/marmot-protocol/marmot/pull/518).
 Changes [features/account-small-state.md](./features/account-small-state.md#broadcasts) and
-[features/device-group.md](./features/device-group.md#sending-forwarded-fields).
+[features/sibling-welcomes.md](./features/sibling-welcomes.md#sending-forwarded-fields).
 
 A device linked within an hour of its siblings' last broadcasts got no small state until that hour passed, so it showed
 chats its account had accepted as invitations, and a decline there won over the acceptance on every device (mdk#3556).
@@ -694,7 +694,7 @@ for live agent text will use new ids.
 ## 2026-11-19: A sibling Welcome forwards how the sender holds the chat
 
 Pull request: [marmot#512](https://github.com/marmot-protocol/marmot/pull/512), for [mdk#3546](https://github.com/marmot-protocol/mdk/issues/3546).
-Changes [features/device-group.md](./features/device-group.md#message) and
+Changes [features/sibling-welcomes.md](./features/sibling-welcomes.md#message) and
 [features/account-small-state.md](./features/account-small-state.md#invitation-decisions).
 
 - A newly linked device used to show every chat it joined through a sibling Welcome as an invitation from its own
@@ -723,7 +723,7 @@ Pull request: [marmot#511](https://github.com/marmot-protocol/marmot/pull/511).
 
 The approving device can report the eligible chats it knows to the new device. Each can show how much of the link's
 chat work remains. The new device counts its own completed joins. Implementations can ignore this optional message.
-[Device-group flow](./features/device-group.md#post-link-chat-inventory-kind-477) · [Kind registry](./foundation/registries.md) · [MDK issue 3532](https://github.com/marmot-protocol/mdk/issues/3532)
+[Sibling Welcomes flow](./features/sibling-welcomes.md#post-link-chat-inventory-kind-477) · [Kind registry](./foundation/registries.md) · [MDK issue 3532](https://github.com/marmot-protocol/mdk/issues/3532)
 
 ## 2026-11-17: Nostr payloads use NIP-44's extended length format; relays should take 2 MiB events
 
@@ -965,7 +965,7 @@ prose omitted its minimum. The security model now names remote-decline, new-Add 
 
 [#493](https://github.com/marmot-protocol/marmot/pull/493), for
 [mdk#2628, D70, D89, D90 and D91](https://github.com/marmot-protocol/mdk/issues/2628), changes
-[features/device-group.md](./features/device-group.md#resending-a-published-sibling-welcome).
+[features/sibling-welcomes.md](./features/sibling-welcomes.md#resending-a-published-sibling-welcome).
 
 - Retain the original adder's exact Welcome and private KeyPackage reference through expiry. Repair sends a new
   carrier for those bytes, without another Add or KeyPackage, after the first new authenticated target-device
@@ -1295,7 +1295,7 @@ nothing.
   replaces it, and now only warns its user, on that device only, however it handles the publication: it records nothing
   in the roster and tells no sibling. Anything else there, an invalid or legacy publication or a copy of one of its own
   KeyPackages, raises no warning. Whether a device made a KeyPackage is now decided by the signature key of the
-  KeyPackage's LeafNode ([features/device-group.md](./features/device-group.md#a-keypackage-the-device-did-not-make)),
+  KeyPackage's LeafNode ([features/sign-in-detection.md](./features/sign-in-detection.md#a-keypackage-the-device-did-not-make)),
   so a device no longer keeps the `KeyPackageRef` of every KeyPackage it publishes for this.
 - Siblings no longer act on a KeyPackage the roster does not announce. The anomaly alert is gone and kind `462` is
   unassigned; no device alerts, settles an alert or rejects a sibling's KeyPackage, and no device keeps each announced

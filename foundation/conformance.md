@@ -48,6 +48,8 @@ the owning documents:
    account state synchronization, history delivery, encrypted backups, and sibling recovery using `0x800d`, `0x800e`,
    `0x800f`, and the multi-device feature documents ([../features/device-pairing.md](../features/device-pairing.md),
    [../features/device-group.md](../features/device-group.md),
+   [../features/sibling-welcomes.md](../features/sibling-welcomes.md),
+   [../features/sign-in-detection.md](../features/sign-in-detection.md),
    [../features/account-small-state.md](../features/account-small-state.md),
    [../features/history-delivery.md](../features/history-delivery.md),
    [../features/account-backups.md](../features/account-backups.md), and

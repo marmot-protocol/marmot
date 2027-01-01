@@ -13,8 +13,9 @@ sibling chat history ([history-delivery.md](./history-delivery.md)) and account 
 
 ## Surfaces
 
-- Feature: [device-group.md](./device-group.md), which defines the device group, when a device trusts one, its roster,
-  and sibling Welcomes; [history-delivery.md](./history-delivery.md) (imported history read positions); and
+- Feature: [device-group.md](./device-group.md), which defines the device group, when a device trusts one, and its
+  roster; [sibling-welcomes.md](./sibling-welcomes.md) (sibling Welcomes, private sibling Add admission, and private
+  KeyPackages); [history-delivery.md](./history-delivery.md) (imported history read positions); and
   [sibling-recovery.md](./sibling-recovery.md) (admission continuity across recovery leaf replacement).
 - Marmot app events: kind `475` (small-state update) and kind `476` (broadcast request), sent only in a device group
   ([Messages](#messages)). Their kinds are registered in [../foundation/registries.md](../foundation/registries.md).
@@ -165,12 +166,12 @@ restart neither creates a new user action nor increments its version. No public 
 for the identity.
 
 **Inherited identity.** An automatic same-account sibling Add carries its sender's stored original generation in the
-version-2 or version-3 sibling Welcome ([device-group.md](./device-group.md#message)). It MUST NOT derive a replacement from the
+version-2 or version-3 sibling Welcome ([sibling-welcomes.md](./sibling-welcomes.md#message)). It MUST NOT derive a replacement from the
 later sibling Add's context. The authenticated device-group sender asserts that inheritance for the exact Welcome and
 KeyPackageRef; this is a trusted sibling's assertion, not independent proof of the earlier external admission. The
 receiver records the installed association only with successful native admission. If it retains the Welcome while an
 active local copy prevents installation, it retains the asserted generation with those same Welcome bytes under
-[Receiving a sibling Welcome](./device-group.md#receiving-a-sibling-welcome). Retaining it is not installing it, and
+[Receiving a sibling Welcome](./sibling-welcomes.md#receiving-a-sibling-welcome). Retaining it is not installing it, and
 never authorizes active-copy replacement; [Welcome receiving](../protocol-core/joining.md#receiving-flow) keeps its
 explicit discard/rejoin boundary. A replay of the identical retained Welcome keeps the same generation.
 
@@ -182,7 +183,7 @@ without adopting another sibling's generation).
 Existing unidentified local copies and version-1 sibling admissions remain local-only. A client MUST NOT seed them from
 its current epoch, time, route, account presence or a decision carrying only the same chat id. For an unidentified copy,
 a sibling Add can forward whether the sender's copy is confirmed, beside any inviter, in a version-3 sibling Welcome;
-the new copy is shown as [Receiving forwarded fields](./device-group.md#receiving-forwarded-fields) says, and stays
+the new copy is shown as [Receiving forwarded fields](./sibling-welcomes.md#receiving-forwarded-fields) says, and stays
 local-only. A device whose copy is confirmed and has an original generation but holds no decision for it, for example
 one accepted while it trusted no device group, applies the founder rule above to that generation before it adds a
 sibling to that chat: one implicit accepted value at version 1 only if it holds no decision, never replacing a held
@@ -228,7 +229,7 @@ another reason records no decline either. If the generation's held value is alre
 leaves without a new decline (Values, above). A copy with no identified generation, or a device that trusts no device
 group, takes out only its own leaf. A sibling admitted by a separate generation stays in the chat until its user leaves
 there too, without admin if the account gave it up to leave. Siblings that applied the leaving device's SelfRemove don't
-add it back automatically ([Private sibling Add admission](./device-group.md#private-sibling-add-admission)). A device
+add it back automatically ([Private sibling Add admission](./sibling-welcomes.md#private-sibling-add-admission)). A device
 that leaves because a decline reached it records nothing new. Departures made while signing out or removing a device
 ([Signing out](./device-group.md#signing-out), [Removing a device](./device-group.md#removing-a-device)) are not a user
 leaving a chat and record no decline. Archiving, deleting a local copy, removal by another member and disappearance are
@@ -265,7 +266,7 @@ neither synchronous departure nor departure by unrelated generations.
 
 **Automatic sibling Adds.** A client that knows a winning decline for its current authenticated admission generation
 MUST NOT start a new automatic sibling Add from that admission. The hold neither forbids nor requires a private
-KeyPackage request; requests follow the ordinary stock rules ([device-group.md](./device-group.md#private-keypackages)).
+KeyPackage request; requests follow the ordinary stock rules ([sibling-welcomes.md](./sibling-welcomes.md#private-keypackages)).
 This sender rule applies even while ordinary Leave cannot yet be requested. Keep existing advisory claims and their
 original expiry independent of that hold. A winning-value change MUST cause the affected chat's existing automatic Add
 eligibility to be reconsidered even when no MLS epoch changes. A higher accept before Leave is requested can therefore
@@ -401,7 +402,7 @@ MLS `group_id` and restarts epochs at `1`:
   `G_new`, and `G_new` inherits `G_old`'s accepted invitation decision without creating a new external invite prompt
   ONLY when joined through an authenticated Epoch-1 `ReInit` `Welcome`
   ([../protocol-core/reinit.md#receiver-validation-of-reinit-welcomes](../protocol-core/reinit.md#receiver-validation-of-reinit-welcomes))
-  or a trusted `0x800e` sibling hand-off ([./device-group.md#receiving-a-sibling-welcome](./device-group.md#receiving-a-sibling-welcome))
+  or a trusted `0x800e` sibling hand-off ([./sibling-welcomes.md#receiving-a-sibling-welcome](./sibling-welcomes.md#receiving-a-sibling-welcome))
   — never on unauthenticated external Epoch `>= 2` invitations.
 
 ## Convergence and retained history

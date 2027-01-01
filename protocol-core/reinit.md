@@ -16,7 +16,7 @@ Groups carrying component `0x800e` (`marmot.account.device-roster.v1`,
 [../app-components/device-roster-v1.md](../app-components/device-roster-v1.md)) MUST NOT use `ReInit`. Any `ReInit`
 proposal or Commit targeting a `0x800e` group MUST be rejected (`authorization_failed`). Device groups instead
 upgrade by creating and moving to a fresh replacement device group
-([../features/device-group.md#upgrading-a-chat-group-with-linked-siblings-reinit](../features/device-group.md#upgrading-a-chat-group-with-linked-siblings-reinit)).
+([../features/sibling-welcomes.md#upgrading-a-chat-group-with-linked-siblings-reinit](../features/sibling-welcomes.md#upgrading-a-chat-group-with-linked-siblings-reinit)).
 
 ## Allowed ciphersuite transitions
 
@@ -220,7 +220,7 @@ or delete unused `G_old` `ReInit` offers:
      is present) whose `GroupContext[0x8010].old_group_id == G_old.group_id` as **`ReInitPredecessorMismatch`**
      (`authorization_failed`), leaving the consumed `KeyPackage`, `ReInitInfo.resumption_psk_secret`, and unused `G_old`
      offers intact. (Trusted intra-device-group own-account Epoch `>= 2` hand-offs follow
-     [../features/device-group.md#receiving-a-sibling-welcome](../features/device-group.md#receiving-a-sibling-welcome).)
+     [../features/sibling-welcomes.md#receiving-a-sibling-welcome](../features/sibling-welcomes.md#receiving-a-sibling-welcome).)
 3. **Ordinary join (`Stable`, `Unrecoverable`, post-abandonment/dismissed, or unknown `G_old`):**
    - When `G_old` is settled `Stable` (with no unsettled `ReInit` candidate), `Unrecoverable`, unknown locally, or
      `Reinitialized` after `resumption_psk_secret` & unused offers were already erased (by Epoch-1 join,

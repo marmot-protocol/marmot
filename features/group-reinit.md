@@ -7,7 +7,7 @@ C_new`) under [../protocol-core/reinit.md](../protocol-core/reinit.md) and compo
 [../app-components/group-reinit-v1.md](../app-components/group-reinit-v1.md)).
 
 Device groups (`0x800e`) MUST NOT use `ReInit` and upgrade instead per
-[./device-group.md#upgrading-a-chat-group-with-linked-siblings-reinit](./device-group.md#upgrading-a-chat-group-with-linked-siblings-reinit).
+[./sibling-welcomes.md#upgrading-a-chat-group-with-linked-siblings-reinit](./sibling-welcomes.md#upgrading-a-chat-group-with-linked-siblings-reinit).
 
 ## Uniform per-leaf mechanism
 

@@ -117,7 +117,7 @@ Each device the account has linked has one `DeviceEntryV1`:
   `MakeKeyPackageRef` under the KeyPackage's ciphersuite, without the length prefix MLS gives a `HashReference`: its
   byte length equals the hash output length `Nh` (`32` bytes for `SHA-256` under `0x0001`; `48` bytes for `SHA-384`
   post-quantum suites; up to `64` bytes in `KeyPackageRefV1<1..64>`). See
-  [../features/device-group.md](../features/device-group.md), "Slot announcements".
+  [../features/sign-in-detection.md](../features/sign-in-detection.md), "Slot announcements".
 - `tag_signature_key` is the public key the device signs its device tags with, under the signature scheme of the device
   group's ciphersuite ([device-tag-v1.md](./device-tag-v1.md)): the signature key of its leaf in the device group
   (`32` bytes for Ed25519 under `0x0001`; larger post-quantum keys such as `1,312` bytes for `ML-DSA-44` fit within
@@ -136,7 +136,7 @@ so that the account's devices can still recognize that device's tags ([device-ta
 tags"). A record made after a failed link's undo took the entry, or carried into another device group, keeps none: no
 key it could keep is one the roster binds to the slot ("Key binding"). A `not_me` record has none: a rejected sign-in
 never had an entry. When a device writes a `not_me` record, and what it then stops asking about, is in
-[../features/device-group.md](../features/device-group.md) ("New sign-ins"), and what a rejection does beyond that is in
+[../features/sign-in-detection.md](../features/sign-in-detection.md) ("New sign-ins"), and what a rejection does beyond that is in
 its "Rejections".
 
 A `removed` record lets the account's devices recognize the removed installation if it publishes into its old slot again
